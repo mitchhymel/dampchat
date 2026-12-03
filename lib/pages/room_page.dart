@@ -3,6 +3,9 @@ import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
 import '../encryption/encryption_page.dart';
+import '../formatting/formatted_body.dart';
+import '../formatting/markdown_editing.dart';
+import '../formatting/send_formatted.dart';
 import '../media/attachment_sender.dart';
 import '../media/message_media.dart';
 import '../theme/dampchat_theme.dart';
@@ -53,7 +56,7 @@ class RoomView extends StatefulWidget {
 }
 
 class _RoomViewState extends State<RoomView> {
-  final _input = TextEditingController();
+  final _input = MarkdownEditingController();
   final _scroll = ScrollController();
   Timeline? _timeline;
   bool _loadingHistory = false;
@@ -132,9 +135,10 @@ class _RoomViewState extends State<RoomView> {
   }
 
   void _send() {
-    final text = _input.text.trim();
-    if (text.isEmpty) return;
-    room.sendTextEvent(text);
+    // Trim blank lines, but keep the first line's indentation (code).
+    final text = _input.text.trimRight().replaceFirst(RegExp(r'^(\s*\n)+'), '');
+    if (text.trim().isEmpty) return;
+    sendMarkdownMessage(room, text);
     _input.clear();
     // Show the user their own message, even if they had scrolled up.
     if (_showJumpToLatest) _jumpToLatest();
@@ -554,13 +558,7 @@ class _MessageRowState extends State<_MessageRow> {
               child: MessageMedia(event: event),
             ),
           )
-        : SelectableText(
-            event.calcLocalizedBody(
-              const MatrixDefaultLocalizations(),
-              hideReply: true,
-            ),
-            style: TextStyle(color: c.text, fontSize: 15, height: 1.35),
-          );
+        : FormattedBody(event: event);
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
@@ -568,7 +566,12 @@ class _MessageRowState extends State<_MessageRow> {
       child: Opacity(
         opacity: event.status.isSent ? 1 : 0.5,
         child: Container(
-          color: _hover ? c.hover.withValues(alpha: 0.6) : null,
+          // Always set a colour: switching between a colour and null adds
+          // or removes a widget, which would rebuild the message (losing
+          // revealed spoilers, playing videos and in-progress taps).
+          color: _hover
+              ? c.hover.withValues(alpha: 0.6)
+              : c.hover.withValues(alpha: 0),
           padding: EdgeInsets.fromLTRB(16, widget.showHeader ? 12 : 1, 16, 1),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
