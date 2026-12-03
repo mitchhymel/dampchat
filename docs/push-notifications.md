@@ -4,10 +4,10 @@
 
 | Platform | App open / running | App closed |
 | --- | --- | --- |
-| Android | Local notifications from sync | **UnifiedPush** (needs a distributor app, e.g. ntfy) |
+| Android | Local notifications from sync | **UnifiedPush** (ntfy) or **Firebase** (needs Sygnal) |
 | Windows | Toast notifications from sync | Not yet (no remote push on Windows) |
 | Web | Browser notifications while the tab is open | Not yet (needs Web Push, see below) |
-| iOS | Local notifications from sync | Not yet (needs APNs + a push gateway, see below) |
+| iOS | Local notifications from sync | Firebase + APNs once the Apple side is set up (see below) |
 
 Notifications are decided by the account's **Matrix push rules**, which
 Settings › Notifications edits (they're shared with Element, FluffyChat etc.).
@@ -39,17 +39,55 @@ while "Group messages" is on.
 
 No Google/Firebase account is involved.
 
-## What remote push on other platforms needs (owner setup)
+## Firebase push (Android without ntfy, and iOS)
 
-These need accounts only the project owner can create:
+The app side is built: `lib/notifications/push/fcm_push.dart`. It turns on
+only when the build has both a Firebase config and a push gateway URL, so
+builds without them behave exactly as before. On Android, an installed
+UnifiedPush distributor (ntfy) is preferred and Firebase is the fallback;
+Settings › Notifications › Background push lets you pick.
 
-- **iOS (and Android without a distributor app):** Apple Developer account
-  with an APNs key, a Firebase project (FCM), and a Matrix push gateway
-  (Sygnal) deployed somewhere reachable, configured with the APNs key and FCM
-  service account. The app would then add `firebase_messaging`, register an
-  `http` pusher with the gateway URL and `app_id` matching the Sygnal config,
-  and on iOS use a Notification Service Extension to decrypt before display.
+How a push travels: homeserver → **Sygnal** (holds the Firebase key) →
+Firebase → phone → dampchat fetches and decrypts the message. Only a room id
+and event id pass through Sygnal and Google/Apple.
+
+### 1. Firebase project (done by the owner)
+- Android app with package `com.dampchat.dampchat`; save its
+  `google-services.json` as `android/app/google-services.json`. Gradle only
+  applies the Google Services plugin when this file exists.
+- Project settings › Service accounts › Generate new private key. This JSON
+  is a secret: keep it out of the repo; it only goes on the Sygnal server.
+
+### 2. Run Sygnal
+- Config template: `deploy/sygnal/sygnal.yaml`. Replace `PROJECT_ID` and
+  mount the service account key at `/secrets/firebase-service-account.json`.
+- Run the official `matrixdotorg/sygnal` Docker image (or `pip install
+  matrix-sygnal`) behind HTTPS on any always-on host (small VPS, Fly.io,
+  Cloud Run...). Check Sygnal's README for how the image locates its config.
+- The homeserver calls `POST https://<your-host>/_matrix/push/v1/notify`.
+
+### 3. Build the app with the gateway URL
+
+    flutter run --dart-define=PUSH_GATEWAY_URL=https://<your-host>/_matrix/push/v1/notify
+
+### 4. iOS (later, needs the Apple Developer account)
+- In Apple Developer: an APNs auth key (.p8). Upload it in Firebase ›
+  Project settings › Cloud Messaging › Apple app configuration.
+- Add an iOS app `com.dampchat.dampchat` in Firebase and put its
+  `GoogleService-Info.plist` in `ios/Runner/` (added to the Runner target).
+- In Xcode, add the Push Notifications capability. Background modes
+  (`remote-notification`) are already in Info.plist.
+- Until then the iOS build has no Firebase config, so push is simply off
+  there (the "temporary config").
+- Follow-up for reliable E2EE notifications on iOS: a Notification Service
+  Extension that decrypts before display (iOS throttles background data
+  pushes).
+
+## Other platforms
+
 - **Web:** a VAPID key pair and a gateway that speaks Web Push (Sygnal has a
   `webpush` pushkin), plus a service worker that handles `push` events.
 - **Windows:** no practical Matrix remote push; the usual approach is to keep
-  the app running in the system tray so sync keeps delivering.
+  the app running in the system tray so sync keeps delivering. Note that
+  `firebase_core` downloads the Firebase C++ SDK the first time the Windows
+  app is built (not used at runtime on Windows).

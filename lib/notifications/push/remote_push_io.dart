@@ -9,6 +9,8 @@ import 'package:unifiedpush_platform_interface/unifiedpush_platform_interface.da
 
 import '../local_notifier.dart';
 import '../notification_prefs.dart';
+import 'fcm_push.dart';
+import 'push_handler.dart';
 import 'remote_push.dart';
 
 RemotePush createRemotePush({
@@ -16,9 +18,17 @@ RemotePush createRemotePush({
   required NotificationPrefs prefs,
   required LocalNotifier notifier,
   required bool Function() isForeground,
-}) => Platform.isAndroid
-    ? _UnifiedPush(client, prefs, notifier, isForeground)
-    : _NoRemotePush();
+}) {
+  final fcm = FcmPush(client, prefs, notifier, isForeground);
+  if (Platform.isAndroid) {
+    return _AndroidPush(client, prefs, notifier, isForeground, fcm);
+  }
+  if (Platform.isIOS) return _FirebaseOnlyPush(fcm);
+  return _NoRemotePush();
+}
+
+/// Pseudo distributor id for Firebase in the Android distributor list.
+const firebaseDistributor = 'firebase';
 
 class _NoRemotePush extends RemotePush {
   _NoRemotePush() : super.base();
@@ -40,17 +50,25 @@ const _fallbackGateway =
 /// Identifies dampchat's pushers on the homeserver.
 const _appId = 'com.dampchat.dampchat.up';
 
-class _UnifiedPush extends RemotePush {
+/// Android: UnifiedPush when a distributor app (e.g. ntfy) is installed,
+/// otherwise Firebase if this build has it configured.
+class _AndroidPush extends RemotePush {
   final Client client;
   final NotificationPrefs prefs;
   final LocalNotifier notifier;
   final bool Function() isForeground;
+  final FcmPush fcm;
 
   String? _distributor;
   String? _error;
 
-  _UnifiedPush(this.client, this.prefs, this.notifier, this.isForeground)
-    : super.base();
+  _AndroidPush(
+    this.client,
+    this.prefs,
+    this.notifier,
+    this.isForeground,
+    this.fcm,
+  ) : super.base();
 
   @override
   bool get isSupported => true;
@@ -75,6 +93,7 @@ class _UnifiedPush extends RemotePush {
       onUnregistered: (_) => _onUnregistered(),
       onMessage: (message, _) => _onMessage(message),
     );
+    await fcm.init(background: background);
     _distributor = await _up.getDistributor();
     notifyListeners();
     // The UnifiedPush spec asks apps to register again on every start.
@@ -82,23 +101,52 @@ class _UnifiedPush extends RemotePush {
   }
 
   @override
-  Future<List<String>> listDistributors() => _up.getDistributors(const []);
+  Future<List<String>> listDistributors() async => [
+    ...await _up.getDistributors(const []),
+    if (fcm.available) firebaseDistributor,
+  ];
 
   @override
   Future<void> useDistributor(String distributor) async {
+    if (distributor == firebaseDistributor) {
+      await _up.unregister(_instance).catchError((_) {});
+      await _removePusher();
+      await _enableFirebase();
+      return;
+    }
+    await fcm.disable().catchError((_) {});
     await _up.saveDistributor(distributor);
     _distributor = distributor;
     notifyListeners();
     await _register();
   }
 
+  Future<void> _enableFirebase() async {
+    try {
+      _distributor = firebaseDistributor;
+      notifyListeners();
+      await fcm.enable();
+      _setError(null);
+    } catch (e, s) {
+      Logs().w('Firebase push registration failed', e, s);
+      _setError('Could not register for Firebase push: $e');
+    }
+  }
+
   @override
   Future<void> enable() async {
     try {
-      if (_distributor == null &&
-          !await _up.tryUseCurrentOrDefaultDistributor()) {
+      if (_distributor == firebaseDistributor ||
+          _distributor == null &&
+              !await _up.tryUseCurrentOrDefaultDistributor()) {
+        // No UnifiedPush distributor installed: use Firebase if this build
+        // has it, otherwise Settings explains how to get push.
+        if (fcm.available) {
+          await _enableFirebase();
+          return;
+        }
         _setError(null);
-        return; // Nothing installed: Settings offers the choice.
+        return;
       }
       _distributor = await _up.getDistributor();
       notifyListeners();
@@ -116,6 +164,7 @@ class _UnifiedPush extends RemotePush {
     try {
       await _up.unregister(_instance);
     } catch (_) {}
+    await fcm.disable().catchError((_) {});
     await _removePusher();
     _distributor = null;
     notifyListeners();
@@ -205,29 +254,58 @@ class _UnifiedPush extends RemotePush {
       final json = jsonDecode(utf8.decode(message.content));
       final data = json is Map ? json['notification'] : null;
       if (data is! Map) return;
-      final notification = PushNotification.fromJson(
-        Map<String, Object?>.from(data),
+      await handlePushNotification(
+        client,
+        notifier,
+        PushNotification.fromJson(Map<String, Object?>.from(data)),
       );
-      final roomId = notification.roomId;
-      if (notification.eventId == null) {
-        // Count-only push: the room was read elsewhere.
-        if (roomId != null && (notification.counts?.unread ?? 0) == 0) {
-          await notifier.clearRoom(roomId);
-        }
-        return;
-      }
-      final event = await client.getEventByPushNotification(notification);
-      if (event == null || event.senderId == client.userID) return;
-      // The server can't see inside encrypted events, so it pushes every
-      // one of them. Now that it's decrypted, check the push rules again
-      // (e.g. "mentions only" rooms, keyword rules).
-      if (event.type != EventTypes.Encrypted &&
-          !client.pushruleEvaluator.match(event).notify) {
-        return;
-      }
-      await notifier.showForEvent(event);
     } catch (e, s) {
       Logs().w('Could not handle push message', e, s);
     }
+  }
+}
+
+/// iOS: Firebase only (APNs behind it).
+class _FirebaseOnlyPush extends RemotePush {
+  final FcmPush fcm;
+  String? _error;
+  bool _registered = false;
+
+  _FirebaseOnlyPush(this.fcm) : super.base();
+
+  @override
+  bool get isSupported => true;
+
+  @override
+  String? get distributor => _registered ? firebaseDistributor : null;
+
+  @override
+  String? get error => _error ?? fcm.unavailableReason;
+
+  @override
+  Future<void> init({required bool background}) async {
+    await fcm.init(background: background);
+    notifyListeners();
+    if (!background && fcm.prefs.showOnDevice) await enable();
+  }
+
+  @override
+  Future<void> enable() async {
+    if (!fcm.available) return;
+    try {
+      await fcm.enable();
+      _registered = true;
+      _error = null;
+    } catch (e) {
+      _error = '$e';
+    }
+    notifyListeners();
+  }
+
+  @override
+  Future<void> disable() async {
+    await fcm.disable().catchError((_) {});
+    _registered = false;
+    notifyListeners();
   }
 }

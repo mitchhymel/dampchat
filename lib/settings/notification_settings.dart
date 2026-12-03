@@ -126,8 +126,8 @@ class _NotificationSettingsState extends State<NotificationSettings> {
             const Padding(
               padding: EdgeInsets.fromLTRB(24, 8, 24, 16),
               child: Text(
-                'No UnifiedPush distributor is installed. Install ntfy '
-                '(Play Store or F-Droid), open it once, then come back here.',
+                'No push service is available. Install ntfy (Play Store or '
+                'F-Droid), open it once, then come back here.',
               ),
             ),
           for (final d in distributors)
@@ -153,6 +153,7 @@ class _NotificationSettingsState extends State<NotificationSettings> {
   }
 
   static String _distributorName(String packageName) => switch (packageName) {
+    'firebase' => 'Google (Firebase)',
     'io.heckel.ntfy' => 'ntfy',
     'org.unifiedpush.distributor.nextpush' => 'NextPush',
     'org.unifiedpush.distributor.fcm' => 'FCM distributor',
@@ -239,7 +240,7 @@ class _NotificationSettingsState extends State<NotificationSettings> {
             child: const Text('Allow'),
           ),
         ),
-      if (isAndroid && push.isSupported)
+      if (push.isSupported)
         ListTile(
           enabled: prefs.showOnDevice,
           leading: const Icon(Icons.cloud_outlined),
@@ -247,14 +248,17 @@ class _NotificationSettingsState extends State<NotificationSettings> {
           subtitle: Text(
             push.error ??
                 (push.distributor == null
-                    ? 'Off: install a UnifiedPush distributor such as ntfy to '
-                          'get notifications while dampchat is closed'
+                    ? (isAndroid
+                          ? 'Off: install a UnifiedPush distributor such as '
+                                'ntfy to get notifications while dampchat is '
+                                'closed'
+                          : 'Off')
                     : prefs.pushEndpoint == null
                     ? 'Registering with ${_distributorName(push.distributor!)}…'
                     : 'On, via ${_distributorName(push.distributor!)}'),
           ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: _chooseDistributor,
+          trailing: isAndroid ? const Icon(Icons.chevron_right) : null,
+          onTap: isAndroid ? _chooseDistributor : null,
         )
       else
         _Hint(

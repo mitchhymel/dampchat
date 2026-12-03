@@ -4,6 +4,12 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Firebase push is optional: builds without google-services.json simply
+// have no Firebase (UnifiedPush still works). See docs/push-notifications.md.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.dampchat.dampchat"
     compileSdk = flutter.compileSdkVersion

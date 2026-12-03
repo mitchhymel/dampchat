@@ -1,0 +1,30 @@
+# Sygnal (Matrix push gateway) config for dampchat.
+# Fill in PROJECT_ID and mount the Firebase service account key at the path
+# below. The key is a secret: never commit it. See docs/push-notifications.md.
+log:
+  access:
+    x_forwarded_for: true
+http:
+  bind_addresses: ['0.0.0.0']
+  port: 5000
+apps:
+  # Must match fcmAppId in lib/notifications/push/fcm_push.dart.
+  com.dampchat.dampchat.android:
+    type: gcm
+    api_version: v1
+    project_id: PROJECT_ID
+    service_account_file: /secrets/firebase-service-account.json
+  # iOS also goes through Firebase (FCM forwards to APNs once the Apple
+  # push key is uploaded in Firebase › Cloud Messaging).
+  com.dampchat.dampchat.ios:
+    type: gcm
+    api_version: v1
+    project_id: PROJECT_ID
+    service_account_file: /secrets/firebase-service-account.json
+    fcm_options:
+      apns:
+        payload:
+          aps:
+            content-available: 1
+            mutable-content: 1
+            alert: ""
