@@ -1,0 +1,259 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
+
+import '../encryption/encryption_banner.dart';
+import '../encryption/encryption_page.dart';
+import '../pages/room_page.dart';
+import '../theme/dampchat_theme.dart';
+import '../widgets/new_chat_dialog.dart';
+import 'member_panel.dart';
+import 'room_list_panel.dart';
+import 'space_rail.dart';
+
+/// Below this width the rail and room list move into a drawer.
+const _narrowWidth = 700.0;
+
+/// From this width the member list sits inline instead of in a drawer.
+const _wideWidth = 1100.0;
+
+/// The signed-in layout: space rail, room list, chat and member list side by
+/// side on wide screens, collapsing to drawers on phones.
+class HomePage extends StatefulWidget {
+  final Client client;
+
+  const HomePage({required this.client, super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  /// Null = Home.
+  String? _spaceId;
+  String? _roomId;
+  bool _membersOpen = true;
+
+  /// Last room opened in each space (null key = Home), so switching back
+  /// lands where the user left off.
+  final _lastRoom = <String?, String>{};
+
+  Client get client => widget.client;
+
+  void _selectSpace(String? spaceId) {
+    setState(() {
+      _spaceId = spaceId;
+      final last = _lastRoom[spaceId];
+      final wide = MediaQuery.sizeOf(context).width >= _narrowWidth;
+      // On phones, picking a space shows its room list rather than a chat.
+      _roomId = wide && last != null && client.getRoomById(last) != null
+          ? last
+          : null;
+    });
+  }
+
+  void _openRoom(Room room) {
+    setState(() {
+      _roomId = room.id;
+      _lastRoom[_spaceId] = room.id;
+    });
+    _scaffoldKey.currentState?.closeDrawer();
+  }
+
+  void _closeRoom() {
+    setState(() {
+      _lastRoom.remove(_spaceId);
+      _roomId = null;
+    });
+  }
+
+  void _openEncryption() {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => EncryptionPage(client: client)));
+  }
+
+  Future<void> _newChat() async {
+    final roomId = await showNewChatDialog(context, client);
+    if (roomId == null || !mounted) return;
+    final space = _spaceId == null ? null : client.getRoomById(_spaceId!);
+    final inSpace =
+        space != null && space.spaceChildren.any((c) => c.roomId == roomId);
+    setState(() {
+      if (!inSpace) _spaceId = null;
+      _roomId = roomId;
+      _lastRoom[_spaceId] = roomId;
+    });
+    _scaffoldKey.currentState?.closeDrawer();
+  }
+
+  Widget _navigation({double? listWidth}) {
+    final list = RoomListPanel(
+      client: client,
+      spaceId: _spaceId,
+      selectedRoomId: _roomId,
+      onOpen: _openRoom,
+      onNewChat: _newChat,
+      onOpenEncryption: _openEncryption,
+    );
+    return Row(
+      children: [
+        SpaceRail(
+          client: client,
+          selectedSpaceId: _spaceId,
+          onSelect: _selectSpace,
+          onAdd: _newChat,
+        ),
+        if (listWidth != null)
+          SizedBox(width: listWidth, child: list)
+        else
+          Expanded(child: list),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder(
+      stream: client.onSync.stream,
+      builder: (context, _) {
+        // A space or room we were showing may have been left elsewhere.
+        if (_spaceId != null && client.getRoomById(_spaceId!) == null) {
+          _spaceId = null;
+        }
+        final room = _roomId == null ? null : client.getRoomById(_roomId!);
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            if (width < _narrowWidth) return _buildNarrow(room, width);
+            return _buildWide(room, width >= _wideWidth);
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildWide(Room? room, bool inlineMembers) {
+    final c = DampColors.of(context);
+    return Scaffold(
+      key: _scaffoldKey,
+      endDrawer: room != null && !inlineMembers
+          ? Drawer(width: 240, child: MemberPanel(room: room))
+          : null,
+      body: Column(
+        children: [
+          EncryptionBanner(client: client, onTap: _openEncryption),
+          Expanded(
+            child: Row(
+              children: [
+                _navigation(listWidth: 248),
+                Expanded(
+                  child: room == null
+                      ? const _NoRoomSelected()
+                      : RoomView(
+                          key: ValueKey(room.id),
+                          room: room,
+                          onLeft: _closeRoom,
+                          membersShown: inlineMembers && _membersOpen,
+                          onToggleMembers: inlineMembers
+                              ? () =>
+                                    setState(() => _membersOpen = !_membersOpen)
+                              : () =>
+                                    _scaffoldKey.currentState?.openEndDrawer(),
+                        ),
+                ),
+                if (room != null && inlineMembers && _membersOpen) ...[
+                  VerticalDivider(width: 1, color: c.divider),
+                  MemberPanel(room: room),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNarrow(Room? room, double width) {
+    if (room == null) {
+      return Scaffold(
+        key: _scaffoldKey,
+        body: Column(
+          children: [
+            EncryptionBanner(client: client, onTap: _openEncryption),
+            Expanded(child: _navigation()),
+          ],
+        ),
+      );
+    }
+    // Back (Android button or gesture) returns to the room list.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        final scaffold = _scaffoldKey.currentState;
+        if (scaffold != null &&
+            (scaffold.isDrawerOpen || scaffold.isEndDrawerOpen)) {
+          scaffold.closeDrawer();
+          scaffold.closeEndDrawer();
+          return;
+        }
+        setState(() => _roomId = null);
+      },
+      child: Scaffold(
+        key: _scaffoldKey,
+        drawer: Drawer(
+          width: (width - 48).clamp(0, 72 + 300),
+          child: _navigation(),
+        ),
+        endDrawer: Drawer(width: 260, child: MemberPanel(room: room)),
+        body: Column(
+          children: [
+            EncryptionBanner(client: client, onTap: _openEncryption),
+            Expanded(
+              child: RoomView(
+                key: ValueKey(room.id),
+                room: room,
+                onLeft: _closeRoom,
+                leading: Builder(
+                  builder: (context) => IconButton(
+                    tooltip: 'Rooms',
+                    icon: const Icon(Icons.menu),
+                    onPressed: () => Scaffold.of(context).openDrawer(),
+                  ),
+                ),
+                onToggleMembers: () =>
+                    _scaffoldKey.currentState?.openEndDrawer(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NoRoomSelected extends StatelessWidget {
+  const _NoRoomSelected();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return ColoredBox(
+      color: c.chat,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.water_drop_outlined, size: 72, color: c.selected),
+            const SizedBox(height: 16),
+            Text(
+              'Pick a room to start chatting',
+              style: TextStyle(color: c.muted, fontSize: 16),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

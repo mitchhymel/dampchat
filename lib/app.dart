@@ -6,8 +6,9 @@ import 'package:matrix/matrix.dart';
 
 import 'encryption/key_backup.dart';
 import 'encryption/key_verification_dialog.dart';
+import 'home/home_page.dart';
 import 'pages/login_page.dart';
-import 'pages/room_list_page.dart';
+import 'theme/dampchat_theme.dart';
 
 class DampchatApp extends StatefulWidget {
   final Client client;
@@ -53,16 +54,15 @@ class _DampchatAppState extends State<DampchatApp> {
     return MaterialApp(
       title: 'dampchat',
       navigatorKey: _navigatorKey,
-      theme: ThemeData(colorSchemeSeed: Colors.teal),
-      darkTheme: ThemeData(
-        colorSchemeSeed: Colors.teal,
-        brightness: Brightness.dark,
-      ),
-      // Swap between login and the room list whenever the login state changes.
+      theme: buildDampTheme(Brightness.light),
+      darkTheme: buildDampTheme(Brightness.dark),
+      // Dark by default; a light/system toggle can come with settings.
+      themeMode: ThemeMode.dark,
+      // Swap between login and the home layout whenever the login state changes.
       home: StreamBuilder(
         stream: client.onLoginStateChanged.stream,
         builder: (context, _) => client.isLogged()
-            ? RoomListPage(client: client)
+            ? HomePage(client: client)
             : LoginPage(client: client),
       ),
     );
