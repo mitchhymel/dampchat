@@ -144,9 +144,14 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               VerticalDivider(width: 1, color: c.divider),
               Expanded(
-                child: KeyedSubtree(
+                // Each section gets its own navigator so its AppBar shows
+                // no back arrow (the sidebar has the close button) and any
+                // page it opens stays inside the pane.
+                child: Navigator(
                   key: ValueKey(_selected),
-                  child: _section.builder(widget.client),
+                  onGenerateRoute: (_) => MaterialPageRoute(
+                    builder: (_) => _section.builder(widget.client),
+                  ),
                 ),
               ),
             ],
