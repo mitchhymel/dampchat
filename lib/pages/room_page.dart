@@ -3,7 +3,9 @@ import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
 import '../encryption/encryption_page.dart';
+import '../theme/dampchat_theme.dart';
 import '../widgets/message_input.dart';
+import '../widgets/mxc_avatar.dart';
 
 const _shownTypes = {
   EventTypes.Message,
@@ -11,18 +13,40 @@ const _shownTypes = {
   EventTypes.Sticker,
 };
 
-/// A room's timeline (newest at the bottom) plus a composer. Messages in
-/// encrypted rooms are decrypted by the SDK before they reach the timeline.
-class RoomPage extends StatefulWidget {
+/// Messages from the same sender this close together share one header.
+const _groupGap = Duration(minutes: 7);
+
+/// A room's header, timeline (newest at the bottom) and composer, sized to
+/// sit inside the home layout. Messages in encrypted rooms are decrypted by
+/// the SDK before they reach the timeline.
+class RoomView extends StatefulWidget {
   final Room room;
 
-  const RoomPage({required this.room, super.key});
+  /// Shown before the room name, e.g. a button that opens the drawer.
+  final Widget? leading;
+
+  /// Whether the member list is showing, and how to toggle it. Null hides
+  /// the button.
+  final bool membersShown;
+  final VoidCallback? onToggleMembers;
+
+  /// Called after the user leaves or declines the room.
+  final VoidCallback onLeft;
+
+  const RoomView({
+    required this.room,
+    required this.onLeft,
+    this.leading,
+    this.membersShown = false,
+    this.onToggleMembers,
+    super.key,
+  });
 
   @override
-  State<RoomPage> createState() => _RoomPageState();
+  State<RoomView> createState() => _RoomViewState();
 }
 
-class _RoomPageState extends State<RoomPage> {
+class _RoomViewState extends State<RoomView> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
   Timeline? _timeline;
@@ -34,6 +58,10 @@ class _RoomPageState extends State<RoomPage> {
   void initState() {
     super.initState();
     _scroll.addListener(_maybeLoadHistory);
+    if (room.membership != Membership.invite) _loadTimeline();
+  }
+
+  void _loadTimeline() {
     room.getTimeline(onUpdate: _refresh).then((t) {
       if (!mounted) return t.cancelSubscriptions();
       setState(() => _timeline = t);
@@ -56,12 +84,15 @@ class _RoomPageState extends State<RoomPage> {
   }
 
   /// The list is reversed, so "max extent" is the oldest message.
-  Future<void> _maybeLoadHistory() async {
+  void _maybeLoadHistory() {
+    if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 300) {
+      _loadHistory();
+    }
+  }
+
+  Future<void> _loadHistory() async {
     final t = _timeline;
     if (t == null || _loadingHistory || !t.canRequestHistory) return;
-    if (_scroll.position.pixels < _scroll.position.maxScrollExtent - 300) {
-      return;
-    }
     _loadingHistory = true;
     try {
       await t.requestHistory();
@@ -103,144 +134,485 @@ class _RoomPageState extends State<RoomPage> {
 
   Future<void> _leave() async {
     await room.leave();
-    if (mounted) Navigator.of(context).pop();
+    widget.onLeft();
+  }
+
+  Future<void> _join() async {
+    await room.join();
+    if (!mounted) return;
+    setState(() {});
+    _loadTimeline();
   }
 
   @override
   Widget build(BuildContext context) {
+    final c = DampColors.of(context);
     final timeline = _timeline;
     final events =
         timeline?.events
             .where((e) => _shownTypes.contains(e.type) && !e.redacted)
             // Skip edits; the original event shows the latest edited text.
             .where((e) => e.relationshipType != RelationshipTypes.edit)
+            .map((e) => e.getDisplayEvent(timeline))
             .toList() ??
         [];
+    final name = room.getLocalizedDisplayname();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(room.getLocalizedDisplayname()),
-        actions: [
-          Tooltip(
-            message: room.encrypted ? 'End-to-end encrypted' : 'Not encrypted',
-            child: Icon(room.encrypted ? Icons.lock : Icons.lock_open),
+    return ColoredBox(
+      color: c.chat,
+      child: Column(
+        children: [
+          _RoomHeader(
+            room: room,
+            leading: widget.leading,
+            membersShown: widget.membersShown,
+            onToggleMembers: widget.onToggleMembers,
+            onEnableEncryption: _enableEncryption,
+            onLeave: _leave,
           ),
-          PopupMenuButton<void>(
-            itemBuilder: (_) => [
-              if (!room.encrypted &&
-                  room.canChangeStateEvent(EventTypes.Encryption))
-                PopupMenuItem(
-                  onTap: _enableEncryption,
-                  child: const Text('Turn on encryption'),
+          Expanded(
+            child: room.membership == Membership.invite
+                ? _InviteBanner(room: room, onJoin: _join, onDecline: _leave)
+                : timeline == null
+                ? const Center(child: CircularProgressIndicator())
+                : ListView.builder(
+                    controller: _scroll,
+                    reverse: true,
+                    padding: const EdgeInsets.only(bottom: 8),
+                    itemCount: events.length + 1,
+                    itemBuilder: (context, i) {
+                      if (i == events.length) {
+                        if (timeline.canRequestHistory) {
+                          // The spinner is on screen, so the user has
+                          // reached the top (or the room is short).
+                          WidgetsBinding.instance.addPostFrameCallback(
+                            (_) => _loadHistory(),
+                          );
+                        }
+                        return timeline.canRequestHistory
+                            ? const Padding(
+                                padding: EdgeInsets.all(16),
+                                child: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              )
+                            : _RoomStart(room: room);
+                      }
+                      final event = events[i];
+                      final older = i + 1 < events.length
+                          ? events[i + 1]
+                          : null;
+                      final newDay =
+                          older == null ||
+                          !_sameDay(older.originServerTs, event.originServerTs);
+                      final grouped =
+                          !newDay &&
+                          older.senderId == event.senderId &&
+                          event.originServerTs.difference(
+                                older.originServerTs,
+                              ) <
+                              _groupGap;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (newDay) _DayDivider(date: event.originServerTs),
+                          _MessageRow(event: event, showHeader: !grouped),
+                        ],
+                      );
+                    },
+                  ),
+          ),
+          if (room.membership != Membership.invite)
+            MessageInput(
+              controller: _input,
+              onSend: _send,
+              hint: room.isDirectChat ? 'Message @$name' : 'Message #$name',
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+bool _sameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
+
+class _RoomHeader extends StatelessWidget {
+  final Room room;
+  final Widget? leading;
+  final bool membersShown;
+  final VoidCallback? onToggleMembers;
+  final VoidCallback onEnableEncryption;
+  final VoidCallback onLeave;
+
+  const _RoomHeader({
+    required this.room,
+    required this.leading,
+    required this.membersShown,
+    required this.onToggleMembers,
+    required this.onEnableEncryption,
+    required this.onLeave,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final topic = room.topic;
+    return Material(
+      color: c.chat,
+      elevation: 1,
+      shadowColor: c.divider,
+      child: SafeArea(
+        bottom: false,
+        left: false,
+        right: false,
+        child: SizedBox(
+          height: 48,
+          child: Row(
+            children: [
+              if (leading != null) leading! else const SizedBox(width: 16),
+              Icon(
+                room.isDirectChat ? Icons.alternate_email : Icons.tag,
+                color: c.muted,
+                size: 22,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  room.getLocalizedDisplayname(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.text,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
                 ),
-              PopupMenuItem(onTap: _leave, child: const Text('Leave room')),
+              ),
+              const SizedBox(width: 6),
+              Tooltip(
+                message: room.encrypted
+                    ? 'End-to-end encrypted'
+                    : 'Not encrypted',
+                child: Icon(
+                  room.encrypted ? Icons.lock : Icons.lock_open,
+                  size: 15,
+                  color: room.encrypted ? c.accent : c.muted,
+                ),
+              ),
+              if (topic.isNotEmpty) ...[
+                Container(
+                  width: 1,
+                  height: 22,
+                  margin: const EdgeInsets.symmetric(horizontal: 12),
+                  color: c.selected,
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    topic,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: c.muted, fontSize: 13),
+                  ),
+                ),
+              ] else
+                const Spacer(),
+              if (onToggleMembers != null)
+                IconButton(
+                  tooltip: membersShown ? 'Hide members' : 'Show members',
+                  icon: Icon(
+                    Icons.people_alt,
+                    color: membersShown ? c.text : c.muted,
+                  ),
+                  onPressed: onToggleMembers,
+                ),
+              PopupMenuButton<void>(
+                icon: Icon(Icons.more_vert, color: c.muted),
+                itemBuilder: (_) => [
+                  if (!room.encrypted &&
+                      room.canChangeStateEvent(EventTypes.Encryption))
+                    PopupMenuItem(
+                      onTap: onEnableEncryption,
+                      child: const Text('Turn on encryption'),
+                    ),
+                  PopupMenuItem(
+                    onTap: onLeave,
+                    child: Text(
+                      'Leave room',
+                      style: TextStyle(color: c.danger),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 4),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown above the oldest message once there's no more history to load.
+class _RoomStart extends StatelessWidget {
+  final Room room;
+
+  const _RoomStart({required this.room});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final name = room.getLocalizedDisplayname();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 32, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          MxcAvatar(
+            client: room.client,
+            mxc: room.avatar,
+            name: name,
+            size: 64,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            room.isDirectChat ? name : 'Welcome to #$name',
+            style: TextStyle(
+              color: c.text,
+              fontSize: 26,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            room.isDirectChat
+                ? 'This is the beginning of your direct messages with $name.'
+                : 'This is the start of #$name.',
+            style: TextStyle(color: c.muted),
           ),
         ],
       ),
-      body: room.membership == Membership.invite
-          ? _InviteBanner(room: room, onChanged: _refresh)
-          : timeline == null
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                Expanded(
-                  child: ListView.builder(
-                    controller: _scroll,
-                    reverse: true,
-                    itemCount: events.length,
-                    itemBuilder: (_, i) => _MessageTile(
-                      event: events[i].getDisplayEvent(timeline),
-                    ),
-                  ),
-                ),
-                const Divider(height: 1),
-                MessageInput(controller: _input, onSend: _send),
-              ],
+    );
+  }
+}
+
+class _DayDivider extends StatelessWidget {
+  final DateTime date;
+
+  const _DayDivider({required this.date});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final label = MaterialLocalizations.of(context).formatFullDate(date);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+      child: Row(
+        children: [
+          Expanded(child: Divider(color: c.selected, height: 1)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: c.muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
             ),
+          ),
+          Expanded(child: Divider(color: c.selected, height: 1)),
+        ],
+      ),
+    );
+  }
+}
+
+/// One message. The first in a group shows avatar, name and time; the rest
+/// line up under it and reveal their time on hover.
+class _MessageRow extends StatefulWidget {
+  final Event event;
+  final bool showHeader;
+
+  const _MessageRow({required this.event, required this.showHeader});
+
+  @override
+  State<_MessageRow> createState() => _MessageRowState();
+}
+
+class _MessageRowState extends State<_MessageRow> {
+  bool _hover = false;
+
+  String _headerTime(BuildContext context, DateTime ts) {
+    final time = TimeOfDay.fromDateTime(ts).format(context);
+    final now = DateTime.now();
+    if (_sameDay(ts, now)) return 'Today at $time';
+    if (_sameDay(ts, now.subtract(const Duration(days: 1)))) {
+      return 'Yesterday at $time';
+    }
+    return '${MaterialLocalizations.of(context).formatCompactDate(ts)} $time';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final event = widget.event;
+    final sender = event.senderFromMemoryOrFallback;
+    final name = sender.calcDisplayname();
+    final ts = event.originServerTs;
+
+    final body = event.type == EventTypes.Encrypted
+        ? _UndecryptableBody(event: event)
+        : SelectableText(
+            event.calcLocalizedBody(
+              const MatrixDefaultLocalizations(),
+              hideReply: true,
+            ),
+            style: TextStyle(color: c.text, fontSize: 15, height: 1.35),
+          );
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Opacity(
+        opacity: event.status.isSent ? 1 : 0.5,
+        child: Container(
+          color: _hover ? c.hover.withValues(alpha: 0.6) : null,
+          padding: EdgeInsets.fromLTRB(16, widget.showHeader ? 12 : 1, 16, 1),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 56,
+                child: widget.showHeader
+                    ? Align(
+                        alignment: Alignment.topLeft,
+                        child: MxcAvatar(
+                          client: event.room.client,
+                          mxc: sender.avatarUrl,
+                          name: name,
+                          size: 40,
+                        ),
+                      )
+                    : _hover
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(
+                          TimeOfDay.fromDateTime(ts).format(context),
+                          style: TextStyle(color: c.muted, fontSize: 10.5),
+                        ),
+                      )
+                    : null,
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (widget.showHeader)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: DampColors.avatarColor(name),
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 15,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              _headerTime(context, ts),
+                              style: TextStyle(color: c.muted, fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: body),
+                        if (event.status.isError)
+                          Tooltip(
+                            message: 'Failed to send',
+                            child: Icon(
+                              Icons.error_outline,
+                              size: 16,
+                              color: c.danger,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
 
 class _InviteBanner extends StatelessWidget {
   final Room room;
-  final VoidCallback onChanged;
+  final VoidCallback onJoin;
+  final VoidCallback onDecline;
 
-  const _InviteBanner({required this.room, required this.onChanged});
+  const _InviteBanner({
+    required this.room,
+    required this.onJoin,
+    required this.onDecline,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final name = room.getLocalizedDisplayname();
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('You were invited to ${room.getLocalizedDisplayname()}.'),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              OutlinedButton(
-                onPressed: () async {
-                  await room.leave();
-                  if (context.mounted) Navigator.of(context).pop();
-                },
-                child: const Text('Decline'),
-              ),
-              const SizedBox(width: 12),
-              FilledButton(
-                onPressed: () async {
-                  await room.join();
-                  onChanged();
-                },
-                child: const Text('Join'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MessageTile extends StatelessWidget {
-  final Event event;
-
-  const _MessageTile({required this.event});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final time = TimeOfDay.fromDateTime(event.originServerTs).format(context);
-
-    return Opacity(
-      opacity: event.status.isSent ? 1 : 0.5,
-      child: ListTile(
-        dense: true,
-        title: Row(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Expanded(
-              child: Text(
-                event.senderFromMemoryOrFallback.calcDisplayname(),
-                style: const TextStyle(fontWeight: FontWeight.w600),
+            MxcAvatar(
+              client: room.client,
+              mxc: room.avatar,
+              name: name,
+              size: 72,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              "You've been invited to $name",
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: c.text,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
               ),
             ),
-            if (event.status.isError)
-              Icon(
-                Icons.error_outline,
-                size: 14,
-                color: theme.colorScheme.error,
-              ),
-            Text(time, style: theme.textTheme.labelSmall),
+            const SizedBox(height: 20),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                OutlinedButton(
+                  onPressed: onDecline,
+                  child: const Text('Decline'),
+                ),
+                const SizedBox(width: 12),
+                FilledButton(onPressed: onJoin, child: const Text('Join')),
+              ],
+            ),
           ],
         ),
-        subtitle: event.type == EventTypes.Encrypted
-            ? _UndecryptableBody(event: event)
-            : Text(
-                event.calcLocalizedBody(
-                  const MatrixDefaultLocalizations(),
-                  hideReply: true,
-                ),
-              ),
       ),
     );
   }
@@ -288,7 +660,7 @@ class _UndecryptableBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = TextStyle(
       fontStyle: FontStyle.italic,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      color: DampColors.of(context).muted,
     );
     return InkWell(
       onTap: () => _onTap(context),
