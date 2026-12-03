@@ -49,6 +49,10 @@ dependencies:
   file_picker: ^13.4.1
   mime: ^2.0.0
   web: ^1.1.1
+  # Rich text: Markdown in the composer, Matrix HTML in the timeline.
+  markdown: ^7.3.1
+  html: ^0.15.7
+  url_launcher: ^6.3.2
 
 dev_dependencies:
   flutter_test:
@@ -102,6 +106,17 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+  # Monospace for code in messages, bundled so code looks the same on every
+  # platform (web has no system fonts). SIL Open Font License, see OFL.txt.
+  fonts:
+    - family: JetBrains Mono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-Regular.ttf
+        - asset: assets/fonts/JetBrainsMono-Italic.ttf
+          style: italic
+        - asset: assets/fonts/JetBrainsMono-Bold.ttf
+          weight: 700
 
 # Vendored copy of flutter_vodozemac with a patched cargokit resolve_symlinks.ps1
 # (Get-Item -Force so hidden folders like AppData resolve on Windows).

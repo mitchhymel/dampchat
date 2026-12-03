@@ -1,11 +1,19 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../formatting/links.dart';
+import '../formatting/markdown_editing.dart';
 
 import '../media/attachment_sender.dart';
 import '../theme/dampchat_theme.dart';
 
-/// Composer at the bottom of a room. Kept separate so later features
-/// (attachments, emotes, replies, threads) have one place to grow.
-class MessageInput extends StatelessWidget {
+/// Composer at the bottom of a room. Text is Markdown, previewed live by
+/// [MarkdownEditingController]; the "Aa" button shows a formatting toolbar,
+/// and Ctrl/Cmd shortcuts (B, I, U, Shift+X, E, Shift+S, K) format the
+/// selection. On desktop and web Enter sends and Shift+Enter starts a new
+/// line; on phones Enter is a new line and the button sends.
+class MessageInput extends StatefulWidget {
   final TextEditingController controller;
   final VoidCallback onSend;
   final String hint;
@@ -23,8 +31,97 @@ class MessageInput extends StatelessWidget {
   });
 
   @override
+  State<MessageInput> createState() => _MessageInputState();
+}
+
+class _MessageInputState extends State<MessageInput> {
+  final _focus = FocusNode();
+  bool _toolbar = false;
+
+  TextEditingController get _controller => widget.controller;
+
+  static bool get _apple =>
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.macOS;
+
+  static bool get _touchFirst =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _format(MdFormat format) {
+    if (format == MdFormat.link) {
+      _insertLink();
+      return;
+    }
+    _controller.value = applyFormat(_controller.value, format);
+    _focus.requestFocus();
+  }
+
+  Future<void> _insertLink() async {
+    final value = _controller.value;
+    final sel = value.selection;
+    final selected = sel.isValid ? sel.textInside(value.text) : '';
+    final looksLikeUrl = bareUrlPattern.hasMatch(selected);
+    final result = await showDialog<(String, String)>(
+      context: context,
+      builder: (_) => _LinkDialog(
+        label: looksLikeUrl ? '' : selected,
+        url: looksLikeUrl ? selected : '',
+      ),
+    );
+    if (result == null || !mounted) {
+      _focus.requestFocus();
+      return;
+    }
+    var url = result.$2.trim();
+    if (!url.contains(':')) url = 'https://$url';
+    _controller.value = insertLink(value, result.$1, url);
+    _focus.requestFocus();
+  }
+
+  void _newline() {
+    final value = _controller.value;
+    final sel = value.selection.isValid
+        ? value.selection
+        : TextSelection.collapsed(offset: value.text.length);
+    _controller.value = TextEditingValue(
+      text: value.text.replaceRange(sel.start, sel.end, '\n'),
+      selection: TextSelection.collapsed(offset: sel.start + 1),
+    );
+  }
+
+  Map<ShortcutActivator, VoidCallback> get _shortcuts => {
+    for (final f in MdFormat.values)
+      if (f.key != null)
+        SingleActivator(
+          f.key!,
+          control: !_apple,
+          meta: _apple,
+          shift: f.shift,
+        ): () =>
+            _format(f),
+    if (!_touchFirst) ...{
+      const SingleActivator(LogicalKeyboardKey.enter): widget.onSend,
+      const SingleActivator(LogicalKeyboardKey.numpadEnter): widget.onSend,
+      const SingleActivator(LogicalKeyboardKey.enter, shift: true): _newline,
+    },
+  };
+
+  @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
+    final controller = _controller;
+    if (controller is MarkdownEditingController) {
+      controller
+        ..mutedColor = c.muted
+        ..codeBackground = c.rail;
+    }
     return SafeArea(
       top: false,
       child: Padding(
@@ -34,37 +131,211 @@ class MessageInput extends StatelessWidget {
             color: c.input,
             borderRadius: BorderRadius.circular(10),
           ),
-          padding: EdgeInsets.only(left: onAttach == null ? 16 : 4, right: 4),
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (onAttach != null) _AttachButton(onAttach: onAttach!),
-              Expanded(
-                child: TextField(
-                  controller: controller,
-                  minLines: 1,
-                  maxLines: 6,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: (_) => onSend(),
-                  style: TextStyle(color: c.text, fontSize: 15),
-                  cursorColor: c.accent,
-                  decoration: InputDecoration(
-                    hintText: hint,
-                    hintStyle: TextStyle(color: c.muted),
-                    border: InputBorder.none,
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 13),
+              if (_toolbar)
+                // Counts as part of the text field, so tapping a button
+                // doesn't take focus (and the keyboard) away from it.
+                // ExcludeFocus keeps focus (and the selection) in the field.
+                TextFieldTapRegion(
+                  child: ExcludeFocus(
+                    child: _FormatToolbar(apple: _apple, onFormat: _format),
                   ),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Send',
-                icon: Icon(Icons.send_rounded, color: c.muted),
-                onPressed: onSend,
+              Padding(
+                padding: EdgeInsets.only(
+                  left: widget.onAttach == null ? 16 : 4,
+                  right: 4,
+                ),
+                child: Row(
+                  children: [
+                    if (widget.onAttach != null)
+                      _AttachButton(onAttach: widget.onAttach!),
+                    Expanded(
+                      child: CallbackShortcuts(
+                        bindings: _shortcuts,
+                        child: TextField(
+                          controller: controller,
+                          focusNode: _focus,
+                          minLines: 1,
+                          maxLines: 8,
+                          keyboardType: TextInputType.multiline,
+                          textInputAction: TextInputAction.newline,
+                          textCapitalization: TextCapitalization.sentences,
+                          style: TextStyle(color: c.text, fontSize: 15),
+                          cursorColor: c.accent,
+                          decoration: InputDecoration(
+                            hintText: widget.hint,
+                            hintStyle: TextStyle(color: c.muted),
+                            border: InputBorder.none,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 13,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    TextFieldTapRegion(
+                      child: IconButton(
+                        tooltip: _toolbar ? 'Hide formatting' : 'Formatting',
+                        isSelected: _toolbar,
+                        icon: Icon(
+                          Icons.text_format,
+                          color: _toolbar ? c.accent : c.muted,
+                        ),
+                        onPressed: () {
+                          setState(() => _toolbar = !_toolbar);
+                          _focus.requestFocus();
+                        },
+                      ),
+                    ),
+                    TextFieldTapRegion(
+                      child: IconButton(
+                        tooltip: 'Send',
+                        icon: Icon(Icons.send_rounded, color: c.muted),
+                        onPressed: widget.onSend,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A scrollable row of formatting buttons above the text.
+class _FormatToolbar extends StatelessWidget {
+  final bool apple;
+  final void Function(MdFormat) onFormat;
+
+  const _FormatToolbar({required this.apple, required this.onFormat});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    Widget button(MdFormat f) {
+      final shortcut = f.shortcutLabel(apple);
+      return IconButton(
+        tooltip: shortcut == null ? f.label : '${f.label} ($shortcut)',
+        visualDensity: VisualDensity.compact,
+        iconSize: 20,
+        color: c.muted,
+        onPressed: () => onFormat(f),
+        icon: Icon(f.icon),
+      );
+    }
+
+    Widget divider() => Container(
+      width: 1,
+      height: 20,
+      margin: const EdgeInsets.symmetric(horizontal: 4),
+      color: c.selected,
+    );
+
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: c.selected)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final f in [
+              MdFormat.bold,
+              MdFormat.italic,
+              MdFormat.underline,
+              MdFormat.strike,
+            ])
+              button(f),
+            divider(),
+            for (final f in [MdFormat.link, MdFormat.code, MdFormat.spoiler])
+              button(f),
+            divider(),
+            for (final f in [
+              MdFormat.quote,
+              MdFormat.codeBlock,
+              MdFormat.bullets,
+              MdFormat.numbers,
+            ])
+              button(f),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Asks for a link's text and address.
+class _LinkDialog extends StatefulWidget {
+  final String label;
+  final String url;
+
+  const _LinkDialog({required this.label, required this.url});
+
+  @override
+  State<_LinkDialog> createState() => _LinkDialogState();
+}
+
+class _LinkDialogState extends State<_LinkDialog> {
+  late final _label = TextEditingController(text: widget.label);
+  late final _url = TextEditingController(text: widget.url);
+
+  @override
+  void dispose() {
+    _label.dispose();
+    _url.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_url.text.trim().isEmpty) return;
+    Navigator.pop(context, (_label.text, _url.text));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add a link'),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _label,
+              autofocus: widget.label.isEmpty,
+              decoration: const InputDecoration(labelText: 'Text'),
+              textInputAction: TextInputAction.next,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _url,
+              autofocus: widget.label.isNotEmpty,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'Link',
+                hintText: 'https://',
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('Add link')),
+      ],
     );
   }
 }
