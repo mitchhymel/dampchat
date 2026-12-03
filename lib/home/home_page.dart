@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../encryption/encryption_banner.dart';
 import '../encryption/encryption_page.dart';
+import '../notifications/notification_service.dart';
 import '../pages/room_page.dart';
+import '../settings/settings_page.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/new_chat_dialog.dart';
 import 'member_panel.dart';
@@ -41,6 +45,52 @@ class _HomePageState extends State<HomePage> {
 
   Client get client => widget.client;
 
+  NotificationService get _notifications => NotificationService.instance;
+  StreamSubscription<String>? _openRoomSub;
+
+  @override
+  void initState() {
+    super.initState();
+    // Tapping a notification opens its room.
+    _openRoomSub = _notifications.openRoomRequests.listen(_openRoomById);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final pending = _notifications.takePendingRoom();
+      if (pending != null) _openRoomById(pending);
+    });
+  }
+
+  @override
+  void dispose() {
+    _openRoomSub?.cancel();
+    _notifications.activeRoomId = null;
+    super.dispose();
+  }
+
+  void _openRoomById(String roomId) {
+    _notifications.pendingRoomId = null;
+    final room = client.getRoomById(roomId);
+    if (room == null || !mounted) return;
+    // Pop settings or a viewer that might be on top.
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    final space = _spaceId == null ? null : client.getRoomById(_spaceId!);
+    final inSpace =
+        space != null && space.spaceChildren.any((c) => c.roomId == roomId);
+    setState(() {
+      if (!inSpace) _spaceId = null;
+      _roomId = roomId;
+      _lastRoom[_spaceId] = roomId;
+    });
+    _scaffoldKey.currentState?.closeDrawer();
+  }
+
+  /// Keeps notifications quiet for the room on screen and clears its
+  /// notification once it's opened.
+  void _trackActiveRoom(String? roomId) {
+    if (_notifications.activeRoomId == roomId) return;
+    _notifications.activeRoomId = roomId;
+    if (roomId != null) _notifications.notifier.clearRoom(roomId);
+  }
+
   void _selectSpace(String? spaceId) {
     setState(() {
       _spaceId = spaceId;
@@ -66,6 +116,11 @@ class _HomePageState extends State<HomePage> {
       _lastRoom.remove(_spaceId);
       _roomId = null;
     });
+  }
+
+  void _openSettings() {
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => SettingsPage(client: client)));
   }
 
   void _openEncryption() {
@@ -95,7 +150,7 @@ class _HomePageState extends State<HomePage> {
       selectedRoomId: _roomId,
       onOpen: _openRoom,
       onNewChat: _newChat,
-      onOpenEncryption: _openEncryption,
+      onOpenSettings: _openSettings,
     );
     return Row(
       children: [
@@ -123,6 +178,7 @@ class _HomePageState extends State<HomePage> {
           _spaceId = null;
         }
         final room = _roomId == null ? null : client.getRoomById(_roomId!);
+        _trackActiveRoom(room?.id);
         return LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;

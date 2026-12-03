@@ -8,6 +8,7 @@ import '../formatting/markdown_editing.dart';
 import '../formatting/send_formatted.dart';
 import '../media/attachment_sender.dart';
 import '../media/message_media.dart';
+import '../settings/notification_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/message_input.dart';
 import '../widgets/mxc_avatar.dart';
@@ -340,6 +341,20 @@ class _RoomHeader extends StatelessWidget {
     required this.onLeave,
   });
 
+  Future<void> _setNotifications(
+    BuildContext context,
+    PushRuleState state,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await room.setPushRuleState(state);
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Could not change notifications: $e')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
@@ -386,6 +401,19 @@ class _RoomHeader extends StatelessWidget {
                   color: room.encrypted ? c.accent : c.muted,
                 ),
               ),
+              if (room.pushRuleState != PushRuleState.notify) ...[
+                const SizedBox(width: 6),
+                Tooltip(
+                  message:
+                      'Notifications: '
+                      '${pushRuleStateLabel(room.pushRuleState)}',
+                  child: Icon(
+                    pushRuleStateIcon(room.pushRuleState),
+                    size: 15,
+                    color: c.muted,
+                  ),
+                ),
+              ],
               if (topic.isNotEmpty) ...[
                 Container(
                   width: 1,
@@ -416,6 +444,28 @@ class _RoomHeader extends StatelessWidget {
               PopupMenuButton<void>(
                 icon: Icon(Icons.more_vert, color: c.muted),
                 itemBuilder: (_) => [
+                  for (final state in PushRuleState.values)
+                    PopupMenuItem(
+                      onTap: () => _setNotifications(context, state),
+                      child: Row(
+                        children: [
+                          Icon(
+                            pushRuleStateIcon(state),
+                            size: 20,
+                            color: state == room.pushRuleState
+                                ? c.accent
+                                : c.muted,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text('Notify: ${pushRuleStateLabel(state)}'),
+                          ),
+                          if (state == room.pushRuleState)
+                            Icon(Icons.check, size: 18, color: c.accent),
+                        ],
+                      ),
+                    ),
+                  const PopupMenuDivider(),
                   if (!room.encrypted &&
                       room.canChangeStateEvent(EventTypes.Encryption))
                     PopupMenuItem(
