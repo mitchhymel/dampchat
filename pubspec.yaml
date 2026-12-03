@@ -94,3 +94,10 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+# Vendored copy of flutter_vodozemac with a patched cargokit resolve_symlinks.ps1
+# (Get-Item -Force so hidden folders like AppData resolve on Windows).
+dependency_overrides:
+  flutter_vodozemac:
+    path: third_party/flutter_vodozemac
+
