@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
-import 'package:unifiedpush/unifiedpush.dart';
+import 'package:unifiedpush_platform_interface/data/push_endpoint.dart';
+import 'package:unifiedpush_platform_interface/data/push_message.dart';
+import 'package:unifiedpush_platform_interface/unifiedpush_platform_interface.dart';
 
 import '../local_notifier.dart';
 import '../notification_prefs.dart';
@@ -21,6 +23,14 @@ RemotePush createRemotePush({
 class _NoRemotePush extends RemotePush {
   _NoRemotePush() : super.base();
 }
+
+/// Our UnifiedPush registration instance (we only have one account).
+const _instance = 'default';
+
+// We talk to unifiedpush_android through the platform interface instead of
+// the `unifiedpush` package: that one also pulls in its Linux backend, whose
+// webcrypto dependency needs the NASM assembler to build on Windows.
+UnifiedPushPlatform get _up => UnifiedPushPlatform.instance;
 
 /// Matrix push gateway run by the UnifiedPush project, used when the
 /// distributor's own server isn't a Matrix gateway.
@@ -58,51 +68,53 @@ class _UnifiedPush extends RemotePush {
 
   @override
   Future<void> init({required bool background}) async {
-    await UnifiedPush.initialize(
+    await _up.initializeCallback(
       onNewEndpoint: (endpoint, _) => _onNewEndpoint(endpoint),
       onRegistrationFailed: (reason, _) =>
           _setError('Push registration failed (${reason.name})'),
       onUnregistered: (_) => _onUnregistered(),
       onMessage: (message, _) => _onMessage(message),
     );
-    _distributor = await UnifiedPush.getDistributor();
+    _distributor = await _up.getDistributor();
     notifyListeners();
     // The UnifiedPush spec asks apps to register again on every start.
     if (!background && prefs.showOnDevice) await enable();
   }
 
   @override
-  Future<List<String>> listDistributors() => UnifiedPush.getDistributors();
+  Future<List<String>> listDistributors() => _up.getDistributors(const []);
 
   @override
   Future<void> useDistributor(String distributor) async {
-    await UnifiedPush.saveDistributor(distributor);
+    await _up.saveDistributor(distributor);
     _distributor = distributor;
     notifyListeners();
-    await UnifiedPush.register();
+    await _register();
   }
 
   @override
   Future<void> enable() async {
     try {
       if (_distributor == null &&
-          !await UnifiedPush.tryUseCurrentOrDefaultDistributor()) {
+          !await _up.tryUseCurrentOrDefaultDistributor()) {
         _setError(null);
         return; // Nothing installed: Settings offers the choice.
       }
-      _distributor = await UnifiedPush.getDistributor();
+      _distributor = await _up.getDistributor();
       notifyListeners();
-      await UnifiedPush.register();
+      await _register();
     } catch (e, s) {
       Logs().w('UnifiedPush registration failed', e, s);
       _setError('$e');
     }
   }
 
+  Future<void> _register() => _up.register(_instance, const [], null, null);
+
   @override
   Future<void> disable() async {
     try {
-      await UnifiedPush.unregister();
+      await _up.unregister(_instance);
     } catch (_) {}
     await _removePusher();
     _distributor = null;
