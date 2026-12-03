@@ -1,0 +1,54 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vod;
+import 'package:matrix/encryption.dart';
+import 'package:matrix/matrix.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart' as sqflite;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' as sqflite_ffi;
+
+const _clientName = 'dampchat';
+
+/// Builds the single [Client] the app uses.
+///
+/// End-to-end encryption: the Matrix SDK turns encryption on automatically
+/// once vodozemac is loaded. On web the wasm build is served from `web/pkg/`
+/// (see README for how to refresh it when bumping the vodozemac version).
+Future<Client> createMatrixClient() async {
+  await vod.init();
+
+  return Client(
+    _clientName,
+    database: await MatrixSdkDatabase.init(
+      _clientName,
+      // Web: null makes the SDK fall back to IndexedDB.
+      database: kIsWeb ? null : await _openDatabase(),
+    ),
+    // Supports in-app verification of other devices with emoji/numbers.
+    verificationMethods: {
+      KeyVerificationMethod.emoji,
+      KeyVerificationMethod.numbers,
+    },
+    // Runs heavy crypto work (key derivation etc.) off the UI isolate.
+    nativeImplementations: kIsWeb
+        ? NativeImplementations.dummy
+        : NativeImplementationsIsolate(compute, vodozemacInit: vod.init),
+    // Retry with a refresh token when the server soft-logs us out.
+    onSoftLogout: (client) => client.refreshAccessToken(),
+  );
+}
+
+Future<sqflite.Database> _openDatabase() async {
+  final dir = await getApplicationSupportDirectory();
+  final path = p.join(dir.path, '$_clientName.sqlite');
+
+  // Android and iOS have a platform sqflite plugin. Windows (and other
+  // desktops) use the FFI implementation backed by a bundled sqlite3.
+  final isMobile =
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+  if (isMobile) return sqflite.openDatabase(path);
+
+  sqflite_ffi.sqfliteFfiInit();
+  return sqflite_ffi.databaseFactoryFfi.openDatabase(path);
+}
