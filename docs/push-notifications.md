@@ -58,13 +58,17 @@ and event id pass through Sygnal and Google/Apple.
 - Project settings › Service accounts › Generate new private key. This JSON
   is a secret: keep it out of the repo; it only goes on the Sygnal server.
 
-### 2. Run Sygnal
-- Config template: `deploy/sygnal/sygnal.yaml`. Replace `PROJECT_ID` and
-  mount the service account key at `/secrets/firebase-service-account.json`.
-- Run the official `matrixdotorg/sygnal` Docker image (or `pip install
-  matrix-sygnal`) behind HTTPS on any always-on host (small VPS, Fly.io,
-  Cloud Run...). Check Sygnal's README for how the image locates its config.
-- The homeserver calls `POST https://<your-host>/_matrix/push/v1/notify`.
+### 2. Run Sygnal on Cloud Run (same Google Cloud project as Firebase)
+`deploy/sygnal/deploy-cloud-run.ps1` does it all: enables Cloud Run and
+Secret Manager, stores the service account key and `sygnal.yaml` as secrets,
+and deploys the official `matrixdotorg/sygnal` image with them mounted as
+files. Needs `gcloud` signed in and billing (Blaze plan) on the project.
+
+    cd deploy\sygnal
+    .\deploy-cloud-run.ps1 -ProjectId <firebase-project-id> -KeyFile <path-to-key.json>
+
+It prints the gateway URL (`https://sygnal-…run.app/_matrix/push/v1/notify`).
+Any other always-on HTTPS host works too with the same `sygnal.yaml`.
 
 ### 3. Build the app with the gateway URL
 
