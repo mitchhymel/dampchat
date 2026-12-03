@@ -42,6 +42,13 @@ dependencies:
   path_provider: ^2.1.6
   path: ^1.9.1
   flutter_web_auth_2: 5.1.0
+  video_player: ^2.14.1
+  # video_player has no Windows implementation of its own; this one plugs
+  # into the same API using Windows Media Foundation.
+  video_player_win: ^3.3.2
+  file_picker: ^13.4.1
+  mime: ^2.0.0
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:
