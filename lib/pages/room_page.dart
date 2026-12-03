@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
+import '../encryption/encryption_page.dart';
 import '../widgets/message_input.dart';
 
 const _shownTypes = {
@@ -36,6 +38,8 @@ class _RoomPageState extends State<RoomPage> {
       if (!mounted) return t.cancelSubscriptions();
       setState(() => _timeline = t);
       t.setReadMarker();
+      // Fetch missing keys from the backup, or ask our other sessions.
+      t.requestKeys(onlineKeyBackupOnly: false);
     });
   }
 
@@ -61,6 +65,7 @@ class _RoomPageState extends State<RoomPage> {
     _loadingHistory = true;
     try {
       await t.requestHistory();
+      t.requestKeys(onlineKeyBackupOnly: false);
     } finally {
       _loadingHistory = false;
     }
@@ -206,13 +211,6 @@ class _MessageTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final time = TimeOfDay.fromDateTime(event.originServerTs).format(context);
-    final undecryptable = event.type == EventTypes.Encrypted;
-    final body = undecryptable
-        ? 'Unable to decrypt this message yet'
-        : event.calcLocalizedBody(
-            const MatrixDefaultLocalizations(),
-            hideReply: true,
-          );
 
     return Opacity(
       opacity: event.status.isSent ? 1 : 0.5,
@@ -235,11 +233,78 @@ class _MessageTile extends StatelessWidget {
             Text(time, style: theme.textTheme.labelSmall),
           ],
         ),
-        subtitle: Text(
-          body,
-          style: undecryptable
-              ? const TextStyle(fontStyle: FontStyle.italic)
-              : null,
+        subtitle: event.type == EventTypes.Encrypted
+            ? _UndecryptableBody(event: event)
+            : Text(
+                event.calcLocalizedBody(
+                  const MatrixDefaultLocalizations(),
+                  hideReply: true,
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+/// Stands in for a message this session can't decrypt yet. Tapping it
+/// either sends the user to verify this session (the usual fix for older
+/// messages on a new device) or asks other sessions for the key again.
+class _UndecryptableBody extends StatelessWidget {
+  final Event event;
+
+  const _UndecryptableBody({required this.event});
+
+  Future<void> _onTap(BuildContext context) async {
+    final client = event.room.client;
+    final messenger = ScaffoldMessenger.of(context);
+    final state = await client.getCryptoIdentityState();
+    if (!context.mounted) return;
+    if (!state.connected) {
+      await Navigator.of(
+        context,
+      ).push(MaterialPageRoute(builder: (_) => EncryptionPage(client: client)));
+      return;
+    }
+    if (!event.canRequestSessionKey) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            "This message's key isn't available to request. It may have "
+            'been sent before this account had a key backup.',
+          ),
+        ),
+      );
+      return;
+    }
+    await event.requestKey();
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Checked your key backup and asked your other sessions.'),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontStyle: FontStyle.italic,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    return InkWell(
+      onTap: () => _onTap(context),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          children: [
+            Icon(Icons.lock_clock, size: 14, color: style.color),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                "Waiting for this message's key. Tap to fix.",
+                style: style,
+              ),
+            ),
+          ],
         ),
       ),
     );

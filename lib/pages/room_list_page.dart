@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
+import '../encryption/encryption_page.dart';
 import 'room_page.dart';
 
 /// Joined and invited rooms, newest activity first (the SDK keeps
@@ -14,6 +18,12 @@ class RoomListPage extends StatelessWidget {
   void _open(BuildContext context, Room room) {
     Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => RoomPage(room: room)));
+  }
+
+  void _openEncryption(BuildContext context) {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => EncryptionPage(client: client)));
   }
 
   Future<void> _newChat(BuildContext context) async {
@@ -52,6 +62,10 @@ class RoomListPage extends StatelessWidget {
           PopupMenuButton<void>(
             itemBuilder: (_) => [
               PopupMenuItem(
+                onTap: () => _openEncryption(context),
+                child: const Text('Encryption'),
+              ),
+              PopupMenuItem(
                 onTap: client.logout,
                 child: const Text('Sign out'),
               ),
@@ -64,25 +78,105 @@ class RoomListPage extends StatelessWidget {
         onPressed: () => _newChat(context),
         child: const Icon(Icons.edit_outlined),
       ),
-      body: StreamBuilder(
-        stream: client.onSync.stream,
-        builder: (context, _) {
-          final rooms = client.rooms;
-          if (rooms.isEmpty) {
-            return Center(
-              child: client.prevBatch == null
-                  ? const CircularProgressIndicator()
-                  : const Text('No chats yet. Tap the pencil to start one.'),
-            );
-          }
-          return ListView.builder(
-            itemCount: rooms.length,
-            itemBuilder: (context, i) => _RoomTile(
-              room: rooms[i],
-              onTap: () => _open(context, rooms[i]),
+      body: Column(
+        children: [
+          _EncryptionBanner(
+            client: client,
+            onTap: () => _openEncryption(context),
+          ),
+          Expanded(
+            child: StreamBuilder(
+              stream: client.onSync.stream,
+              builder: (context, _) {
+                final rooms = client.rooms;
+                if (rooms.isEmpty) {
+                  return Center(
+                    child: client.prevBatch == null
+                        ? const CircularProgressIndicator()
+                        : const Text(
+                            'No chats yet. Tap the pencil to start one.',
+                          ),
+                  );
+                }
+                return ListView.builder(
+                  itemCount: rooms.length,
+                  itemBuilder: (context, i) => _RoomTile(
+                    room: rooms[i],
+                    onTap: () => _open(context, rooms[i]),
+                  ),
+                );
+              },
             ),
-          );
-        },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Nudges the user to verify this session (or set up a backup) while it
+/// can't read the account's encrypted history. Rechecks after each sync so
+/// it disappears once verification or recovery finishes.
+class _EncryptionBanner extends StatefulWidget {
+  final Client client;
+  final VoidCallback onTap;
+
+  const _EncryptionBanner({required this.client, required this.onTap});
+
+  @override
+  State<_EncryptionBanner> createState() => _EncryptionBannerState();
+}
+
+class _EncryptionBannerState extends State<_EncryptionBanner> {
+  StreamSubscription? _syncSub;
+  ({bool initialized, bool connected})? _state;
+  bool _checking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncSub = widget.client.onSync.stream.listen((_) => _check());
+    _check();
+  }
+
+  @override
+  void dispose() {
+    _syncSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _check() async {
+    if (_checking || (_state?.connected ?? false)) return;
+    _checking = true;
+    try {
+      final s = await widget.client.getCryptoIdentityState();
+      if (mounted) {
+        setState(
+          () => _state = (initialized: s.initialized, connected: s.connected),
+        );
+      }
+    } catch (e, s) {
+      Logs().w('[EncryptionBanner] state check failed', e, s);
+    } finally {
+      _checking = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = _state;
+    if (state == null || state.connected) return const SizedBox.shrink();
+    return Material(
+      color: Theme.of(context).colorScheme.secondaryContainer,
+      child: ListTile(
+        leading: const Icon(Icons.key),
+        title: Text(
+          state.initialized
+              ? 'Verify this session to read older messages'
+              : 'Set up secure backup for your messages',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: widget.onTap,
       ),
     );
   }
