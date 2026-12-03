@@ -1,0 +1,296 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
+
+import 'media_cache.dart';
+import 'media_info.dart';
+import 'media_top_bar.dart';
+import 'save_attachment.dart';
+
+const _minScale = 1.0;
+const _maxScale = 8.0;
+const _doubleTapScale = 2.5;
+
+/// Full-screen image viewer. Pinch, scroll-wheel or double-tap to zoom,
+/// drag to pan. Shows the thumbnail straight away and swaps in the full
+/// image once it's downloaded and decrypted.
+class ImageViewerPage extends StatefulWidget {
+  final Event event;
+
+  const ImageViewerPage({required this.event, super.key});
+
+  static Future<void> open(BuildContext context, Event event) {
+    return Navigator.of(context).push(
+      // Opaque, so the chat underneath (which may hold <video> platform
+      // views on web) stops painting once the viewer is up.
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 150),
+        reverseTransitionDuration: const Duration(milliseconds: 120),
+        pageBuilder: (_, _, _) => ImageViewerPage(event: event),
+        transitionsBuilder: (_, animation, _, child) =>
+            FadeTransition(opacity: animation, child: child),
+      ),
+    );
+  }
+
+  @override
+  State<ImageViewerPage> createState() => _ImageViewerPageState();
+}
+
+class _ImageViewerPageState extends State<ImageViewerPage>
+    with SingleTickerProviderStateMixin {
+  final _transform = TransformationController();
+  late final AnimationController _zoomAnim;
+  Animation<Matrix4>? _zoomTween;
+  Offset _lastTapDown = Offset.zero;
+  Future<MatrixFile>? _thumb;
+  late Future<MatrixFile> _full;
+  bool _chromeVisible = true;
+  bool _saving = false;
+
+  Event get event => widget.event;
+
+  @override
+  void initState() {
+    super.initState();
+    _zoomAnim =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 200),
+        )..addListener(() {
+          final t = _zoomTween;
+          if (t != null) _transform.value = t.value;
+        });
+    _transform.addListener(_onTransform);
+    if (event.hasThumbnail && !event.isGif) {
+      _thumb = MediaCache.load(event, thumbnail: true);
+    }
+    _full = MediaCache.load(event);
+  }
+
+  @override
+  void dispose() {
+    _transform.removeListener(_onTransform);
+    _transform.dispose();
+    _zoomAnim.dispose();
+    super.dispose();
+  }
+
+  double get _scale => _transform.value.getMaxScaleOnAxis();
+
+  void _onTransform() => setState(() {}); // Updates the zoom buttons.
+
+  void _animateTo(Matrix4 target) {
+    _zoomTween = Matrix4Tween(
+      begin: _transform.value,
+      end: target,
+    ).animate(CurvedAnimation(parent: _zoomAnim, curve: Curves.easeOut));
+    _zoomAnim.forward(from: 0);
+  }
+
+  /// Zooms to [scale], keeping [focal] (in viewport coordinates) still.
+  void _zoomTo(double scale, Offset focal) {
+    scale = scale.clamp(_minScale, _maxScale);
+    if (scale <= _minScale) {
+      _animateTo(Matrix4.identity());
+      return;
+    }
+    // Scene point currently under the focal point.
+    final scene = _transform.toScene(focal);
+    final m = Matrix4.identity()
+      ..translateByDouble(
+        focal.dx - scene.dx * scale,
+        focal.dy - scene.dy * scale,
+        0,
+        1,
+      )
+      ..scaleByDouble(scale, scale, 1, 1);
+    _animateTo(m);
+  }
+
+  void _zoomBy(double factor) {
+    final size = MediaQuery.sizeOf(context);
+    _zoomTo(_scale * factor, size.center(Offset.zero));
+  }
+
+  void _onDoubleTap() {
+    if (_scale > _minScale + 0.01) {
+      _animateTo(Matrix4.identity());
+    } else {
+      _zoomTo(_doubleTapScale, _lastTapDown);
+    }
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      await saveAttachment(context, event);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Widget _image(MatrixFile file) => Image.memory(
+    file.bytes,
+    fit: BoxFit.contain,
+    gaplessPlayback: true,
+    filterQuality: FilterQuality.medium,
+    errorBuilder: (_, _, _) => const _Message(
+      icon: Icons.broken_image_outlined,
+      text: "This image can't be shown.",
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final sender = event.senderFromMemoryOrFallback.calcDisplayname();
+    final time = MaterialLocalizations.of(context)
+        .formatMediumDate(event.originServerTs);
+
+    final viewer = FutureBuilder<MatrixFile>(
+      future: _full,
+      builder: (context, full) {
+        if (full.data != null) return _image(full.data!);
+        if (full.hasError) {
+          return _Message(
+            icon: Icons.error_outline,
+            text: "Couldn't load the image.",
+            action: TextButton(
+              onPressed: () => setState(() => _full = MediaCache.load(event)),
+              child: const Text('Retry'),
+            ),
+          );
+        }
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (_thumb != null)
+              FutureBuilder<MatrixFile>(
+                future: _thumb,
+                builder: (context, thumb) => thumb.data == null
+                    ? const SizedBox.shrink()
+                    : _image(thumb.data!),
+              ),
+            const Center(
+              child: CircularProgressIndicator(color: Colors.white70),
+            ),
+          ],
+        );
+      },
+    );
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            Navigator.of(context).maybePop(),
+        const SingleActivator(LogicalKeyboardKey.equal): () => _zoomBy(1.5),
+        const SingleActivator(LogicalKeyboardKey.add): () => _zoomBy(1.5),
+        const SingleActivator(LogicalKeyboardKey.numpadAdd): () => _zoomBy(1.5),
+        const SingleActivator(LogicalKeyboardKey.minus): () => _zoomBy(1 / 1.5),
+        const SingleActivator(LogicalKeyboardKey.numpadSubtract): () =>
+            _zoomBy(1 / 1.5),
+        const SingleActivator(LogicalKeyboardKey.digit0): () =>
+            _animateTo(Matrix4.identity()),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          backgroundColor: Colors.black,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  onTap: () => setState(() => _chromeVisible = !_chromeVisible),
+                  onDoubleTapDown: (d) => _lastTapDown = d.localPosition,
+                  onDoubleTap: _onDoubleTap,
+                  child: InteractiveViewer(
+                    transformationController: _transform,
+                    minScale: _minScale,
+                    maxScale: _maxScale,
+                    panEnabled: _scale > _minScale + 0.01,
+                    child: SizedBox.expand(child: viewer),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                child: AnimatedOpacity(
+                  opacity: _chromeVisible ? 1 : 0,
+                  duration: const Duration(milliseconds: 150),
+                  child: IgnorePointer(
+                    ignoring: !_chromeVisible,
+                    child: MediaTopBar(
+                      title: event.mediaFileName,
+                      subtitle: '$sender · $time',
+                      actions: [
+                        IconButton(
+                          tooltip: 'Zoom out',
+                          color: Colors.white,
+                          onPressed: _scale > _minScale + 0.01
+                              ? () => _zoomBy(1 / 1.5)
+                              : null,
+                          icon: const Icon(Icons.zoom_out),
+                        ),
+                        IconButton(
+                          tooltip: 'Zoom in',
+                          color: Colors.white,
+                          onPressed: _scale < _maxScale - 0.01
+                              ? () => _zoomBy(1.5)
+                              : null,
+                          icon: const Icon(Icons.zoom_in),
+                        ),
+                        _saving
+                            ? const Padding(
+                                padding: EdgeInsets.all(14),
+                                child: SizedBox.square(
+                                  dimension: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              )
+                            : IconButton(
+                                tooltip: 'Save',
+                                color: Colors.white,
+                                onPressed: _save,
+                                icon: const Icon(Icons.download_rounded),
+                              ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Message extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final Widget? action;
+
+  const _Message({required this.icon, required this.text, this.action});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: Colors.white70, size: 40),
+          const SizedBox(height: 8),
+          Text(text, style: const TextStyle(color: Colors.white70)),
+          ?action,
+        ],
+      ),
+    );
+  }
+}

@@ -3,6 +3,8 @@ import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
 import '../encryption/encryption_page.dart';
+import '../media/attachment_sender.dart';
+import '../media/message_media.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/message_input.dart';
 import '../widgets/mxc_avatar.dart';
@@ -227,6 +229,7 @@ class _RoomViewState extends State<RoomView> {
               controller: _input,
               onSend: _send,
               hint: room.isDirectChat ? 'Message @$name' : 'Message #$name',
+              onAttach: (kind) => pickAndSendAttachments(context, room, kind),
             ),
         ],
       ),
@@ -464,6 +467,14 @@ class _MessageRowState extends State<_MessageRow> {
 
     final body = event.type == EventTypes.Encrypted
         ? _UndecryptableBody(event: event)
+        : isMediaEvent(event)
+        ? Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: MessageMedia(event: event),
+            ),
+          )
         : SelectableText(
             event.calcLocalizedBody(
               const MatrixDefaultLocalizations(),

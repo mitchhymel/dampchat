@@ -5,6 +5,7 @@
 list(APPEND FLUTTER_PLUGIN_LIST
   desktop_webview_window
   url_launcher_windows
+  video_player_win
   window_to_front
 )
 

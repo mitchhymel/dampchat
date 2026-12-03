@@ -1,0 +1,540 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
+import 'package:video_player/video_player.dart';
+
+import '../theme/dampchat_theme.dart';
+import 'image_viewer_page.dart';
+import 'media_cache.dart';
+import 'media_info.dart';
+import 'platform/video_source.dart';
+import 'save_attachment.dart';
+import 'video_player_page.dart';
+
+/// Largest box an image or video preview takes up in the message list.
+const _maxPreviewWidth = 400.0;
+const _maxPreviewHeight = 320.0;
+
+/// Videos without a thumbnail are previewed by loading the video itself and
+/// showing its first frame, but only when they're small enough that doing so
+/// for every one on screen is cheap.
+const _maxFirstFramePreviewBytes = 25 * 1024 * 1024;
+
+/// Whether [event] is a message this file renders (image, sticker, video,
+/// audio or generic file) rather than text.
+bool isMediaEvent(Event event) {
+  if (event.type == EventTypes.Sticker) return true;
+  if (event.type != EventTypes.Message) return false;
+  return const {
+    MessageTypes.Image,
+    MessageTypes.Video,
+    MessageTypes.Audio,
+    MessageTypes.File,
+  }.contains(event.messageType);
+}
+
+/// The body of an attachment message: an inline image or GIF, a video
+/// preview, or a file card. Encrypted attachments are decrypted by the SDK.
+class MessageMedia extends StatelessWidget {
+  final Event event;
+
+  const MessageMedia({required this.event, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final caption = event.mediaCaption;
+    final Widget media = switch (event.messageType) {
+      _ when event.type == EventTypes.Sticker => _ImagePreview(
+        event: event,
+        maxW: 160,
+        maxH: 160,
+      ),
+      MessageTypes.Image => _ImagePreview(event: event),
+      MessageTypes.Video => _VideoPreview(event: event),
+      _ => _FileCard(event: event),
+    };
+    if (caption == null) return media;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SelectableText(
+          caption,
+          style: TextStyle(color: c.text, fontSize: 15, height: 1.35),
+        ),
+        const SizedBox(height: 4),
+        media,
+      ],
+    );
+  }
+}
+
+/// Fits a preview of [aspect] (width / height) inside the max preview box.
+Size _previewSize(
+  double? aspect, {
+  double maxW = _maxPreviewWidth,
+  double maxH = _maxPreviewHeight,
+}) {
+  final a = aspect ?? 4 / 3;
+  var w = maxW;
+  var h = w / a;
+  if (h > maxH) {
+    h = maxH;
+    w = h * a;
+  }
+  // Keep very tall or very wide images clickable.
+  return Size(w.clamp(64, maxW), h.clamp(48, maxH));
+}
+
+/// Rounded, clickable box that previews sit in.
+class _PreviewFrame extends StatelessWidget {
+  final Size size;
+  final Widget child;
+  final VoidCallback? onTap;
+  final String? semanticLabel;
+
+  const _PreviewFrame({
+    required this.size,
+    required this.child,
+    this.onTap,
+    this.semanticLabel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Shrink, keeping the aspect ratio, when the chat column is narrower
+        // than the preview (phones).
+        final scale = constraints.maxWidth < size.width
+            ? constraints.maxWidth / size.width
+            : 1.0;
+        return _frame(c, size * scale);
+      },
+    );
+  }
+
+  Widget _frame(DampColors c, Size size) {
+    return Semantics(
+      button: onTap != null,
+      label: semanticLabel,
+      child: MouseRegion(
+        cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            width: size.width,
+            height: size.height,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: c.input,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ImagePreview extends StatefulWidget {
+  final Event event;
+  final double maxW;
+  final double maxH;
+
+  const _ImagePreview({
+    required this.event,
+    this.maxW = _maxPreviewWidth,
+    this.maxH = _maxPreviewHeight,
+  });
+
+  @override
+  State<_ImagePreview> createState() => _ImagePreviewState();
+}
+
+class _ImagePreviewState extends State<_ImagePreview> {
+  late Future<MatrixFile> _file;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_ImagePreview old) {
+    super.didUpdateWidget(old);
+    if (old.event.eventId != widget.event.eventId) _load();
+  }
+
+  void _load() {
+    final e = widget.event;
+    // Thumbnails of GIFs are usually a still frame, so animate the original.
+    final thumb = e.hasThumbnail && !e.isGif;
+    _file = MediaCache.load(e, thumbnail: thumb);
+  }
+
+  void _retry() => setState(_load);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final e = widget.event;
+    final size = _previewSize(
+      e.mediaAspectRatio,
+      maxW: widget.maxW,
+      maxH: widget.maxH,
+    );
+    return _PreviewFrame(
+      size: size,
+      semanticLabel: e.mediaFileName,
+      onTap: e.type == EventTypes.Sticker
+          ? null
+          : () => ImageViewerPage.open(context, e),
+      child: FutureBuilder<MatrixFile>(
+        future: _file,
+        builder: (context, snap) {
+          if (snap.hasError) {
+            return _ErrorTile(message: "Couldn't load image", onRetry: _retry);
+          }
+          final file = snap.data;
+          if (file == null) {
+            return Center(
+              child: SizedBox.square(
+                dimension: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: c.muted,
+                ),
+              ),
+            );
+          }
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Image.memory(
+                file.bytes,
+                fit: e.type == EventTypes.Sticker
+                    ? BoxFit.contain
+                    : BoxFit.cover,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) =>
+                    _ErrorTile(message: "Can't show this image"),
+              ),
+              if (e.isGif)
+                const Positioned(left: 6, bottom: 6, child: _Badge('GIF')),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _VideoPreview extends StatefulWidget {
+  final Event event;
+
+  const _VideoPreview({required this.event});
+
+  @override
+  State<_VideoPreview> createState() => _VideoPreviewState();
+}
+
+class _VideoPreviewState extends State<_VideoPreview> {
+  Future<MatrixFile>? _thumb;
+  VideoPlayerController? _firstFrame;
+  bool _firstFrameFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_VideoPreview old) {
+    super.didUpdateWidget(old);
+    if (old.event.eventId != widget.event.eventId) {
+      _disposeFirstFrame();
+      _load();
+    }
+  }
+
+  void _load() {
+    final e = widget.event;
+    if (e.hasThumbnail) {
+      _thumb = MediaCache.load(e, thumbnail: true);
+      return;
+    }
+    _thumb = null;
+    final size = e.mediaSize;
+    if (size == null || size <= _maxFirstFramePreviewBytes) {
+      _loadFirstFrame();
+    }
+  }
+
+  /// No thumbnail was sent, so load the video and show its first frame.
+  Future<void> _loadFirstFrame() async {
+    final e = widget.event;
+    try {
+      final file = await MediaCache.load(e);
+      if (!mounted || widget.event.eventId != e.eventId) return;
+      final controller = await videoControllerFromBytes(
+        file.bytes,
+        name: file.name,
+        mimeType: file.mimeType,
+      );
+      if (!mounted || widget.event.eventId != e.eventId) {
+        controller.dispose();
+        return;
+      }
+      await controller.initialize();
+      await controller.setVolume(0);
+      if (!mounted || widget.event.eventId != e.eventId) {
+        controller.dispose();
+        return;
+      }
+      setState(() => _firstFrame = controller);
+    } catch (err) {
+      Logs().w('Video preview failed', err);
+      if (mounted) setState(() => _firstFrameFailed = true);
+    }
+  }
+
+  void _disposeFirstFrame() {
+    _firstFrame?.dispose();
+    _firstFrame = null;
+    _firstFrameFailed = false;
+  }
+
+  @override
+  void dispose() {
+    _disposeFirstFrame();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final e = widget.event;
+    final controller = _firstFrame;
+    final aspect =
+        e.mediaAspectRatio ??
+        (controller != null && controller.value.isInitialized
+            ? controller.value.aspectRatio
+            : 16 / 9);
+    final duration = e.mediaDuration ?? controller?.value.duration;
+
+    Widget background;
+    if (_thumb != null) {
+      background = FutureBuilder<MatrixFile>(
+        future: _thumb,
+        builder: (context, snap) => snap.data == null
+            ? const SizedBox.shrink()
+            : Image.memory(
+                snap.data!.bytes,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+      );
+    } else if (controller != null) {
+      background = FittedBox(
+        fit: BoxFit.cover,
+        clipBehavior: Clip.hardEdge,
+        child: SizedBox(
+          width: controller.value.size.width,
+          height: controller.value.size.height,
+          child: VideoPlayer(controller),
+        ),
+      );
+    } else {
+      background = const ColoredBox(color: Colors.black);
+    }
+
+    return _PreviewFrame(
+      size: _previewSize(aspect),
+      semanticLabel: 'Play video ${e.mediaFileName}',
+      onTap: () => VideoPlayerPage.open(context, e),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          background,
+          Center(
+            child: Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.6),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.play_arrow_rounded,
+                color: Colors.white,
+                size: 34,
+              ),
+            ),
+          ),
+          if (duration != null && duration > Duration.zero)
+            Positioned(
+              right: 6,
+              bottom: 6,
+              child: _Badge(formatDuration(duration)),
+            ),
+          if (_thumb == null && controller == null && !_firstFrameFailed)
+            const Positioned(
+              left: 8,
+              bottom: 8,
+              child: SizedBox.square(
+                dimension: 14,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white54,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A non-media attachment (or audio, for now): icon, name, size and a
+/// download button.
+class _FileCard extends StatefulWidget {
+  final Event event;
+
+  const _FileCard({required this.event});
+
+  @override
+  State<_FileCard> createState() => _FileCardState();
+}
+
+class _FileCardState extends State<_FileCard> {
+  bool _saving = false;
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      await saveAttachment(context, widget.event);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final e = widget.event;
+    final size = e.mediaSize;
+    final icon = e.messageType == MessageTypes.Audio
+        ? Icons.audio_file_outlined
+        : Icons.insert_drive_file_outlined;
+    return Container(
+      constraints: const BoxConstraints(maxWidth: _maxPreviewWidth),
+      padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+      decoration: BoxDecoration(
+        color: c.sidebar,
+        border: Border.all(color: c.divider),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 34, color: c.accent),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  e.mediaFileName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: c.text, fontWeight: FontWeight.w600),
+                ),
+                if (size != null)
+                  Text(
+                    formatBytes(size),
+                    style: TextStyle(color: c.muted, fontSize: 12),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          _saving
+              ? const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              : IconButton(
+                  tooltip: 'Download',
+                  icon: Icon(Icons.download_rounded, color: c.muted),
+                  onPressed: e.status.isSent ? _save : null,
+                ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Badge extends StatelessWidget {
+  final String text;
+
+  const _Badge(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _ErrorTile extends StatelessWidget {
+  final String message;
+  final VoidCallback? onRetry;
+
+  const _ErrorTile({required this.message, this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return InkWell(
+      onTap: onRetry,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.broken_image_outlined, color: c.muted),
+              const SizedBox(height: 4),
+              Text(
+                onRetry == null ? message : '$message. Tap to retry.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.muted, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
