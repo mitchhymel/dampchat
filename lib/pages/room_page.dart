@@ -18,6 +18,10 @@ const _shownTypes = {
 /// Messages from the same sender this close together share one header.
 const _groupGap = Duration(minutes: 7);
 
+/// How far (in pixels) the user must scroll up from the newest message
+/// before the "jump to latest" button shows.
+const _jumpButtonThreshold = 300.0;
+
 /// A room's header, timeline (newest at the bottom) and composer, sized to
 /// sit inside the home layout. Messages in encrypted rooms are decrypted by
 /// the SDK before they reach the timeline.
@@ -54,12 +58,16 @@ class _RoomViewState extends State<RoomView> {
   Timeline? _timeline;
   bool _loadingHistory = false;
 
+  /// True while the newest messages are scrolled out of view.
+  bool _showJumpToLatest = false;
+
   Room get room => widget.room;
 
   @override
   void initState() {
     super.initState();
     _scroll.addListener(_maybeLoadHistory);
+    _scroll.addListener(_updateJumpToLatest);
     if (room.membership != Membership.invite) _loadTimeline();
   }
 
@@ -92,6 +100,25 @@ class _RoomViewState extends State<RoomView> {
     }
   }
 
+  /// The list is reversed, so offset 0 is the newest message.
+  void _updateJumpToLatest() {
+    final show = _scroll.position.pixels > _jumpButtonThreshold;
+    if (show != _showJumpToLatest) setState(() => _showJumpToLatest = show);
+  }
+
+  /// Scrolls to the newest message. From far up, jumps most of the way
+  /// first so the animation stays short.
+  Future<void> _jumpToLatest() async {
+    if (!_scroll.hasClients) return;
+    final viewport = _scroll.position.viewportDimension;
+    if (_scroll.position.pixels > viewport * 2) _scroll.jumpTo(viewport);
+    await _scroll.animateTo(
+      0,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
+  }
+
   Future<void> _loadHistory() async {
     final t = _timeline;
     if (t == null || _loadingHistory || !t.canRequestHistory) return;
@@ -109,6 +136,8 @@ class _RoomViewState extends State<RoomView> {
     if (text.isEmpty) return;
     room.sendTextEvent(text);
     _input.clear();
+    // Show the user their own message, even if they had scrolled up.
+    if (_showJumpToLatest) _jumpToLatest();
   }
 
   Future<void> _enableEncryption() async {
@@ -177,51 +206,67 @@ class _RoomViewState extends State<RoomView> {
                 ? _InviteBanner(room: room, onJoin: _join, onDecline: _leave)
                 : timeline == null
                 ? const Center(child: CircularProgressIndicator())
-                : ListView.builder(
-                    controller: _scroll,
-                    reverse: true,
-                    padding: const EdgeInsets.only(bottom: 8),
-                    itemCount: events.length + 1,
-                    itemBuilder: (context, i) {
-                      if (i == events.length) {
-                        if (timeline.canRequestHistory) {
-                          // The spinner is on screen, so the user has
-                          // reached the top (or the room is short).
-                          WidgetsBinding.instance.addPostFrameCallback(
-                            (_) => _loadHistory(),
-                          );
-                        }
-                        return timeline.canRequestHistory
-                            ? const Padding(
-                                padding: EdgeInsets.all(16),
-                                child: Center(
-                                  child: CircularProgressIndicator(),
-                                ),
-                              )
-                            : _RoomStart(room: room);
-                      }
-                      final event = events[i];
-                      final older = i + 1 < events.length
-                          ? events[i + 1]
-                          : null;
-                      final newDay =
-                          older == null ||
-                          !_sameDay(older.originServerTs, event.originServerTs);
-                      final grouped =
-                          !newDay &&
-                          older.senderId == event.senderId &&
-                          event.originServerTs.difference(
+                : Stack(
+                    children: [
+                      ListView.builder(
+                        controller: _scroll,
+                        reverse: true,
+                        padding: const EdgeInsets.only(bottom: 8),
+                        itemCount: events.length + 1,
+                        itemBuilder: (context, i) {
+                          if (i == events.length) {
+                            if (timeline.canRequestHistory) {
+                              // The spinner is on screen, so the user has
+                              // reached the top (or the room is short).
+                              WidgetsBinding.instance.addPostFrameCallback(
+                                (_) => _loadHistory(),
+                              );
+                            }
+                            return timeline.canRequestHistory
+                                ? const Padding(
+                                    padding: EdgeInsets.all(16),
+                                    child: Center(
+                                      child: CircularProgressIndicator(),
+                                    ),
+                                  )
+                                : _RoomStart(room: room);
+                          }
+                          final event = events[i];
+                          final older = i + 1 < events.length
+                              ? events[i + 1]
+                              : null;
+                          final newDay =
+                              older == null ||
+                              !_sameDay(
                                 older.originServerTs,
-                              ) <
-                              _groupGap;
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (newDay) _DayDivider(date: event.originServerTs),
-                          _MessageRow(event: event, showHeader: !grouped),
-                        ],
-                      );
-                    },
+                                event.originServerTs,
+                              );
+                          final grouped =
+                              !newDay &&
+                              older.senderId == event.senderId &&
+                              event.originServerTs.difference(
+                                    older.originServerTs,
+                                  ) <
+                                  _groupGap;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (newDay)
+                                _DayDivider(date: event.originServerTs),
+                              _MessageRow(event: event, showHeader: !grouped),
+                            ],
+                          );
+                        },
+                      ),
+                      Positioned(
+                        right: 16,
+                        bottom: 16,
+                        child: _JumpToLatestButton(
+                          visible: _showJumpToLatest,
+                          onPressed: _jumpToLatest,
+                        ),
+                      ),
+                    ],
                   ),
           ),
           if (room.membership != Membership.invite)
@@ -232,6 +277,40 @@ class _RoomViewState extends State<RoomView> {
               onAttach: (kind) => pickAndSendAttachments(context, room, kind),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Floating button over the timeline that scrolls back to the newest
+/// message. Fades and scales in when [visible].
+class _JumpToLatestButton extends StatelessWidget {
+  final bool visible;
+  final VoidCallback onPressed;
+
+  const _JumpToLatestButton({required this.visible, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return IgnorePointer(
+      ignoring: !visible,
+      child: AnimatedScale(
+        scale: visible ? 1 : 0.6,
+        duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+        child: AnimatedOpacity(
+          opacity: visible ? 1 : 0,
+          duration: const Duration(milliseconds: 150),
+          child: FloatingActionButton.small(
+            heroTag: null,
+            tooltip: 'Jump to latest message',
+            backgroundColor: c.accent,
+            foregroundColor: c.onAccent,
+            onPressed: onPressed,
+            child: const Icon(Icons.keyboard_double_arrow_down),
+          ),
+        ),
       ),
     );
   }
