@@ -10,6 +10,7 @@ import '../formatting/markdown_editing.dart';
 
 import '../media/attachment_sender.dart';
 import '../media/clipboard_image.dart';
+import '../media/gif_picker.dart';
 import '../messages/emoji_picker.dart';
 import '../theme/dampchat_theme.dart';
 
@@ -31,6 +32,10 @@ class MessageInput extends StatefulWidget {
   /// keyboards) or that was pasted (iOS, Windows). Null turns both off.
   final Future<void> Function(Uint8List bytes, String name)? onImage;
 
+  /// Sends a GIF picked from the GIF button's search. Null hides the
+  /// button.
+  final Future<void> Function(PickedGif gif)? onGif;
+
   /// Shown above the text, e.g. who's being replied to.
   final Widget? header;
 
@@ -51,6 +56,7 @@ class MessageInput extends StatefulWidget {
     this.hint = 'Message',
     this.onAttach,
     this.onImage,
+    this.onGif,
     this.header,
     this.focusNode,
     this.onEscape,
@@ -279,6 +285,16 @@ class _MessageInputState extends State<MessageInput> {
     _insert(item);
   }
 
+  Future<void> _openGifPicker() async {
+    final room = widget.room;
+    final onGif = widget.onGif;
+    if (room == null || onGif == null) return;
+    final picked = await showGifPicker(context, client: room.client);
+    if (!mounted) return;
+    if (picked != null) await onGif(picked);
+    if (mounted) _focus.requestFocus();
+  }
+
   void _dismissSuggestions() {
     final value = _controller.value;
     _dismissed = value.text.substring(_queryStart, value.selection.baseOffset);
@@ -477,6 +493,14 @@ class _MessageInputState extends State<MessageInput> {
                             color: c.muted,
                           ),
                           onPressed: _openEmojiPicker,
+                        ),
+                      ),
+                    if (widget.room != null && widget.onGif != null)
+                      TextFieldTapRegion(
+                        child: IconButton(
+                          tooltip: 'GIF',
+                          icon: Icon(Icons.gif_box_outlined, color: c.muted),
+                          onPressed: _openGifPicker,
                         ),
                       ),
                     TextFieldTapRegion(
