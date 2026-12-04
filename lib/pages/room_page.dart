@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
+import '../rooms/room_settings_page.dart';
 import '../encryption/encryption_page.dart';
 import '../formatting/formatted_body.dart';
 import '../formatting/markdown_editing.dart';
@@ -205,6 +206,12 @@ class _RoomViewState extends State<RoomView> {
             onToggleMembers: widget.onToggleMembers,
             onEnableEncryption: _enableEncryption,
             onLeave: _leave,
+            onOpenSettings: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) =>
+                    RoomSettingsPage(room: room, onLeft: widget.onLeft),
+              ),
+            ),
           ),
           Expanded(
             child: room.membership == Membership.invite
@@ -278,7 +285,7 @@ class _RoomViewState extends State<RoomView> {
             MessageInput(
               controller: _input,
               onSend: _send,
-              hint: room.isDirectChat ? 'Message @$name' : 'Message #$name',
+              hint: 'Message $name',
               onAttach: (kind) => pickAndSendAttachments(context, room, kind),
             ),
         ],
@@ -331,8 +338,10 @@ class _RoomHeader extends StatelessWidget {
   final VoidCallback? onToggleMembers;
   final VoidCallback onEnableEncryption;
   final VoidCallback onLeave;
+  final VoidCallback onOpenSettings;
 
   const _RoomHeader({
+    required this.onOpenSettings,
     required this.room,
     required this.leading,
     required this.membersShown,
@@ -372,12 +381,14 @@ class _RoomHeader extends StatelessWidget {
           child: Row(
             children: [
               if (leading != null) leading! else const SizedBox(width: 16),
-              Icon(
-                room.isDirectChat ? Icons.alternate_email : Icons.tag,
-                color: c.muted,
-                size: 22,
+              MxcAvatar(
+                client: room.client,
+                mxc: room.avatar,
+                name: room.getLocalizedDisplayname(),
+                size: 28,
+                radius: room.isDirectChat ? null : 8,
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 10),
               Flexible(
                 child: Text(
                   room.getLocalizedDisplayname(),
@@ -466,6 +477,10 @@ class _RoomHeader extends StatelessWidget {
                       ),
                     ),
                   const PopupMenuDivider(),
+                  PopupMenuItem(
+                    onTap: onOpenSettings,
+                    child: const Text('Room settings'),
+                  ),
                   if (!room.encrypted &&
                       room.canChangeStateEvent(EventTypes.Encryption))
                     PopupMenuItem(
@@ -513,7 +528,7 @@ class _RoomStart extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            room.isDirectChat ? name : 'Welcome to #$name',
+            room.isDirectChat ? name : 'Welcome to $name',
             style: TextStyle(
               color: c.text,
               fontSize: 26,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../encryption/encryption_banner.dart';
 import '../encryption/encryption_page.dart';
@@ -12,7 +13,6 @@ import '../theme/dampchat_theme.dart';
 import '../widgets/new_chat_dialog.dart';
 import 'member_panel.dart';
 import 'room_list_panel.dart';
-import 'space_rail.dart';
 
 /// Below this width the rail and room list move into a drawer.
 const _narrowWidth = 700.0;
@@ -20,8 +20,12 @@ const _narrowWidth = 700.0;
 /// From this width the member list sits inline instead of in a drawer.
 const _wideWidth = 1100.0;
 
-/// The signed-in layout: space rail, room list, chat and member list side by
-/// side on wide screens, collapsing to drawers on phones.
+/// Width of the room list beside the chat on wide screens.
+const _listWidth = 340.0;
+
+/// The signed-in layout. Wide screens show the space rail, the selected
+/// space's room list, the chat and the member list side by side. Phones show
+/// the rail and room list as one screen, and a chat full screen over it.
 class HomePage extends StatefulWidget {
   final Client client;
 
@@ -37,7 +41,7 @@ class _HomePageState extends State<HomePage> {
   /// Null = Home.
   String? _spaceId;
   String? _roomId;
-  bool _membersOpen = true;
+  bool _membersOpen = false;
 
   /// Last room opened in each space (null key = Home), so switching back
   /// lands where the user left off.
@@ -53,6 +57,7 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     // Tapping a notification opens its room.
     _openRoomSub = _notifications.openRoomRequests.listen(_openRoomById);
+    _restoreLastSpace();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final pending = _notifications.takePendingRoom();
       if (pending != null) _openRoomById(pending);
@@ -64,6 +69,36 @@ class _HomePageState extends State<HomePage> {
     _openRoomSub?.cancel();
     _notifications.activeRoomId = null;
     super.dispose();
+  }
+
+  String get _lastSpaceKey => 'home.lastSpace.${client.userID}';
+
+  /// Opens the space the user had selected last time.
+  Future<void> _restoreLastSpace() async {
+    try {
+      final id = await SharedPreferencesAsync().getString(_lastSpaceKey);
+      if (id == null || !mounted || _spaceId != null || _roomId != null) {
+        return;
+      }
+      // The first sync may not be in yet; wait for the space to show up.
+      if (client.getRoomById(id) == null) {
+        await client.onSync.stream
+            .firstWhere((_) => client.getRoomById(id) != null)
+            .timeout(const Duration(seconds: 30));
+      }
+      if (!mounted || _spaceId != null || _roomId != null) return;
+      setState(() => _spaceId = id);
+    } catch (_) {
+      // No saved space, or it never appeared: stay on Home.
+    }
+  }
+
+  void _rememberSpace(String? spaceId) {
+    final store = SharedPreferencesAsync();
+    (spaceId == null
+            ? store.remove(_lastSpaceKey)
+            : store.setString(_lastSpaceKey, spaceId))
+        .catchError((Object e) => debugPrint('Could not save space: $e'));
   }
 
   void _openRoomById(String roomId) {
@@ -92,6 +127,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _selectSpace(String? spaceId) {
+    _rememberSpace(spaceId);
     setState(() {
       _spaceId = spaceId;
       final last = _lastRoom[spaceId];
@@ -109,6 +145,11 @@ class _HomePageState extends State<HomePage> {
       _lastRoom[_spaceId] = room.id;
     });
     _scaffoldKey.currentState?.closeDrawer();
+  }
+
+  /// The user left [room] from the room list or its settings.
+  void _leftRoom(Room room) {
+    if (room.id == _roomId) _closeRoom();
   }
 
   void _closeRoom() {
@@ -143,30 +184,16 @@ class _HomePageState extends State<HomePage> {
     _scaffoldKey.currentState?.closeDrawer();
   }
 
-  Widget _navigation({double? listWidth}) {
-    final list = RoomListPanel(
-      client: client,
-      spaceId: _spaceId,
-      selectedRoomId: _roomId,
-      onOpen: _openRoom,
-      onNewChat: _newChat,
-      onOpenSettings: _openSettings,
-    );
-    return Row(
-      children: [
-        SpaceRail(
-          client: client,
-          selectedSpaceId: _spaceId,
-          onSelect: _selectSpace,
-          onAdd: _newChat,
-        ),
-        if (listWidth != null)
-          SizedBox(width: listWidth, child: list)
-        else
-          Expanded(child: list),
-      ],
-    );
-  }
+  Widget _roomList() => RoomListPanel(
+    client: client,
+    spaceId: _spaceId,
+    selectedRoomId: _roomId,
+    onOpen: _openRoom,
+    onNewChat: _newChat,
+    onOpenSettings: _openSettings,
+    onSelectSpace: _selectSpace,
+    onLeft: _leftRoom,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -203,7 +230,7 @@ class _HomePageState extends State<HomePage> {
           Expanded(
             child: Row(
               children: [
-                _navigation(listWidth: 248),
+                SizedBox(width: _listWidth, child: _roomList()),
                 Expanded(
                   child: room == null
                       ? const _NoRoomSelected()
@@ -238,7 +265,7 @@ class _HomePageState extends State<HomePage> {
         body: Column(
           children: [
             EncryptionBanner(client: client, onTap: _openEncryption),
-            Expanded(child: _navigation()),
+            Expanded(child: _roomList()),
           ],
         ),
       );
@@ -258,10 +285,6 @@ class _HomePageState extends State<HomePage> {
       },
       child: Scaffold(
         key: _scaffoldKey,
-        drawer: Drawer(
-          width: (width - 48).clamp(0, 72 + 300),
-          child: _navigation(),
-        ),
         endDrawer: Drawer(width: 260, child: MemberPanel(room: room)),
         body: Column(
           children: [
@@ -271,12 +294,10 @@ class _HomePageState extends State<HomePage> {
                 key: ValueKey(room.id),
                 room: room,
                 onLeft: _closeRoom,
-                leading: Builder(
-                  builder: (context) => IconButton(
-                    tooltip: 'Rooms',
-                    icon: const Icon(Icons.menu),
-                    onPressed: () => Scaffold.of(context).openDrawer(),
-                  ),
+                leading: IconButton(
+                  tooltip: 'Back to rooms',
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: () => setState(() => _roomId = null),
                 ),
                 onToggleMembers: () =>
                     _scaffoldKey.currentState?.openEndDrawer(),
