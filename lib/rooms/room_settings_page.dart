@@ -454,8 +454,19 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
     );
   }
 
+  /// Rooms listed in this space (m.space.child events with a non-empty via).
+  int get _spaceChildCount =>
+      (room.states[EventTypes.SpaceChild] ?? {}).values.where((e) {
+        final via = e.content['via'];
+        return via is List && via.isNotEmpty;
+      }).length;
+
+  // Collapsed by default: a space with many rooms would otherwise push the
+  // rest of the settings far down the page.
   Widget _rooms(DampColors c) => _Section(
     title: 'Rooms',
+    count: _spaceChildCount,
+    collapsible: true,
     children: [
       _Hint(
         'Rooms listed in this space, in order. Suggested rooms are '
@@ -1011,35 +1022,78 @@ class _Section extends StatelessWidget {
   final String title;
   final List<Widget> children;
 
-  const _Section({required this.title, required this.children});
+  /// Shown next to the title, e.g. how many rooms a collapsed list holds.
+  final int? count;
+
+  /// Whether the header toggles the section open and closed. A collapsible
+  /// section starts collapsed.
+  final bool collapsible;
+
+  const _Section({
+    required this.title,
+    required this.children,
+    this.count,
+    this.collapsible = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
+    final titleStyle = TextStyle(
+      color: c.text,
+      fontSize: 16,
+      fontWeight: FontWeight.w700,
+    );
+    final titleText = Text.rich(
+      TextSpan(
+        text: title,
+        children: [
+          if (count != null)
+            TextSpan(
+              text: '  $count',
+              style: TextStyle(
+                color: c.muted,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+        ],
+      ),
+      style: titleStyle,
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
       child: Material(
         color: c.sidebar,
         borderRadius: BorderRadius.circular(12),
         clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-              child: Text(
-                title,
-                style: TextStyle(
-                  color: c.text,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
+        child: collapsible
+            ? Theme(
+                // No divider lines above and below the expanded tile.
+                data: Theme.of(
+                  context,
+                ).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  title: titleText,
+                  tilePadding: const EdgeInsets.fromLTRB(16, 2, 12, 2),
+                  childrenPadding: const EdgeInsets.only(bottom: 6),
+                  expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                  iconColor: c.text,
+                  collapsedIconColor: c.muted,
+                  children: children,
                 ),
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                    child: titleText,
+                  ),
+                  ...children,
+                  const SizedBox(height: 6),
+                ],
               ),
-            ),
-            ...children,
-            const SizedBox(height: 6),
-          ],
-        ),
       ),
     );
   }
