@@ -1,0 +1,569 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:matrix/encryption.dart';
+import 'package:matrix/matrix.dart';
+
+import '../encryption/encryption_page.dart';
+import '../formatting/formatted_body.dart';
+import '../media/message_media.dart';
+import '../theme/dampchat_theme.dart';
+import '../widgets/mxc_avatar.dart';
+import 'message_actions_sheet.dart';
+import 'message_text.dart';
+import 'reactions.dart';
+import 'threads.dart';
+
+/// What the messages in a list can do, supplied by the room or thread view
+/// that shows them.
+class MessageListScope {
+  final Timeline timeline;
+
+  /// Starts a reply to a message in the composer.
+  final ValueChanged<Event> onReply;
+
+  /// Opens a message's thread, starting one if it has none. Null inside a
+  /// thread, where messages can't start threads of their own.
+  final void Function(Event root)? onOpenThread;
+
+  /// Scrolls to a message (from a reply quote).
+  final ValueChanged<String> onJumpTo;
+
+  const MessageListScope({
+    required this.timeline,
+    required this.onReply,
+    required this.onOpenThread,
+    required this.onJumpTo,
+  });
+
+  bool get inThread => onOpenThread == null;
+}
+
+bool sameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
+
+/// Phones and tablets: long press opens the actions sheet and text isn't
+/// selectable (Copy text is in the sheet instead).
+bool get touchFirst =>
+    defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.iOS;
+
+/// Whether [event] can be the root of a new thread: the spec doesn't allow
+/// threads off events that already relate to another one.
+bool canStartThread(Event event) =>
+    event.relationshipType == null &&
+    event.status.isSent &&
+    event.type != EventTypes.Encrypted;
+
+/// One message. The first in a group shows avatar, name and time; the rest
+/// line up under it and reveal their time on hover. Below the text come
+/// reactions and, on thread roots, a summary of the thread.
+class MessageRow extends StatefulWidget {
+  final Event event;
+  final bool showHeader;
+  final MessageListScope scope;
+
+  /// Briefly tinted after jumping to it.
+  final bool highlighted;
+
+  const MessageRow({
+    required this.event,
+    required this.showHeader,
+    required this.scope,
+    this.highlighted = false,
+    super.key,
+  });
+
+  @override
+  State<MessageRow> createState() => _MessageRowState();
+}
+
+class _MessageRowState extends State<MessageRow> {
+  bool _hover = false;
+
+  String _headerTime(BuildContext context, DateTime ts) {
+    final time = TimeOfDay.fromDateTime(ts).format(context);
+    final now = DateTime.now();
+    if (sameDay(ts, now)) return 'Today at $time';
+    if (sameDay(ts, now.subtract(const Duration(days: 1)))) {
+      return 'Yesterday at $time';
+    }
+    return '${MaterialLocalizations.of(context).formatCompactDate(ts)} $time';
+  }
+
+  void _openActions() {
+    if (!widget.event.status.isSent) return;
+    showMessageActions(context, widget.event, widget.scope);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final scope = widget.scope;
+    final timeline = scope.timeline;
+    final event = widget.event;
+    // The latest edit's content, under the original event's id.
+    final display = event.getDisplayEvent(timeline);
+    final sender = event.senderFromMemoryOrFallback;
+    final name = sender.calcDisplayname();
+    final ts = event.originServerTs;
+    final pinned = event.room.pinnedEventIds.contains(event.eventId);
+    final replyId = event.inReplyToEventId(includingFallback: false);
+    final thread = scope.inThread ? null : threadInfo(event, timeline);
+
+    final body = display.type == EventTypes.Encrypted
+        ? UndecryptableBody(event: display)
+        : isMediaEvent(display)
+        ? Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: MessageMedia(event: display),
+            ),
+          )
+        : FormattedBody(event: display, selectable: !touchFirst);
+
+    final background = widget.highlighted
+        ? c.accent.withValues(alpha: 0.14)
+        : _hover
+        ? c.hover.withValues(alpha: 0.6)
+        : c.hover.withValues(alpha: 0);
+
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (replyId != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 20, bottom: 2),
+            child: ReplyQuote(
+              replyId: replyId,
+              timeline: timeline,
+              onTap: scope.onJumpTo,
+            ),
+          ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 56,
+              child: widget.showHeader
+                  ? Align(
+                      alignment: Alignment.topLeft,
+                      child: MxcAvatar(
+                        client: event.room.client,
+                        mxc: sender.avatarUrl,
+                        name: name,
+                        size: 40,
+                      ),
+                    )
+                  : _hover
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text(
+                        TimeOfDay.fromDateTime(ts).format(context),
+                        style: TextStyle(color: c.muted, fontSize: 10.5),
+                      ),
+                    )
+                  : null,
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (widget.showHeader)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: DampColors.avatarColor(name),
+                                fontWeight: FontWeight.w600,
+                                fontSize: 15,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            _headerTime(context, ts),
+                            style: TextStyle(color: c.muted, fontSize: 12),
+                          ),
+                          if (pinned) ...[
+                            const SizedBox(width: 6),
+                            Tooltip(
+                              message: 'Pinned',
+                              child: Icon(
+                                Icons.push_pin,
+                                size: 13,
+                                color: c.muted,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: body),
+                      if (pinned && !widget.showHeader)
+                        Tooltip(
+                          message: 'Pinned',
+                          child: Icon(Icons.push_pin, size: 13, color: c.muted),
+                        ),
+                      if (event.hasAggregatedEvents(
+                        timeline,
+                        RelationshipTypes.edit,
+                      ))
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4, top: 3),
+                          child: Text(
+                            '(edited)',
+                            style: TextStyle(color: c.muted, fontSize: 11),
+                          ),
+                        ),
+                      if (event.status.isError)
+                        Tooltip(
+                          message: 'Failed to send',
+                          child: Icon(
+                            Icons.error_outline,
+                            size: 16,
+                            color: c.danger,
+                          ),
+                        ),
+                    ],
+                  ),
+                  ReactionRow(event: event, timeline: timeline),
+                  if (thread != null && thread.count > 0)
+                    ThreadSummary(
+                      root: event,
+                      info: thread,
+                      onTap: () => scope.onOpenThread?.call(event),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Listener(
+        // Right-click opens the same actions as a long press.
+        onPointerDown: (e) {
+          if (e.kind == PointerDeviceKind.mouse &&
+              e.buttons == kSecondaryMouseButton) {
+            _openActions();
+          }
+        },
+        child: GestureDetector(
+          onLongPress: _openActions,
+          child: Opacity(
+            opacity: event.status.isSent ? 1 : 0.5,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  // Always set a colour: switching between a colour and
+                  // null adds or removes a widget, which would rebuild the
+                  // message (losing revealed spoilers, playing videos and
+                  // in-progress taps).
+                  color: background,
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    widget.showHeader || replyId != null ? 12 : 1,
+                    16,
+                    1,
+                  ),
+                  child: content,
+                ),
+                if (_hover && !touchFirst && event.status.isSent)
+                  Positioned(
+                    top: widget.showHeader || replyId != null ? 0 : -14,
+                    right: 16,
+                    child: _HoverToolbar(
+                      event: event,
+                      scope: scope,
+                      onMore: _openActions,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Quick actions floating over the top right of a hovered message.
+class _HoverToolbar extends StatelessWidget {
+  final Event event;
+  final MessageListScope scope;
+  final VoidCallback onMore;
+
+  const _HoverToolbar({
+    required this.event,
+    required this.scope,
+    required this.onMore,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final room = event.room;
+    Widget button(String tooltip, IconData icon, VoidCallback onPressed) =>
+        IconButton(
+          tooltip: tooltip,
+          visualDensity: VisualDensity.compact,
+          iconSize: 19,
+          color: c.muted,
+          onPressed: onPressed,
+          icon: Icon(icon),
+        );
+    return Material(
+      color: c.sidebar,
+      elevation: 2,
+      borderRadius: BorderRadius.circular(8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (room.canSendEvent(EventTypes.Reaction))
+            button(
+              'Add reaction',
+              Icons.add_reaction_outlined,
+              () => pickReaction(context, event, scope.timeline),
+            ),
+          if (room.canSendDefaultMessages)
+            button('Reply', Icons.reply, () => scope.onReply(event)),
+          if (scope.onOpenThread != null &&
+              canStartThread(event) &&
+              room.canSendDefaultMessages)
+            button(
+              'Reply in thread',
+              Icons.forum_outlined,
+              () => scope.onOpenThread!(event),
+            ),
+          button('More', Icons.more_horiz, onMore),
+        ],
+      ),
+    );
+  }
+}
+
+/// The quoted message above a reply: who wrote it and its first line.
+/// Tapping it scrolls to the original.
+class ReplyQuote extends StatefulWidget {
+  final String replyId;
+  final Timeline timeline;
+  final ValueChanged<String> onTap;
+
+  const ReplyQuote({
+    required this.replyId,
+    required this.timeline,
+    required this.onTap,
+    super.key,
+  });
+
+  @override
+  State<ReplyQuote> createState() => _ReplyQuoteState();
+}
+
+class _ReplyQuoteState extends State<ReplyQuote> {
+  late Future<Event?> _event;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(ReplyQuote old) {
+    super.didUpdateWidget(old);
+    if (old.replyId != widget.replyId) _load();
+  }
+
+  void _load() {
+    _event = widget.timeline.getEventById(widget.replyId).catchError((_) {
+      return null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return FutureBuilder<Event?>(
+      future: _event,
+      builder: (context, snap) {
+        final loaded = snap.data?.getDisplayEvent(widget.timeline);
+        final done = snap.connectionState == ConnectionState.done;
+        final name = loaded?.senderFromMemoryOrFallback.calcDisplayname();
+        return InkWell(
+          onTap: loaded == null ? null : () => widget.onTap(widget.replyId),
+          borderRadius: BorderRadius.circular(4),
+          child: Row(
+            children: [
+              // The elbow from the reply's avatar up to the quote.
+              Container(
+                width: 26,
+                height: 10,
+                margin: const EdgeInsets.only(top: 8, right: 6),
+                decoration: BoxDecoration(
+                  border: Border(
+                    left: BorderSide(color: c.selected, width: 2),
+                    top: BorderSide(color: c.selected, width: 2),
+                  ),
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(6),
+                  ),
+                ),
+              ),
+              if (loaded != null) ...[
+                MxcAvatar(
+                  client: loaded.room.client,
+                  mxc: loaded.senderFromMemoryOrFallback.avatarUrl,
+                  name: name!,
+                  size: 16,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  name,
+                  style: TextStyle(
+                    color: DampColors.avatarColor(name),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  loaded != null
+                      ? eventSnippet(loaded)
+                      : done
+                      ? 'Original message could not be loaded'
+                      : 'Loading…',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.muted,
+                    fontSize: 13,
+                    fontStyle: loaded == null ? FontStyle.italic : null,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class DayDivider extends StatelessWidget {
+  final DateTime date;
+
+  const DayDivider({required this.date, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final label = MaterialLocalizations.of(context).formatFullDate(date);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+      child: Row(
+        children: [
+          Expanded(child: Divider(color: c.selected, height: 1)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: c.muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Expanded(child: Divider(color: c.selected, height: 1)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Stands in for a message this session can't decrypt yet. Tapping it
+/// either sends the user to verify this session (the usual fix for older
+/// messages on a new device) or asks other sessions for the key again.
+class UndecryptableBody extends StatelessWidget {
+  final Event event;
+
+  const UndecryptableBody({required this.event, super.key});
+
+  Future<void> _onTap(BuildContext context) async {
+    final client = event.room.client;
+    final messenger = ScaffoldMessenger.of(context);
+    final state = await client.getCryptoIdentityState();
+    if (!context.mounted) return;
+    if (!state.connected) {
+      await Navigator.of(
+        context,
+      ).push(MaterialPageRoute(builder: (_) => EncryptionPage(client: client)));
+      return;
+    }
+    if (!event.canRequestSessionKey) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            "This message's key isn't available to request. It may have "
+            'been sent before this account had a key backup.',
+          ),
+        ),
+      );
+      return;
+    }
+    await event.requestKey();
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Checked your key backup and asked your other sessions.'),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontStyle: FontStyle.italic,
+      color: DampColors.of(context).muted,
+    );
+    return InkWell(
+      onTap: () => _onTap(context),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          children: [
+            Icon(Icons.lock_clock, size: 14, color: style.color),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                "Waiting for this message's key. Tap to fix.",
+                style: style,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

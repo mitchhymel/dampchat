@@ -19,7 +19,11 @@ const _textTypes = {MessageTypes.Text, MessageTypes.Notice, MessageTypes.Emote};
 class FormattedBody extends StatefulWidget {
   final Event event;
 
-  const FormattedBody({required this.event, super.key});
+  /// Whether the text can be selected with the mouse. Off on phones, where
+  /// a long press opens the message's actions instead.
+  final bool selectable;
+
+  const FormattedBody({required this.event, this.selectable = true, super.key});
 
   @override
   State<FormattedBody> createState() => _FormattedBodyState();
@@ -103,6 +107,7 @@ class _FormattedBodyState extends State<FormattedBody> {
       event.messageType,
       emoteName,
       event.room.client.userID,
+      widget.selectable,
     );
     if (_built != null && key == _builtKey) return _built!;
     _disposeRecognizers();
@@ -133,18 +138,24 @@ class _FormattedBodyState extends State<FormattedBody> {
       blocks = renderer.render(html.nodes, prefix: prefix);
     }
     _builtKey = key;
-    return _built = SelectionArea(
-      child: DefaultTextStyle.merge(
-        style: base,
-        child: blocks.length == 1
-            ? blocks.single
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: blocks,
-              ),
-      ),
+    final text = DefaultTextStyle.merge(
+      style: base,
+      child: blocks.length == 1
+          ? blocks.single
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: blocks,
+            ),
     );
+    return _built = widget.selectable
+        ? SelectionArea(
+            // Right-click opens the message's actions, so no text menu
+            // (Ctrl+C still copies a selection).
+            contextMenuBuilder: (_, _) => const SizedBox.shrink(),
+            child: text,
+          )
+        : text;
   }
 }
 

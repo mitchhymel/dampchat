@@ -1,14 +1,17 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
-import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
-import '../rooms/room_settings_page.dart';
-import '../encryption/encryption_page.dart';
-import '../formatting/formatted_body.dart';
 import '../formatting/markdown_editing.dart';
 import '../formatting/send_formatted.dart';
 import '../media/attachment_sender.dart';
-import '../media/message_media.dart';
+import '../messages/message_list.dart';
+import '../messages/message_row.dart';
+import '../messages/pinned_messages.dart';
+import '../messages/reply_bar.dart';
+import '../messages/threads.dart';
+import '../rooms/room_settings_page.dart';
 import '../settings/notification_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/message_input.dart';
@@ -19,9 +22,6 @@ const _shownTypes = {
   EventTypes.Encrypted, // Still encrypted = we lack the keys to read it.
   EventTypes.Sticker,
 };
-
-/// Messages from the same sender this close together share one header.
-const _groupGap = Duration(minutes: 7);
 
 /// How far (in pixels) the user must scroll up from the newest message
 /// before the "jump to latest" button shows.
@@ -59,12 +59,28 @@ class RoomView extends StatefulWidget {
 
 class _RoomViewState extends State<RoomView> {
   final _input = MarkdownEditingController();
+  final _focus = FocusNode();
   final _scroll = ScrollController();
+  final _jumper = MessageJumper();
+
+  /// Tells open thread pages that the timeline changed.
+  final _updates = _Updates();
   Timeline? _timeline;
   bool _loadingHistory = false;
 
   /// True while the newest messages are scrolled out of view.
   bool _showJumpToLatest = false;
+
+  /// The message being replied to, shown above the composer.
+  Event? _replyTo;
+
+  /// Tinted for a moment after jumping to it.
+  String? _highlighted;
+  Timer? _highlightTimer;
+
+  /// Whether the server has threads for this room (the timeline may not
+  /// have loaded any of them yet).
+  bool _serverHasThreads = false;
 
   Room get room => widget.room;
 
@@ -77,23 +93,40 @@ class _RoomViewState extends State<RoomView> {
   }
 
   void _loadTimeline() {
-    room.getTimeline(onUpdate: _refresh).then((t) {
+    room.getTimeline(onUpdate: _refresh, onChange: (_) => _refresh()).then((t) {
       if (!mounted) return t.cancelSubscriptions();
       setState(() => _timeline = t);
       t.setReadMarker();
       // Fetch missing keys from the backup, or ask our other sessions.
       t.requestKeys(onlineKeyBackupOnly: false);
     });
+    _checkThreads();
+  }
+
+  Future<void> _checkThreads() async {
+    try {
+      final resp = await room.client.getThreadRoots(room.id, limit: 1);
+      if (mounted && resp.chunk.isNotEmpty) {
+        setState(() => _serverHasThreads = true);
+      }
+    } catch (e) {
+      Logs().v('Could not check for threads', e);
+    }
   }
 
   void _refresh() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    _updates.changed();
   }
 
   @override
   void dispose() {
     _timeline?.cancelSubscriptions();
+    _highlightTimer?.cancel();
+    _updates.dispose();
     _scroll.dispose();
+    _focus.dispose();
     _input.dispose();
     super.dispose();
   }
@@ -136,12 +169,93 @@ class _RoomViewState extends State<RoomView> {
     }
   }
 
+  /// Scrolls to [eventId], loading older history until it's found. Thread
+  /// replies open their thread instead.
+  Future<void> _jumpTo(String eventId) async {
+    final t = _timeline;
+    if (t == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final event = await t.getEventById(eventId);
+    if (!mounted) return;
+    if (event == null) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text("That message couldn't be loaded.")),
+      );
+      return;
+    }
+    if (event.relationshipType == RelationshipTypes.thread) {
+      final rootId = event.relationshipEventId;
+      final root = rootId == null ? null : await t.getEventById(rootId);
+      if (root != null && mounted) _openThread(root);
+      return;
+    }
+    bool loaded() => _shownEvents(t).any((e) => e.eventId == eventId);
+    for (var i = 0; i < 20 && !loaded() && t.canRequestHistory; i++) {
+      await t.requestHistory();
+    }
+    if (!mounted) return;
+    if (!loaded() || !await _jumper.scrollTo(_scroll, eventId)) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text("Couldn't find that message in the timeline."),
+        ),
+      );
+      return;
+    }
+    _highlightTimer?.cancel();
+    setState(() => _highlighted = eventId);
+    _highlightTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _highlighted = null);
+    });
+  }
+
+  void _openThread(Event root) {
+    final t = _timeline;
+    if (t == null) return;
+    setState(() => _serverHasThreads = true);
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            ThreadPage(room: room, root: root, timeline: t, updates: _updates),
+      ),
+    );
+  }
+
+  void _openThreads() {
+    final t = _timeline;
+    if (t == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ThreadsPage(
+          room: room,
+          timeline: t,
+          updates: _updates,
+          onOpenThread: _openThread,
+        ),
+      ),
+    );
+  }
+
+  void _openPinned() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PinnedMessagesPage(room: room, onJumpTo: _jumpTo),
+      ),
+    );
+  }
+
+  void _reply(Event event) {
+    setState(() => _replyTo = event);
+    _focus.requestFocus();
+  }
+
   void _send() {
     // Trim blank lines, but keep the first line's indentation (code).
     final text = _input.text.trimRight().replaceFirst(RegExp(r'^(\s*\n)+'), '');
     if (text.trim().isEmpty) return;
-    sendMarkdownMessage(room, text);
+    sendMarkdownMessage(room, text, target: MessageTarget(replyTo: _replyTo));
     _input.clear();
+    if (_replyTo != null) setState(() => _replyTo = null);
     // Show the user their own message, even if they had scrolled up.
     if (_showJumpToLatest) _jumpToLatest();
   }
@@ -181,19 +295,38 @@ class _RoomViewState extends State<RoomView> {
     _loadTimeline();
   }
 
+  /// Messages for the main timeline, newest first. Reactions, edits and
+  /// thread replies show elsewhere (on the message, in its text, in the
+  /// thread).
+  List<Event> _shownEvents(Timeline timeline) => timeline.events
+      .where((e) => _shownTypes.contains(e.type) && !e.redacted)
+      .where(
+        (e) =>
+            e.relationshipType != RelationshipTypes.edit &&
+            e.relationshipType != RelationshipTypes.thread,
+      )
+      .toList();
+
   @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
     final timeline = _timeline;
-    final events =
-        timeline?.events
-            .where((e) => _shownTypes.contains(e.type) && !e.redacted)
-            // Skip edits; the original event shows the latest edited text.
-            .where((e) => e.relationshipType != RelationshipTypes.edit)
-            .map((e) => e.getDisplayEvent(timeline))
-            .toList() ??
-        [];
+    final events = timeline == null ? <Event>[] : _shownEvents(timeline);
+    final hasThreads =
+        _serverHasThreads ||
+        (timeline?.events.any(
+              (e) => e.relationshipType == RelationshipTypes.thread,
+            ) ??
+            false);
     final name = room.getLocalizedDisplayname();
+    final scope = timeline == null
+        ? null
+        : MessageListScope(
+            timeline: timeline,
+            onReply: _reply,
+            onOpenThread: _openThread,
+            onJumpTo: _jumpTo,
+          );
 
     return ColoredBox(
       color: c.chat,
@@ -206,6 +339,8 @@ class _RoomViewState extends State<RoomView> {
             onToggleMembers: widget.onToggleMembers,
             onEnableEncryption: _enableEncryption,
             onLeave: _leave,
+            onOpenThreads: hasThreads && timeline != null ? _openThreads : null,
+            onOpenPinned: room.pinnedEventIds.isNotEmpty ? _openPinned : null,
             onOpenSettings: () => Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) =>
@@ -216,59 +351,32 @@ class _RoomViewState extends State<RoomView> {
           Expanded(
             child: room.membership == Membership.invite
                 ? _InviteBanner(room: room, onJoin: _join, onDecline: _leave)
-                : timeline == null
+                : timeline == null || scope == null
                 ? const Center(child: CircularProgressIndicator())
                 : Stack(
                     children: [
-                      ListView.builder(
+                      MessageList(
+                        events: events,
+                        scope: scope,
                         controller: _scroll,
-                        reverse: true,
-                        padding: const EdgeInsets.only(bottom: 8),
-                        itemCount: events.length + 1,
-                        itemBuilder: (context, i) {
-                          if (i == events.length) {
-                            if (timeline.canRequestHistory) {
-                              // The spinner is on screen, so the user has
-                              // reached the top (or the room is short).
-                              WidgetsBinding.instance.addPostFrameCallback(
-                                (_) => _loadHistory(),
-                              );
+                        jumper: _jumper,
+                        highlightedId: _highlighted,
+                        top: Builder(
+                          builder: (context) {
+                            if (!timeline.canRequestHistory) {
+                              return _RoomStart(room: room);
                             }
-                            return timeline.canRequestHistory
-                                ? const Padding(
-                                    padding: EdgeInsets.all(16),
-                                    child: Center(
-                                      child: CircularProgressIndicator(),
-                                    ),
-                                  )
-                                : _RoomStart(room: room);
-                          }
-                          final event = events[i];
-                          final older = i + 1 < events.length
-                              ? events[i + 1]
-                              : null;
-                          final newDay =
-                              older == null ||
-                              !_sameDay(
-                                older.originServerTs,
-                                event.originServerTs,
-                              );
-                          final grouped =
-                              !newDay &&
-                              older.senderId == event.senderId &&
-                              event.originServerTs.difference(
-                                    older.originServerTs,
-                                  ) <
-                                  _groupGap;
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (newDay)
-                                _DayDivider(date: event.originServerTs),
-                              _MessageRow(event: event, showHeader: !grouped),
-                            ],
-                          );
-                        },
+                            // The spinner is on screen, so the user has
+                            // reached the top (or the room is short).
+                            WidgetsBinding.instance.addPostFrameCallback(
+                              (_) => _loadHistory(),
+                            );
+                            return const Padding(
+                              padding: EdgeInsets.all(16),
+                              child: Center(child: CircularProgressIndicator()),
+                            );
+                          },
+                        ),
                       ),
                       Positioned(
                         right: 16,
@@ -284,14 +392,33 @@ class _RoomViewState extends State<RoomView> {
           if (room.membership != Membership.invite)
             MessageInput(
               controller: _input,
+              focusNode: _focus,
               onSend: _send,
               hint: 'Message $name',
-              onAttach: (kind) => pickAndSendAttachments(context, room, kind),
+              header: _replyTo == null
+                  ? null
+                  : ReplyBar(
+                      event: _replyTo!,
+                      onCancel: () => setState(() => _replyTo = null),
+                    ),
+              onEscape: _replyTo == null
+                  ? null
+                  : () => setState(() => _replyTo = null),
+              onAttach: (kind) => pickAndSendAttachments(
+                context,
+                room,
+                kind,
+                target: MessageTarget(replyTo: _replyTo),
+              ),
             ),
         ],
       ),
     );
   }
+}
+
+class _Updates extends ChangeNotifier {
+  void changed() => notifyListeners();
 }
 
 /// Floating button over the timeline that scrolls back to the newest
@@ -328,9 +455,6 @@ class _JumpToLatestButton extends StatelessWidget {
   }
 }
 
-bool _sameDay(DateTime a, DateTime b) =>
-    a.year == b.year && a.month == b.month && a.day == b.day;
-
 class _RoomHeader extends StatelessWidget {
   final Room room;
   final Widget? leading;
@@ -340,8 +464,14 @@ class _RoomHeader extends StatelessWidget {
   final VoidCallback onLeave;
   final VoidCallback onOpenSettings;
 
+  /// Null hides the button (no threads / nothing pinned).
+  final VoidCallback? onOpenThreads;
+  final VoidCallback? onOpenPinned;
+
   const _RoomHeader({
     required this.onOpenSettings,
+    required this.onOpenThreads,
+    required this.onOpenPinned,
     required this.room,
     required this.leading,
     required this.membersShown,
@@ -443,6 +573,18 @@ class _RoomHeader extends StatelessWidget {
                 ),
               ] else
                 const Spacer(),
+              if (onOpenPinned != null)
+                IconButton(
+                  tooltip: 'Pinned messages',
+                  icon: Icon(Icons.push_pin_outlined, color: c.muted),
+                  onPressed: onOpenPinned,
+                ),
+              if (onOpenThreads != null)
+                IconButton(
+                  tooltip: 'Threads',
+                  icon: Icon(Icons.forum_outlined, color: c.muted),
+                  onPressed: onOpenThreads,
+                ),
               if (onToggleMembers != null)
                 IconButton(
                   tooltip: membersShown ? 'Hide members' : 'Show members',
@@ -539,182 +681,10 @@ class _RoomStart extends StatelessWidget {
           Text(
             room.isDirectChat
                 ? 'This is the beginning of your direct messages with $name.'
-                : 'This is the start of #$name.',
+                : 'This is the start of $name.',
             style: TextStyle(color: c.muted),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _DayDivider extends StatelessWidget {
-  final DateTime date;
-
-  const _DayDivider({required this.date});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = DampColors.of(context);
-    final label = MaterialLocalizations.of(context).formatFullDate(date);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-      child: Row(
-        children: [
-          Expanded(child: Divider(color: c.selected, height: 1)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: c.muted,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          Expanded(child: Divider(color: c.selected, height: 1)),
-        ],
-      ),
-    );
-  }
-}
-
-/// One message. The first in a group shows avatar, name and time; the rest
-/// line up under it and reveal their time on hover.
-class _MessageRow extends StatefulWidget {
-  final Event event;
-  final bool showHeader;
-
-  const _MessageRow({required this.event, required this.showHeader});
-
-  @override
-  State<_MessageRow> createState() => _MessageRowState();
-}
-
-class _MessageRowState extends State<_MessageRow> {
-  bool _hover = false;
-
-  String _headerTime(BuildContext context, DateTime ts) {
-    final time = TimeOfDay.fromDateTime(ts).format(context);
-    final now = DateTime.now();
-    if (_sameDay(ts, now)) return 'Today at $time';
-    if (_sameDay(ts, now.subtract(const Duration(days: 1)))) {
-      return 'Yesterday at $time';
-    }
-    return '${MaterialLocalizations.of(context).formatCompactDate(ts)} $time';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = DampColors.of(context);
-    final event = widget.event;
-    final sender = event.senderFromMemoryOrFallback;
-    final name = sender.calcDisplayname();
-    final ts = event.originServerTs;
-
-    final body = event.type == EventTypes.Encrypted
-        ? _UndecryptableBody(event: event)
-        : isMediaEvent(event)
-        ? Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: MessageMedia(event: event),
-            ),
-          )
-        : FormattedBody(event: event);
-
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: Opacity(
-        opacity: event.status.isSent ? 1 : 0.5,
-        child: Container(
-          // Always set a colour: switching between a colour and null adds
-          // or removes a widget, which would rebuild the message (losing
-          // revealed spoilers, playing videos and in-progress taps).
-          color: _hover
-              ? c.hover.withValues(alpha: 0.6)
-              : c.hover.withValues(alpha: 0),
-          padding: EdgeInsets.fromLTRB(16, widget.showHeader ? 12 : 1, 16, 1),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 56,
-                child: widget.showHeader
-                    ? Align(
-                        alignment: Alignment.topLeft,
-                        child: MxcAvatar(
-                          client: event.room.client,
-                          mxc: sender.avatarUrl,
-                          name: name,
-                          size: 40,
-                        ),
-                      )
-                    : _hover
-                    ? Padding(
-                        padding: const EdgeInsets.only(top: 3),
-                        child: Text(
-                          TimeOfDay.fromDateTime(ts).format(context),
-                          style: TextStyle(color: c.muted, fontSize: 10.5),
-                        ),
-                      )
-                    : null,
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (widget.showHeader)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 2),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          textBaseline: TextBaseline.alphabetic,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: DampColors.avatarColor(name),
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 15,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              _headerTime(context, ts),
-                              style: TextStyle(color: c.muted, fontSize: 12),
-                            ),
-                          ],
-                        ),
-                      ),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: body),
-                        if (event.status.isError)
-                          Tooltip(
-                            message: 'Failed to send',
-                            child: Icon(
-                              Icons.error_outline,
-                              size: 16,
-                              color: c.danger,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -768,71 +738,6 @@ class _InviteBanner extends StatelessWidget {
                 const SizedBox(width: 12),
                 FilledButton(onPressed: onJoin, child: const Text('Join')),
               ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Stands in for a message this session can't decrypt yet. Tapping it
-/// either sends the user to verify this session (the usual fix for older
-/// messages on a new device) or asks other sessions for the key again.
-class _UndecryptableBody extends StatelessWidget {
-  final Event event;
-
-  const _UndecryptableBody({required this.event});
-
-  Future<void> _onTap(BuildContext context) async {
-    final client = event.room.client;
-    final messenger = ScaffoldMessenger.of(context);
-    final state = await client.getCryptoIdentityState();
-    if (!context.mounted) return;
-    if (!state.connected) {
-      await Navigator.of(
-        context,
-      ).push(MaterialPageRoute(builder: (_) => EncryptionPage(client: client)));
-      return;
-    }
-    if (!event.canRequestSessionKey) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text(
-            "This message's key isn't available to request. It may have "
-            'been sent before this account had a key backup.',
-          ),
-        ),
-      );
-      return;
-    }
-    await event.requestKey();
-    messenger.showSnackBar(
-      const SnackBar(
-        content: Text('Checked your key backup and asked your other sessions.'),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final style = TextStyle(
-      fontStyle: FontStyle.italic,
-      color: DampColors.of(context).muted,
-    );
-    return InkWell(
-      onTap: () => _onTap(context),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(
-          children: [
-            Icon(Icons.lock_clock, size: 14, color: style.color),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                "Waiting for this message's key. Tap to fix.",
-                style: style,
-              ),
             ),
           ],
         ),

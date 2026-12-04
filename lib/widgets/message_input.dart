@@ -22,11 +22,24 @@ class MessageInput extends StatefulWidget {
   /// the attach button.
   final void Function(AttachmentKind kind)? onAttach;
 
+  /// Shown above the text, e.g. who's being replied to.
+  final Widget? header;
+
+  /// Lets the room focus the text field (after choosing Reply). The input
+  /// makes its own when null.
+  final FocusNode? focusNode;
+
+  /// Escape pressed in the text field, e.g. to cancel a reply.
+  final VoidCallback? onEscape;
+
   const MessageInput({
     required this.controller,
     required this.onSend,
     this.hint = 'Message',
     this.onAttach,
+    this.header,
+    this.focusNode,
+    this.onEscape,
     super.key,
   });
 
@@ -35,7 +48,8 @@ class MessageInput extends StatefulWidget {
 }
 
 class _MessageInputState extends State<MessageInput> {
-  final _focus = FocusNode();
+  FocusNode? _ownFocus;
+  FocusNode get _focus => widget.focusNode ?? (_ownFocus ??= FocusNode());
   bool _toolbar = false;
 
   TextEditingController get _controller => widget.controller;
@@ -50,7 +64,7 @@ class _MessageInputState extends State<MessageInput> {
 
   @override
   void dispose() {
-    _focus.dispose();
+    _ownFocus?.dispose();
     super.dispose();
   }
 
@@ -106,6 +120,8 @@ class _MessageInputState extends State<MessageInput> {
           shift: f.shift,
         ): () =>
             _format(f),
+    if (widget.onEscape != null)
+      const SingleActivator(LogicalKeyboardKey.escape): widget.onEscape!,
     if (!_touchFirst) ...{
       const SingleActivator(LogicalKeyboardKey.enter): widget.onSend,
       const SingleActivator(LogicalKeyboardKey.numpadEnter): widget.onSend,
@@ -135,6 +151,7 @@ class _MessageInputState extends State<MessageInput> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              ?widget.header,
               if (_toolbar)
                 // Counts as part of the text field, so tapping a button
                 // doesn't take focus (and the keyboard) away from it.

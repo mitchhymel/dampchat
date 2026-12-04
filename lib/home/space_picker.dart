@@ -153,7 +153,9 @@ class SpacePickerHeader extends StatelessWidget {
                 ),
               ],
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                // Little vertical padding: a name plus a subtitle at a
+                // phone's larger font size needs most of the 56px header.
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 child: Row(
                   children: [
                     if (space == null)
@@ -180,12 +182,19 @@ class SpacePickerHeader extends StatelessWidget {
                               color: c.text,
                               fontWeight: FontWeight.w700,
                               fontSize: 17,
+                              height: 1.2,
                             ),
                           ),
                           if (subtitle != null)
                             Text(
                               subtitle!,
-                              style: TextStyle(color: c.muted, fontSize: 12),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: c.muted,
+                                fontSize: 12,
+                                height: 1.2,
+                              ),
                             ),
                         ],
                       ),
