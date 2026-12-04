@@ -7,7 +7,7 @@
 | Android | Local notifications from sync | **Firebase** (needs Sygnal) or **UnifiedPush** (ntfy, Sunup…), user's choice |
 | Windows | Toast notifications from sync | Not yet (no remote push on Windows) |
 | Web | Browser notifications while the tab is open | Not yet (needs Web Push, see below) |
-| iOS | Local notifications from sync | Firebase + APNs once the Apple side is set up (see below) |
+| iOS | Local notifications from sync | Firebase + APNs (app side done; needs the Apple steps below) |
 
 Notifications are decided by the account's **Matrix push rules**, which
 Settings › Notifications edits (they're shared with Element, FluffyChat etc.).
@@ -86,18 +86,48 @@ Any other always-on HTTPS host works too with the same `sygnal.yaml`.
 
     flutter run --dart-define=PUSH_GATEWAY_URL=https://<your-host>/_matrix/push/v1/notify
 
-### 4. iOS (later, needs the Apple Developer account)
-- In Apple Developer: an APNs auth key (.p8). Upload it in Firebase ›
-  Project settings › Cloud Messaging › Apple app configuration.
-- Add an iOS app `com.dampchat.dampchat` in Firebase and put its
-  `GoogleService-Info.plist` in `ios/Runner/` (added to the Runner target).
-- In Xcode, add the Push Notifications capability. Background modes
-  (`remote-notification`) are already in Info.plist.
-- Until then the iOS build has no Firebase config, so push is simply off
-  there (the "temporary config").
-- Follow-up for reliable E2EE notifications on iOS: a Notification Service
-  Extension that decrypts before display (iOS throttles background data
-  pushes).
+### 4. iOS
+
+Already in the repo:
+- `ios/Runner/Runner.entitlements` with `aps-environment` (the Push
+  Notifications capability), set as the Runner target's entitlements.
+- Background modes `remote-notification` and `fetch` in `Info.plist`.
+- A **Copy Firebase config** build phase that copies
+  `ios/Runner/GoogleService-Info.plist` into the app when the file exists.
+  The plist is gitignored like `google-services.json`; without it the app
+  still builds and push is just off.
+- `AppDelegate.swift` sets the notification center delegate and registers
+  for remote notifications at launch. The Dart side asks for permission,
+  waits for the APNs token, gets the FCM token and registers a pusher with
+  app id `com.dampchat.dampchat.ios` (Sygnal config has it).
+- Settings › Notifications › Background push shows Firebase only on iOS
+  (no UnifiedPush choice).
+
+Needs the owner, on a Mac with the Apple Developer account:
+1. developer.apple.com › Certificates, IDs & Profiles › Keys: create a key
+   with **Apple Push Notifications service (APNs)**, download the `.p8`, note
+   its Key ID and your Team ID.
+2. Firebase console › Project settings › Cloud Messaging › Apple app
+   configuration (iOS app `com.dampchat.dampchat`): upload the `.p8` with
+   the Key ID and Team ID.
+3. Identifiers › `com.dampchat.dampchat`: make sure Push Notifications is
+   enabled (Xcode's automatic signing does this when the entitlement is
+   present).
+4. Open `ios/Runner.xcworkspace` in Xcode, Runner › Signing & Capabilities:
+   pick your team. Push Notifications and Background Modes should already
+   show up.
+5. Run on a real iPhone (the simulator gets no APNs token):
+
+        flutter run --release --dart-define=PUSH_GATEWAY_URL=https://<your-host>/_matrix/push/v1/notify
+
+   Allow notifications, check Settings › Notifications › Background push
+   says "On, via Firebase", then lock the phone and send a message from
+   another account.
+
+Limits: iOS delivers these as background pushes and may throttle them, and
+it doesn't wake an app the user force-quit from the app switcher. The
+reliable fix is a Notification Service Extension that decrypts before
+display (follow-up).
 
 ## Other platforms
 

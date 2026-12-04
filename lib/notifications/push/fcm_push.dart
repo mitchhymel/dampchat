@@ -65,9 +65,19 @@ class FcmPush {
   /// Gets a token and registers it with the homeserver.
   Future<void> enable() async {
     final messaging = FirebaseMessaging.instance;
-    await messaging.requestPermission();
-    if (Platform.isIOS && await messaging.getAPNSToken() == null) {
-      throw StateError('Apple push is not set up for this build yet');
+    final settings = await messaging.requestPermission();
+    if (Platform.isIOS) {
+      if (settings.authorizationStatus == AuthorizationStatus.denied) {
+        throw StateError(
+          'Notifications are turned off for dampchat in iOS Settings',
+        );
+      }
+      if (!await _waitForApnsToken(messaging)) {
+        throw StateError(
+          'No Apple push token. Push needs a real device and a build '
+          'signed with the Push Notifications capability',
+        );
+      }
     }
     // ignore: deprecated_member_use
     final token = await messaging.getToken();
@@ -96,6 +106,16 @@ class FcmPush {
       await FirebaseMessaging.instance.deleteToken().catchError((_) {});
     }
   }
+}
+
+/// On iOS the APNs token arrives a moment after registering, and Firebase
+/// can't hand out an FCM token before it has one.
+Future<bool> _waitForApnsToken(FirebaseMessaging messaging) async {
+  for (var i = 0; i < 20; i++) {
+    if (await messaging.getAPNSToken() != null) return true;
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+  }
+  return false;
 }
 
 Future<bool> _initFirebase() async {
