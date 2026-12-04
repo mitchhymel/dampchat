@@ -13,7 +13,7 @@ class RoomListPanel extends StatelessWidget {
   final String? selectedRoomId;
   final ValueChanged<Room> onOpen;
   final VoidCallback onNewChat;
-  final VoidCallback onOpenEncryption;
+  final VoidCallback onOpenSettings;
 
   const RoomListPanel({
     required this.client,
@@ -21,7 +21,7 @@ class RoomListPanel extends StatelessWidget {
     required this.selectedRoomId,
     required this.onOpen,
     required this.onNewChat,
-    required this.onOpenEncryption,
+    required this.onOpenSettings,
     super.key,
   });
 
@@ -106,7 +106,7 @@ class RoomListPanel extends StatelessWidget {
                         : _spaceSections(space),
                   ),
           ),
-          _UserCard(client: client, onOpenEncryption: onOpenEncryption),
+          _UserCard(client: client, onOpenSettings: onOpenSettings),
         ],
       ),
     );
@@ -353,9 +353,9 @@ class _RoomTileState extends State<RoomTile> {
 /// menu (encryption, sign out).
 class _UserCard extends StatefulWidget {
   final Client client;
-  final VoidCallback onOpenEncryption;
+  final VoidCallback onOpenSettings;
 
-  const _UserCard({required this.client, required this.onOpenEncryption});
+  const _UserCard({required this.client, required this.onOpenSettings});
 
   @override
   State<_UserCard> createState() => _UserCardState();
@@ -416,19 +416,10 @@ class _UserCardState extends State<_UserCard> {
                       ],
                     ),
                   ),
-                  PopupMenuButton<void>(
+                  IconButton(
                     tooltip: 'Settings',
                     icon: Icon(Icons.settings, size: 20, color: c.muted),
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        onTap: widget.onOpenEncryption,
-                        child: const Text('Encryption'),
-                      ),
-                      PopupMenuItem(
-                        onTap: client.logout,
-                        child: const Text('Sign out'),
-                      ),
-                    ],
+                    onPressed: widget.onOpenSettings,
                   ),
                 ],
               );
