@@ -393,6 +393,7 @@ class _RoomViewState extends State<RoomView> {
             MessageInput(
               controller: _input,
               focusNode: _focus,
+              room: room,
               onSend: _send,
               hint: 'Message $name',
               header: _replyTo == null

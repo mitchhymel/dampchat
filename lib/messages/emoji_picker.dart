@@ -3,17 +3,26 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:unicode_emojis/unicode_emojis.dart' as ue;
 
+import '../emotes/image_packs.dart';
 import '../formatting/formatted_body.dart';
 import '../theme/dampchat_theme.dart';
 import 'recent_emoji.dart';
 
 /// One choice in the picker. Unicode emoji use the emoji itself as [key];
-/// custom image emotes (MSC2545 image packs) will use their mxc:// URI as
-/// the key and set [image], which is how they're sent as reactions.
+/// custom image emotes (MSC2545 image packs) use their mxc:// URI as the
+/// key and set [image] and [shortcode], which is how they're sent as
+/// reactions.
 class PickerItem {
   final String key;
   final String label;
   final Uri? image;
+
+  /// The emote's shortcode (without colons), for custom emotes.
+  final String? shortcode;
+
+  /// What to type in the composer to use it: `:shortcode:`, or
+  /// `:pack~shortcode:` when another pack has the same shortcode.
+  final String? insert;
 
   /// Lower-case words the search matches against.
   final String search;
@@ -22,34 +31,80 @@ class PickerItem {
     required this.key,
     required this.label,
     this.image,
+    this.shortcode,
+    this.insert,
     this.search = '',
   });
 }
 
-/// A tab of the picker. Image packs from the room and the user's account
-/// will slot in as extra sections.
+/// A tab of the picker: a Unicode category, or an image pack (which shows
+/// its [image] as the tab icon).
 class PickerSection {
   final String title;
   final IconData icon;
+  final Uri? image;
   final List<PickerItem> items;
 
   const PickerSection({
     required this.title,
     required this.icon,
     required this.items,
+    this.image,
   });
 }
 
-/// Opens the emoji picker and returns the chosen key, or null. A dialog on
-/// wide windows, a sheet from the bottom on phones.
-Future<String?> showEmojiPicker(
+/// Picker tabs for custom emoji [packs], in their priority order.
+List<PickerSection> packSections(List<PackRef> packs) {
+  final slugs = flatEmotePacks(packs);
+  final slugList = slugs.keys.toList();
+  final counts = <String, int>{};
+  for (final p in packs) {
+    for (final code in p.imagesFor(ImagePackUsage.emoticon).keys) {
+      counts[code] = (counts[code] ?? 0) + 1;
+    }
+  }
+  return [
+    for (final (i, p) in packs.indexed)
+      if (p.imagesFor(ImagePackUsage.emoticon) case final images
+          when images.isNotEmpty)
+        PickerSection(
+          title: p.displayName,
+          icon: Icons.emoji_emotions_outlined,
+          image: p.avatar,
+          items: [
+            for (final MapEntry(key: code, value: img) in images.entries)
+              PickerItem(
+                key: img.url.toString(),
+                label: ':$code:',
+                image: img.url,
+                shortcode: code,
+                insert: (counts[code] ?? 0) > 1
+                    ? ':${slugList[i]}~$code:'
+                    : ':$code:',
+                search: [
+                  code,
+                  img.body ?? '',
+                  p.displayName,
+                ].join(' ').toLowerCase().replaceAll(RegExp(r'[_-]'), ' '),
+              ),
+          ],
+        ),
+  ];
+}
+
+/// Opens the emoji picker and returns the choice, or null. A dialog on
+/// wide windows, a sheet from the bottom on phones. Custom emoji come from
+/// [packs] (see [availablePacks]).
+Future<PickerItem?> showEmojiPicker(
   BuildContext context, {
   required Client client,
+  List<PackRef> packs = const [],
 }) {
   final c = DampColors.of(context);
   final wide = MediaQuery.sizeOf(context).width >= 600;
+  final extra = packSections(packs);
   if (wide) {
-    return showDialog<String>(
+    return showDialog<PickerItem>(
       context: context,
       builder: (context) => Dialog(
         backgroundColor: c.sidebar,
@@ -59,13 +114,14 @@ Future<String?> showEmojiPicker(
           height: 460,
           child: EmojiPicker(
             client: client,
-            onPicked: (key) => Navigator.pop(context, key),
+            extraSections: extra,
+            onPicked: (item) => Navigator.pop(context, item),
           ),
         ),
       ),
     );
   }
-  return showModalBottomSheet<String>(
+  return showModalBottomSheet<PickerItem>(
     context: context,
     backgroundColor: c.sidebar,
     showDragHandle: true,
@@ -77,7 +133,8 @@ Future<String?> showEmojiPicker(
         height: MediaQuery.sizeOf(context).height * 0.6,
         child: EmojiPicker(
           client: client,
-          onPicked: (key) => Navigator.pop(context, key),
+          extraSections: extra,
+          onPicked: (item) => Navigator.pop(context, item),
         ),
       ),
     ),
@@ -86,9 +143,9 @@ Future<String?> showEmojiPicker(
 
 class EmojiPicker extends StatefulWidget {
   final Client client;
-  final ValueChanged<String> onPicked;
+  final ValueChanged<PickerItem> onPicked;
 
-  /// More tabs after the Unicode categories (custom emote packs, later).
+  /// Custom emoji packs, shown first after "Recently used".
   final List<PickerSection> extraSections;
 
   const EmojiPicker({
@@ -106,8 +163,8 @@ class _EmojiPickerState extends State<EmojiPicker> {
   final _search = TextEditingController();
   late final List<PickerSection> _sections = [
     ?_recentSection(),
-    ...unicodeSections(),
     ...widget.extraSections,
+    ...unicodeSections(),
   ];
   int _selected = 0;
 
@@ -174,7 +231,7 @@ class _EmojiPickerState extends State<EmojiPicker> {
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) {
               final first = _results(_search.text.trim()).firstOrNull;
-              if (first != null) widget.onPicked(first.key);
+              if (first != null) widget.onPicked(first);
             },
             style: TextStyle(color: c.text),
             decoration: InputDecoration(
@@ -199,14 +256,30 @@ class _EmojiPickerState extends State<EmojiPicker> {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               children: [
                 for (var i = 0; i < _sections.length; i++)
-                  IconButton(
-                    tooltip: _sections[i].title,
-                    isSelected: i == _selected,
-                    color: c.muted,
-                    selectedIcon: Icon(_sections[i].icon, color: c.accent),
-                    icon: Icon(_sections[i].icon),
-                    onPressed: () => setState(() => _selected = i),
-                  ),
+                  if (_sections[i].image case final image?)
+                    IconButton(
+                      tooltip: _sections[i].title,
+                      isSelected: i == _selected,
+                      style: i == _selected
+                          ? IconButton.styleFrom(backgroundColor: c.selected)
+                          : null,
+                      icon: InlineMxcImage(
+                        client: widget.client,
+                        mxc: image,
+                        height: 22,
+                        alt: '',
+                      ),
+                      onPressed: () => setState(() => _selected = i),
+                    )
+                  else
+                    IconButton(
+                      tooltip: _sections[i].title,
+                      isSelected: i == _selected,
+                      color: c.muted,
+                      selectedIcon: Icon(_sections[i].icon, color: c.accent),
+                      icon: Icon(_sections[i].icon),
+                      onPressed: () => setState(() => _selected = i),
+                    ),
               ],
             ),
           ),
@@ -233,7 +306,7 @@ class _EmojiPickerState extends State<EmojiPicker> {
             itemBuilder: (context, i) => _EmojiCell(
               item: items[i],
               client: widget.client,
-              onTap: () => widget.onPicked(items[i].key),
+              onTap: () => widget.onPicked(items[i]),
             ),
           ),
         ),

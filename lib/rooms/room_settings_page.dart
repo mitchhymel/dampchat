@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart' hide Visibility;
 import 'package:matrix/matrix.dart' as mx show Visibility;
 
+import '../emotes/image_pack_page.dart';
+import '../emotes/image_packs.dart';
 import '../home/room_actions_sheet.dart';
 import '../settings/notification_settings.dart';
 import '../theme/dampchat_theme.dart';
@@ -282,10 +284,21 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
     for (final key in path.take(path.length - 1)) {
       map = (map[key] ??= <String, dynamic>{}) as Map<String, dynamic>;
     }
-    if (level == null) {
-      map.remove(path.last);
-    } else {
-      map[path.last] = level;
+    // Image packs are written under the stable and the unstable event
+    // type, so both need the same level.
+    final keys = [
+      path.last,
+      if (path.length == 2 &&
+          path.first == 'events' &&
+          path.last == roomPackType)
+        roomPackTypeUnstable,
+    ];
+    for (final key in keys) {
+      if (level == null) {
+        map.remove(key);
+      } else {
+        map[key] = level;
+      }
     }
     return _run(
       'permissions',
@@ -326,6 +339,7 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
           for (final section in [
             _details(c),
             if (isSpace) _rooms(c),
+            _emotes(c),
             _access(c),
             _addresses(c),
             _history(c),
@@ -700,6 +714,34 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
     return node is int ? node : fallback;
   }
 
+  Widget _emotes(DampColors c) {
+    final packs = roomPacks(room);
+    final count = packs.fold(0, (n, p) => n + p.content.images.length);
+    return _Section(
+      title: 'Emoji & stickers',
+      children: [
+        ListTile(
+          leading: Icon(Icons.emoji_emotions_outlined, color: c.muted),
+          title: Text(
+            packs.isEmpty
+                ? 'No custom emoji'
+                : '$count custom emoji in '
+                      '${packs.length} ${packs.length == 1 ? 'pack' : 'packs'}',
+          ),
+          subtitle: Text(
+            isSpace
+                ? 'Usable in every room of this space'
+                : 'Usable by everyone in this room',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => ImagePacksPage(room: room))),
+        ),
+      ],
+    );
+  }
+
   Widget _roles(DampColors c) {
     final can = room.canChangePowerLevel;
     final own = room.ownPowerLevel.level;
@@ -757,6 +799,7 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
       ),
       if (!isSpace)
         ('Turn on encryption', ['events', EventTypes.Encryption], stateDefault),
+      ('Manage emoji & stickers', ['events', roomPackType], stateDefault),
       (
         'Change permissions',
         ['events', EventTypes.RoomPowerLevels],

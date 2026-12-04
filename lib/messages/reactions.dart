@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../emotes/image_packs.dart';
 import '../formatting/formatted_body.dart';
 import '../theme/dampchat_theme.dart';
 import 'emoji_picker.dart';
@@ -51,24 +52,76 @@ List<ReactionGroup> reactionGroups(Event event, Timeline timeline) {
   ];
 }
 
+/// The shortcode a custom-emoji reaction carries (without colons), from
+/// the `shortcode` field Cinny and FluffyChat send or Beeper's
+/// `com.beeper.reaction.shortcode`.
+String? reactionShortcode(Event reaction) {
+  final raw =
+      reaction.content.tryGet<String>('shortcode') ??
+      reaction.content.tryGet<String>('com.beeper.reaction.shortcode');
+  if (raw == null || raw.isEmpty) return null;
+  return raw.replaceAll(RegExp(r'^:|:$'), '');
+}
+
+/// Sends a reaction. Custom emoji (mxc:// keys) also carry their
+/// shortcode, so clients that can't show the image can show its name.
+Future<String?> sendReaction(
+  Room room,
+  String eventId,
+  String key, {
+  String? shortcode,
+}) {
+  return room.sendEvent({
+    'm.relates_to': {
+      'rel_type': RelationshipTypes.reaction,
+      'event_id': eventId,
+      'key': key,
+    },
+    if (shortcode != null && key.startsWith('mxc://')) ...{
+      'shortcode': shortcode,
+      'com.beeper.reaction.shortcode': ':$shortcode:',
+    },
+  }, type: EventTypes.Reaction);
+}
+
 /// Adds the user's [key] reaction to [event], or takes it back if they
-/// already reacted with it.
+/// already reacted with it. With [addOnly], an existing reaction stays.
 Future<void> toggleReaction(
   BuildContext context,
   Event event,
   Timeline timeline,
-  String key,
-) async {
-  final messenger = ScaffoldMessenger.of(context);
-  final mine = reactionGroups(
+  String key, {
+  String? shortcode,
+  bool addOnly = false,
+}) => _toggleReaction(
+  ScaffoldMessenger.of(context),
+  event,
+  timeline,
+  key,
+  shortcode: shortcode,
+  addOnly: addOnly,
+);
+
+Future<void> _toggleReaction(
+  ScaffoldMessengerState messenger,
+  Event event,
+  Timeline timeline,
+  String key, {
+  String? shortcode,
+  bool addOnly = false,
+}) async {
+  final group = reactionGroups(
     event,
     timeline,
-  ).where((g) => g.key == key).firstOrNull?.mine;
+  ).where((g) => g.key == key).firstOrNull;
+  final mine = group?.mine;
   try {
     if (mine != null) {
-      await mine.redactEvent();
+      if (!addOnly) await mine.redactEvent();
     } else {
-      await event.room.sendReaction(event.eventId, key);
+      // Joining someone else's custom emoji reaction: reuse its name.
+      shortcode ??= group?.events.map(reactionShortcode).nonNulls.firstOrNull;
+      await sendReaction(event.room, event.eventId, key, shortcode: shortcode);
       await recordEmojiUse(event.room.client, key);
     }
   } catch (e) {
@@ -78,15 +131,29 @@ Future<void> toggleReaction(
   }
 }
 
-/// Opens the picker and reacts to [event] with the choice.
+/// Opens the picker (Unicode emoji plus the room's custom emoji) and
+/// reacts to [event] with the choice.
 Future<void> pickReaction(
   BuildContext context,
   Event event,
   Timeline timeline,
 ) async {
-  final key = await showEmojiPicker(context, client: event.room.client);
-  if (key == null || !context.mounted) return;
-  await toggleReaction(context, event, timeline, key);
+  // The caller (the hover toolbar) may be gone by the time the picker
+  // closes, so hold on to the messenger instead of the context.
+  final messenger = ScaffoldMessenger.of(context);
+  final item = await showEmojiPicker(
+    context,
+    client: event.room.client,
+    packs: availablePacks(event.room),
+  );
+  if (item == null) return;
+  await _toggleReaction(
+    messenger,
+    event,
+    timeline,
+    item.key,
+    shortcode: item.shortcode,
+  );
 }
 
 /// The chips under a message: one per reaction with its count (the user's
@@ -149,9 +216,9 @@ class _ReactionChip extends StatelessWidget {
     final shown = names.length > 8
         ? '${names.take(8).join(', ')} and ${names.length - 8} more'
         : names.join(', ');
+    final code = group.events.map(reactionShortcode).nonNulls.firstOrNull;
     final label = group.key.startsWith('mxc://')
-        ? (group.events.first.content.tryGet<String>('shortcode') ??
-              'a custom emoji')
+        ? (code != null ? ':$code:' : 'a custom emoji')
         : group.key;
     return '$shown reacted with $label';
   }

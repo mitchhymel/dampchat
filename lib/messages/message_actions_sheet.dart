@@ -7,6 +7,7 @@ import '../theme/dampchat_theme.dart';
 import 'message_row.dart';
 import 'message_text.dart';
 import 'pinned_messages.dart';
+import 'quick_reaction.dart';
 import 'reactions.dart';
 import 'recent_emoji.dart';
 
@@ -110,7 +111,13 @@ class _MessageActionsSheet extends StatelessWidget {
       for (final g in reactionGroups(event, scope.timeline))
         if (g.mine != null) g.key,
     };
-    final quick = frequentEmoji(room.client);
+    // The double-tap reaction first (it may be a custom emoji), then the
+    // most used emoji.
+    final double = QuickReaction.of(room.client);
+    final quick = [
+      double.key,
+      ...frequentEmoji(room.client).where((k) => k != double.key),
+    ].take(6).toList();
 
     Widget tile(
       IconData icon,
@@ -139,11 +146,22 @@ class _MessageActionsSheet extends StatelessWidget {
                     for (final key in quick)
                       _QuickEmoji(
                         emoji: key,
+                        client: room.client,
+                        tooltip: key == double.key && double.isCustom
+                            ? double.label
+                            : null,
                         selected: mine.contains(key),
                         onTap: () => _closeThen(
                           context,
-                          (host) =>
-                              toggleReaction(host, event, scope.timeline, key),
+                          (host) => toggleReaction(
+                            host,
+                            event,
+                            scope.timeline,
+                            key,
+                            shortcode: key == double.key
+                                ? double.shortcode
+                                : null,
+                          ),
                         ),
                       ),
                     _QuickEmoji(
@@ -198,6 +216,7 @@ class _MessageActionsSheet extends StatelessWidget {
 /// A round emoji (or icon) button in the sheet's quick-react row.
 class _QuickEmoji extends StatelessWidget {
   final String? emoji;
+  final Client? client;
   final IconData? icon;
   final String? tooltip;
   final bool selected;
@@ -206,6 +225,7 @@ class _QuickEmoji extends StatelessWidget {
   const _QuickEmoji({
     required this.onTap,
     this.emoji,
+    this.client,
     this.icon,
     this.tooltip,
     this.selected = false,
@@ -226,7 +246,13 @@ class _QuickEmoji extends StatelessWidget {
           dimension: 46,
           child: Center(
             child: emoji != null
-                ? Text(emoji!, style: const TextStyle(fontSize: 24))
+                ? (emoji!.startsWith('mxc://') && client != null
+                      ? ReactionGlyph(
+                          client: client!,
+                          reactionKey: emoji!,
+                          size: 28,
+                        )
+                      : Text(emoji!, style: const TextStyle(fontSize: 24)))
                 : Icon(icon, color: c.muted),
           ),
         ),

@@ -4,6 +4,7 @@ import 'package:matrix/matrix.dart';
 import '../encryption/encryption_page.dart';
 import '../theme/dampchat_theme.dart';
 import 'notification_settings.dart';
+import 'reaction_settings.dart';
 
 /// One entry in the settings sidebar. Add new parts of Settings here: each
 /// section is a full page (usually a Scaffold with its own AppBar), shown
@@ -28,6 +29,12 @@ final settingsSections = <SettingsSection>[
     title: 'Notifications',
     icon: Icons.notifications_outlined,
     builder: (client) => NotificationSettings(client: client),
+  ),
+  SettingsSection(
+    id: 'reactions',
+    title: 'Reactions',
+    icon: Icons.add_reaction_outlined,
+    builder: (client) => ReactionSettings(client: client),
   ),
   SettingsSection(
     id: 'encryption',

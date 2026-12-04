@@ -657,6 +657,7 @@ class _ThreadPageState extends State<ThreadPage> {
             MessageInput(
               controller: _input,
               focusNode: _focus,
+              room: room,
               onSend: _send,
               hint: 'Reply in thread',
               header: _replyTo == null

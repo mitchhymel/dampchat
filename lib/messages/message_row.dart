@@ -11,6 +11,7 @@ import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 import 'message_actions_sheet.dart';
 import 'message_text.dart';
+import 'quick_reaction.dart';
 import 'reactions.dart';
 import 'threads.dart';
 
@@ -89,6 +90,57 @@ class _MessageRowState extends State<MessageRow> {
       return 'Yesterday at $time';
     }
     return '${MaterialLocalizations.of(context).formatCompactDate(ts)} $time';
+  }
+
+  /// Where and when the current pointer went down, and where and when the
+  /// last tap ended: double taps are spotted from raw pointer events, so
+  /// they work over selectable text too and single taps (links, spoilers)
+  /// aren't held back waiting for a possible second tap.
+  (Offset, Duration)? _tapDown;
+  (Offset, Duration)? _lastTap;
+
+  static const _tapSlop = 18.0;
+  static const _doubleTapTimeout = Duration(milliseconds: 350);
+
+  void _onPointerUp(PointerUpEvent e) {
+    final down = _tapDown;
+    _tapDown = null;
+    if (down == null) return;
+    final isTap =
+        (e.position - down.$1).distance < _tapSlop &&
+        e.timeStamp - down.$2 < const Duration(milliseconds: 300);
+    if (!isTap) {
+      _lastTap = null;
+      return;
+    }
+    final last = _lastTap;
+    if (last != null &&
+        (e.position - last.$1).distance < _tapSlop * 2 &&
+        e.timeStamp - last.$2 < _doubleTapTimeout) {
+      _lastTap = null;
+      _quickReact();
+    } else {
+      _lastTap = (e.position, e.timeStamp);
+    }
+  }
+
+  /// Double tap: react with the user's chosen reaction (Settings ›
+  /// Reactions). Adds it only; tapping the chip takes it back.
+  void _quickReact() {
+    final event = widget.event;
+    if (!event.status.isSent || !event.room.canSendEvent(EventTypes.Reaction)) {
+      return;
+    }
+    final quick = QuickReaction.of(event.room.client);
+    if (!quick.enabled) return;
+    toggleReaction(
+      context,
+      event,
+      widget.scope.timeline,
+      quick.key,
+      shortcode: quick.shortcode,
+      addOnly: true,
+    );
   }
 
   void _openActions() {
@@ -263,8 +315,11 @@ class _MessageRowState extends State<MessageRow> {
           if (e.kind == PointerDeviceKind.mouse &&
               e.buttons == kSecondaryMouseButton) {
             _openActions();
+            return;
           }
+          _tapDown = (e.position, e.timeStamp);
         },
+        onPointerUp: _onPointerUp,
         child: GestureDetector(
           onLongPress: _openActions,
           child: Opacity(

@@ -1,11 +1,15 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
 
+import '../emotes/image_packs.dart';
+import '../formatting/formatted_body.dart';
 import '../formatting/links.dart';
 import '../formatting/markdown_editing.dart';
 
 import '../media/attachment_sender.dart';
+import '../messages/emoji_picker.dart';
 import '../theme/dampchat_theme.dart';
 
 /// Composer at the bottom of a room. Text is Markdown, previewed live by
@@ -32,6 +36,10 @@ class MessageInput extends StatefulWidget {
   /// Escape pressed in the text field, e.g. to cancel a reply.
   final VoidCallback? onEscape;
 
+  /// The room the message goes to. Its custom emoji (and its spaces') show
+  /// in the emoji button and in the suggestions while typing `:name`.
+  final Room? room;
+
   const MessageInput({
     required this.controller,
     required this.onSend,
@@ -40,6 +48,7 @@ class MessageInput extends StatefulWidget {
     this.header,
     this.focusNode,
     this.onEscape,
+    this.room,
     super.key,
   });
 
@@ -52,7 +61,130 @@ class _MessageInputState extends State<MessageInput> {
   FocusNode get _focus => widget.focusNode ?? (_ownFocus ??= FocusNode());
   bool _toolbar = false;
 
+  /// Emoji matching the `:name` being typed, shown above the text.
+  List<PickerItem> _suggestions = const [];
+
+  /// Where the `:name` being completed starts in the text.
+  int _queryStart = 0;
+
+  /// The query the user dismissed with Escape, so it stays dismissed.
+  String? _dismissed;
+
   TextEditingController get _controller => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_updateSuggestions);
+  }
+
+  @override
+  void didUpdateWidget(MessageInput old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller.removeListener(_updateSuggestions);
+      widget.controller.addListener(_updateSuggestions);
+    }
+  }
+
+  static final _queryPattern = RegExp(r'(?:^|\s)(:[-\w]{2,})$');
+
+  void _updateSuggestions() {
+    final value = _controller.value;
+    final sel = value.selection;
+    var next = const <PickerItem>[];
+    final room = widget.room;
+    if (sel.isValid && sel.isCollapsed) {
+      final before = value.text.substring(0, sel.baseOffset);
+      final m = _queryPattern.firstMatch(before);
+      final query = m?.group(1);
+      if (query != null && query != _dismissed) {
+        _queryStart = sel.baseOffset - query.length;
+        next = _match(query.substring(1).toLowerCase(), room);
+      } else if (query == null) {
+        _dismissed = null;
+      }
+    }
+    if (next.isEmpty && _suggestions.isEmpty) return;
+    setState(() => _suggestions = next);
+  }
+
+  /// Custom emoji first, then Unicode emoji, whose shortcode starts with
+  /// [q] (or, failing that, contains it).
+  static List<PickerItem> _match(String q, Room? room) {
+    final custom = room == null
+        ? const <PickerItem>[]
+        : [for (final s in packSections(availablePacks(room))) ...s.items];
+    final unicode = [for (final s in unicodeSections()) ...s.items];
+    String name(PickerItem i) => i.label.replaceAll(':', '').toLowerCase();
+    final seen = <String>{};
+    final starts = [
+      for (final i in [...custom, ...unicode])
+        if (name(i).startsWith(q) && seen.add(i.key)) i,
+    ];
+    // Then by any word of the emoji's name ("thumb" finds 👍 :+1:).
+    final words = q.replaceAll(RegExp(r'[_-]'), ' ');
+    final contains = [
+      for (final i in [...custom, ...unicode])
+        if ((name(i).contains(q) || i.search.contains(words)) &&
+            seen.add(i.key))
+          i,
+    ];
+    return [...starts, ...contains].take(20).toList();
+  }
+
+  /// Replaces the `:name` being typed with [item].
+  void _complete(PickerItem item) {
+    final value = _controller.value;
+    final end = value.selection.baseOffset;
+    final text = '${item.insert ?? item.key} ';
+    _controller.value = TextEditingValue(
+      text: value.text.replaceRange(_queryStart, end, text),
+      selection: TextSelection.collapsed(offset: _queryStart + text.length),
+    );
+    _focus.requestFocus();
+  }
+
+  /// Inserts [item] at the cursor (from the emoji button).
+  void _insert(PickerItem item) {
+    final value = _controller.value;
+    final sel = value.selection.isValid
+        ? value.selection
+        : TextSelection.collapsed(offset: value.text.length);
+    final needsSpace =
+        item.insert != null &&
+        sel.start > 0 &&
+        !RegExp(r'\s').hasMatch(value.text[sel.start - 1]);
+    final text =
+        '${needsSpace ? ' ' : ''}${item.insert ?? item.key}'
+        '${item.insert != null ? ' ' : ''}';
+    _controller.value = TextEditingValue(
+      text: value.text.replaceRange(sel.start, sel.end, text),
+      selection: TextSelection.collapsed(offset: sel.start + text.length),
+    );
+    _focus.requestFocus();
+  }
+
+  Future<void> _openEmojiPicker() async {
+    final room = widget.room;
+    if (room == null) return;
+    final item = await showEmojiPicker(
+      context,
+      client: room.client,
+      packs: availablePacks(room),
+    );
+    if (item == null || !mounted) {
+      _focus.requestFocus();
+      return;
+    }
+    _insert(item);
+  }
+
+  void _dismissSuggestions() {
+    final value = _controller.value;
+    _dismissed = value.text.substring(_queryStart, value.selection.baseOffset);
+    setState(() => _suggestions = const []);
+  }
 
   static bool get _apple =>
       defaultTargetPlatform == TargetPlatform.iOS ||
@@ -64,6 +196,7 @@ class _MessageInputState extends State<MessageInput> {
 
   @override
   void dispose() {
+    _controller.removeListener(_updateSuggestions);
     _ownFocus?.dispose();
     super.dispose();
   }
@@ -120,9 +253,20 @@ class _MessageInputState extends State<MessageInput> {
           shift: f.shift,
         ): () =>
             _format(f),
-    if (widget.onEscape != null)
+    if (_suggestions.isNotEmpty) ...{
+      // Tab (and Enter on desktop) completes, Escape closes the list.
+      const SingleActivator(LogicalKeyboardKey.tab): () =>
+          _complete(_suggestions.first),
+      const SingleActivator(LogicalKeyboardKey.escape): _dismissSuggestions,
+      if (!_touchFirst) ...{
+        const SingleActivator(LogicalKeyboardKey.enter): () =>
+            _complete(_suggestions.first),
+        const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
+            _complete(_suggestions.first),
+      },
+    } else if (widget.onEscape != null)
       const SingleActivator(LogicalKeyboardKey.escape): widget.onEscape!,
-    if (!_touchFirst) ...{
+    if (!_touchFirst && _suggestions.isEmpty) ...{
       const SingleActivator(LogicalKeyboardKey.enter): widget.onSend,
       const SingleActivator(LogicalKeyboardKey.numpadEnter): widget.onSend,
       const SingleActivator(LogicalKeyboardKey.enter, shift: true): _newline,
@@ -152,6 +296,16 @@ class _MessageInputState extends State<MessageInput> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ?widget.header,
+              if (_suggestions.isNotEmpty)
+                TextFieldTapRegion(
+                  child: ExcludeFocus(
+                    child: _EmojiSuggestions(
+                      items: _suggestions,
+                      client: widget.room?.client,
+                      onPick: _complete,
+                    ),
+                  ),
+                ),
               if (_toolbar)
                 // Counts as part of the text field, so tapping a button
                 // doesn't take focus (and the keyboard) away from it.
@@ -195,6 +349,17 @@ class _MessageInputState extends State<MessageInput> {
                         ),
                       ),
                     ),
+                    if (widget.room != null)
+                      TextFieldTapRegion(
+                        child: IconButton(
+                          tooltip: 'Emoji',
+                          icon: Icon(
+                            Icons.emoji_emotions_outlined,
+                            color: c.muted,
+                          ),
+                          onPressed: _openEmojiPicker,
+                        ),
+                      ),
                     TextFieldTapRegion(
                       child: IconButton(
                         tooltip: _toolbar ? 'Hide formatting' : 'Formatting',
@@ -222,6 +387,77 @@ class _MessageInputState extends State<MessageInput> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Emoji matching what's being typed after a colon. Tap one, or press Tab
+/// for the first.
+class _EmojiSuggestions extends StatelessWidget {
+  final List<PickerItem> items;
+  final Client? client;
+  final ValueChanged<PickerItem> onPick;
+
+  const _EmojiSuggestions({
+    required this.items,
+    required this.client,
+    required this.onPick,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return Container(
+      height: 44,
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: c.selected)),
+      ),
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        itemCount: items.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 2),
+        itemBuilder: (context, i) {
+          final item = items[i];
+          final image = item.image;
+          return Tooltip(
+            message: item.label,
+            waitDuration: const Duration(milliseconds: 400),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(6),
+              onTap: () => onPick(item),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: i == 0
+                    ? BoxDecoration(
+                        color: c.selected,
+                        borderRadius: BorderRadius.circular(6),
+                      )
+                    : null,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (image != null && client != null)
+                      InlineMxcImage(
+                        client: client!,
+                        mxc: image,
+                        height: 22,
+                        alt: item.label,
+                      )
+                    else
+                      Text(item.key, style: const TextStyle(fontSize: 20)),
+                    const SizedBox(width: 6),
+                    Text(
+                      item.label,
+                      style: TextStyle(color: c.muted, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
