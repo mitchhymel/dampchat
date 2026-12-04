@@ -13,6 +13,7 @@ import '../home/room_actions_sheet.dart';
 import '../settings/notification_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
+import 'assign_role_page.dart';
 import 'space_children.dart';
 
 /// Settings for one room, from the room state events the Matrix spec
@@ -753,13 +754,10 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
     );
   }
 
-  Widget _roles(DampColors c) {
-    final can = room.canChangePowerLevel;
-    final own = room.ownPowerLevel.level;
-    final pl = _powerLevels;
-    final stateDefault = _level(['state_default'], 50);
+  /// The power levels `users` map, with changes not synced back yet.
+  Map<String, int> get _users {
     final users = <String, int>{
-      for (final e in (pl['users'] as Map? ?? {}).entries)
+      for (final e in (_powerLevels['users'] as Map? ?? {}).entries)
         if (e.key is String && e.value is int) e.key as String: e.value as int,
     };
     for (final key in _pending.keys) {
@@ -772,8 +770,25 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
         users[id] = v;
       }
     }
-    final privileged = users.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
+    return users;
+  }
+
+  Widget _roles(DampColors c) {
+    final can = room.canChangePowerLevel;
+    final own = room.ownPowerLevel.level;
+    final stateDefault = _level(['state_default'], 50);
+    final users = _users;
+    // Room creators (version 12 and up) have an unchangeable top role and
+    // aren't listed in the users map.
+    final owners = [
+      for (final id in room.creatorUserIds)
+        if (room.getPowerLevelByUserId(id).level == PowerLevel.ownerPowerLevel)
+          id,
+    ];
+    final privileged = [
+      for (final id in owners) MapEntry(id, PowerLevel.ownerPowerLevel),
+      ...users.entries.where((e) => !owners.contains(e.key)),
+    ]..sort((a, b) => b.value.compareTo(a.value));
 
     final permissions = <(String, List<String>, int)>[
       ('Default role for new members', ['users_default'], 0),
@@ -832,7 +847,9 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
                 final user = room.unsafeGetUserFromMemoryOrFallback(entry.key);
                 // You can change your own level, or anyone's below yours.
                 final editable =
-                    can && (entry.key == client.userID || entry.value < own);
+                    can &&
+                    !owners.contains(entry.key) &&
+                    (entry.key == client.userID || entry.value < own);
                 return ListTile(
                   leading: MxcAvatar(
                     client: client,
@@ -859,7 +876,7 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
               child: TextButton.icon(
                 icon: const Icon(Icons.person_add_alt),
                 label: const Text('Give someone a role'),
-                onPressed: () => _addRole(own),
+                onPressed: _addRole,
               ),
             ),
           ),
@@ -885,28 +902,31 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
     );
   }
 
-  Future<void> _addRole(int own) async {
-    final members = await room.requestParticipants();
-    if (!mounted) return;
-    final picked = await showDialog<User>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Give someone a role'),
-        children: [
-          for (final m in members.where(
-            (m) =>
-                m.membership == Membership.join &&
-                room.getPowerLevelByUserId(m.id).level < 50,
-          ))
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, m),
-              child: Text('${m.calcDisplayname()}  ·  ${m.id}'),
-            ),
-        ],
+  Future<void> _addRole() async {
+    final usersDefault = _level(['users_default'], 0);
+    final picked = await Navigator.of(context).push<RoleAssignment>(
+      MaterialPageRoute(
+        builder: (_) => AssignRolePage(
+          room: room,
+          users: _users,
+          usersDefault: usersDefault,
+        ),
       ),
     );
-    if (picked == null) return;
-    await _setPowerLevel(['users', picked.id], own >= 50 ? 50 : own);
+    if (picked == null || !mounted) return;
+    // Back to the default level: drop the entry instead of storing it.
+    await _setPowerLevel([
+      'users',
+      picked.userId,
+    ], picked.level == usersDefault ? null : picked.level);
+    if (!mounted) return;
+    final name = room
+        .unsafeGetUserFromMemoryOrFallback(picked.userId)
+        .calcDisplayname();
+    if (_users[picked.userId] ==
+        (picked.level == usersDefault ? null : picked.level)) {
+      _snack('$name is now ${roleName(picked.level)}');
+    }
   }
 
   Widget _advanced(DampColors c) {
