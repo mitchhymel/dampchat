@@ -9,17 +9,13 @@ import '../../matrix/client_setup.dart';
 import '../local_notifier.dart';
 import '../notification_prefs.dart';
 import 'push_handler.dart';
+import 'pushers.dart';
 
 /// Matrix push gateway (Sygnal) that holds dampchat's Firebase/APNs
 /// credentials. Set at build time:
 ///   flutter run --dart-define=PUSH_GATEWAY_URL=https://push.example.com/_matrix/push/v1/notify
 /// Empty means Firebase push is off. See docs/push-notifications.md.
 const pushGatewayUrl = String.fromEnvironment('PUSH_GATEWAY_URL');
-
-/// Must match the app ids in the Sygnal config.
-String get fcmAppId => Platform.isIOS
-    ? 'com.dampchat.dampchat.ios'
-    : 'com.dampchat.dampchat.android';
 
 /// Firebase Cloud Messaging (Android, and iOS via APNs once the Apple side
 /// is set up). Firebase is configured by `android/app/google-services.json`
@@ -80,41 +76,21 @@ class FcmPush {
   }
 
   Future<void> _registerPusher(String token) async {
-    final old = _token ?? prefs.pushEndpoint;
-    if (old != null && old != token) {
-      await client
-          .deletePusher(PusherId(appId: fcmAppId, pushkey: old))
-          .catchError((_) {});
-    }
-    await client.postPusher(
-      Pusher(
-        appId: fcmAppId,
-        pushkey: token,
-        appDisplayName: 'dampchat',
-        deviceDisplayName: client.deviceName ?? 'dampchat',
-        kind: 'http',
-        lang: 'en',
-        data: PusherData(
-          url: Uri.parse(pushGatewayUrl),
-          // Only ids go through Sygnal, Google and Apple; the message is
-          // fetched and decrypted on the device.
-          format: 'event_id_only',
-        ),
-      ),
-      append: false,
+    await setPusher(
+      client,
+      prefs,
+      appId: fcmAppId,
+      pushkey: token,
+      gateway: pushGatewayUrl,
     );
     _token = token;
-    await prefs.setPushTarget(endpoint: token, gateway: pushGatewayUrl);
   }
 
+  /// Stops Firebase push: removes its pusher (if that is the one this device
+  /// has) and drops the token.
   Future<void> disable() async {
-    final token = _token ?? prefs.pushEndpoint;
     _token = null;
-    if (token != null && client.isLogged()) {
-      await client
-          .deletePusher(PusherId(appId: fcmAppId, pushkey: token))
-          .catchError((_) {});
-    }
+    if (prefs.pushAppId == fcmAppId) await removePusher(client, prefs);
     if (available) {
       // ignore: deprecated_member_use
       await FirebaseMessaging.instance.deleteToken().catchError((_) {});

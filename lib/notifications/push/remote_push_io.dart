@@ -11,6 +11,7 @@ import '../local_notifier.dart';
 import '../notification_prefs.dart';
 import 'fcm_push.dart';
 import 'push_handler.dart';
+import 'pushers.dart';
 import 'remote_push.dart';
 
 RemotePush createRemotePush({
@@ -27,9 +28,6 @@ RemotePush createRemotePush({
   return _NoRemotePush();
 }
 
-/// Pseudo distributor id for Firebase in the Android distributor list.
-const firebaseDistributor = 'firebase';
-
 class _NoRemotePush extends RemotePush {
   _NoRemotePush() : super.base();
 }
@@ -43,15 +41,14 @@ const _instance = 'default';
 UnifiedPushPlatform get _up => UnifiedPushPlatform.instance;
 
 /// Matrix push gateway run by the UnifiedPush project, used when the
-/// distributor's own server isn't a Matrix gateway.
+/// distributor's own server isn't a Matrix gateway (e.g. Sunup, whose
+/// Mozilla push server isn't).
 const _fallbackGateway =
     'https://matrix.gateway.unifiedpush.org/_matrix/push/v1/notify';
 
-/// Identifies dampchat's pushers on the homeserver.
-const _appId = 'com.dampchat.dampchat.up';
-
-/// Android: UnifiedPush when a distributor app (e.g. ntfy) is installed,
-/// otherwise Firebase if this build has it configured.
+/// Android: the user picks Firebase or UnifiedPush (and which distributor
+/// app) in Settings. Until they do, UnifiedPush is used when a distributor
+/// is installed, otherwise Firebase if this build has it.
 class _AndroidPush extends RemotePush {
   final Client client;
   final NotificationPrefs prefs;
@@ -59,8 +56,17 @@ class _AndroidPush extends RemotePush {
   final bool Function() isForeground;
   final FcmPush fcm;
 
+  PushProvider? _provider;
   String? _distributor;
   String? _error;
+
+  /// Runs provider changes one after another, so a quick double switch
+  /// can't leave two pushers behind.
+  Future<void> _queue = Future.value();
+
+  /// We unregister from distributors ourselves when switching; their
+  /// "unregistered" replies arrive later and must not remove the new pusher.
+  DateTime? _ignoreUnregisteredUntil;
 
   _AndroidPush(
     this.client,
@@ -74,7 +80,17 @@ class _AndroidPush extends RemotePush {
   bool get isSupported => true;
 
   @override
-  String? get distributor => _distributor;
+  bool get canChooseProvider => true;
+
+  @override
+  PushProvider? get provider => _provider;
+
+  @override
+  String? get distributor =>
+      _provider == PushProvider.unifiedPush ? _distributor : null;
+
+  @override
+  String? get firebaseUnavailableReason => fcm.unavailableReason;
 
   @override
   String? get error => _error;
@@ -82,6 +98,12 @@ class _AndroidPush extends RemotePush {
   void _setError(String? error) {
     _error = error;
     notifyListeners();
+  }
+
+  Future<void> _serial(Future<void> Function() step) {
+    final next = _queue.then((_) => step());
+    _queue = next.catchError((_) {});
+    return next;
   }
 
   @override
@@ -94,37 +116,99 @@ class _AndroidPush extends RemotePush {
       onMessage: (message, _) => _onMessage(message),
     );
     await fcm.init(background: background);
+    _provider = PushProvider.fromId(prefs.pushProvider) ?? _legacyProvider();
     _distributor = await _up.getDistributor();
     notifyListeners();
     // The UnifiedPush spec asks apps to register again on every start.
     if (!background && prefs.showOnDevice) await enable();
   }
 
-  @override
-  Future<List<String>> listDistributors() async => [
-    ...await _up.getDistributors(const []),
-    if (fcm.available) firebaseDistributor,
-  ];
-
-  @override
-  Future<void> useDistributor(String distributor) async {
-    if (distributor == firebaseDistributor) {
-      await _up.unregister(_instance).catchError((_) {});
-      await _removePusher();
-      await _enableFirebase();
-      return;
-    }
-    await fcm.disable().catchError((_) {});
-    await _up.saveDistributor(distributor);
-    _distributor = distributor;
-    notifyListeners();
-    await _register();
+  /// Installs from before the provider was stored: keep what they had.
+  PushProvider? _legacyProvider() {
+    final key = prefs.pushEndpoint;
+    if (key == null) return null;
+    return key.startsWith('http')
+        ? PushProvider.unifiedPush
+        : PushProvider.firebase;
   }
 
-  Future<void> _enableFirebase() async {
+  @override
+  Future<List<String>> listDistributors() => _up.getDistributors(const []);
+
+  @override
+  Future<void> useFirebase() => _serial(() async {
+    await _setProvider(PushProvider.firebase);
+    await _unregisterUnifiedPush();
+    await removePusher(client, prefs);
+    if (prefs.showOnDevice) await _startFirebase();
+  });
+
+  @override
+  Future<void> useUnifiedPush(String distributor) => _serial(() async {
+    final wasUnifiedPush = _provider == PushProvider.unifiedPush;
+    await _setProvider(PushProvider.unifiedPush);
+    await fcm.disable().catchError((_) {});
+    if (wasUnifiedPush && _distributor != distributor) {
+      // Leave the old distributor so it stops holding our registration.
+      await _unregisterUnifiedPush();
+    }
+    if (_distributor != distributor) await removePusher(client, prefs);
+    await _up.saveDistributor(distributor);
+    _distributor = distributor;
+    _setError(null);
+    if (prefs.showOnDevice) await _registerUnifiedPush();
+  });
+
+  Future<void> _setProvider(PushProvider provider) async {
+    _provider = provider;
+    notifyListeners();
+    await prefs.setPushProvider(provider.id);
+  }
+
+  @override
+  Future<void> enable() => _serial(() async {
     try {
-      _distributor = firebaseDistributor;
-      notifyListeners();
+      switch (_provider) {
+        case PushProvider.firebase:
+          await _startFirebase();
+        case PushProvider.unifiedPush:
+          if (!await _up.tryUseCurrentOrDefaultDistributor()) {
+            final name = _distributor == null
+                ? 'Your push distributor'
+                : distributorName(_distributor!);
+            _setError(
+              '$name is not installed anymore. Pick another below or '
+              'switch to Firebase.',
+            );
+            return;
+          }
+          _distributor = await _up.getDistributor();
+          await _registerUnifiedPush();
+        case null:
+          // Nothing chosen yet: a distributor app the user installed wins,
+          // otherwise Firebase if this build has it. Settings explains the
+          // rest.
+          if (await _up.tryUseCurrentOrDefaultDistributor()) {
+            _distributor = await _up.getDistributor();
+            await _setProvider(PushProvider.unifiedPush);
+            await _registerUnifiedPush();
+          } else if (fcm.available) {
+            await _setProvider(PushProvider.firebase);
+            await _startFirebase();
+          }
+      }
+    } catch (e, s) {
+      Logs().w('Push registration failed', e, s);
+      _setError('$e');
+    }
+  });
+
+  Future<void> _startFirebase() async {
+    if (!fcm.available) {
+      _setError('Firebase: ${fcm.unavailableReason}');
+      return;
+    }
+    try {
       await fcm.enable();
       _setError(null);
     } catch (e, s) {
@@ -133,72 +217,38 @@ class _AndroidPush extends RemotePush {
     }
   }
 
-  @override
-  Future<void> enable() async {
-    try {
-      if (_distributor == firebaseDistributor ||
-          _distributor == null &&
-              !await _up.tryUseCurrentOrDefaultDistributor()) {
-        // No UnifiedPush distributor installed: use Firebase if this build
-        // has it, otherwise Settings explains how to get push.
-        if (fcm.available) {
-          await _enableFirebase();
-          return;
-        }
-        _setError(null);
-        return;
-      }
-      _distributor = await _up.getDistributor();
-      notifyListeners();
-      await _register();
-    } catch (e, s) {
-      Logs().w('UnifiedPush registration failed', e, s);
-      _setError('$e');
-    }
-  }
-
-  Future<void> _register() => _up.register(_instance, const [], null, null);
-
-  @override
-  Future<void> disable() async {
-    try {
-      await _up.unregister(_instance);
-    } catch (_) {}
-    await fcm.disable().catchError((_) {});
-    await _removePusher();
-    _distributor = null;
+  Future<void> _registerUnifiedPush() async {
     notifyListeners();
+    await _up.register(_instance, const [], null, null);
   }
+
+  Future<void> _unregisterUnifiedPush() async {
+    _ignoreUnregisteredUntil = DateTime.now().add(const Duration(seconds: 15));
+    await _up.unregister(_instance).catchError((_) {});
+  }
+
+  @override
+  Future<void> disable() => _serial(() async {
+    await _unregisterUnifiedPush();
+    await fcm.disable().catchError((_) {});
+    await removePusher(client, prefs);
+    _setError(null);
+  });
 
   Future<void> _onNewEndpoint(PushEndpoint endpoint) async {
     if (!client.isLogged()) return;
+    // A late endpoint from a distributor we already switched away from.
+    if (_provider != PushProvider.unifiedPush || !prefs.showOnDevice) return;
     final url = endpoint.url;
     try {
       final gateway = await _discoverGateway(url);
-      final old = prefs.pushEndpoint;
-      if (old != null && old != url) {
-        await client
-            .deletePusher(PusherId(appId: _appId, pushkey: old))
-            .catchError((_) {});
-      }
-      await client.postPusher(
-        Pusher(
-          appId: _appId,
-          pushkey: url,
-          appDisplayName: 'dampchat',
-          deviceDisplayName: client.deviceName ?? 'dampchat',
-          kind: 'http',
-          lang: 'en',
-          data: PusherData(
-            url: Uri.parse(gateway),
-            // Only ids go through the gateway; the message itself is
-            // fetched and decrypted on the device.
-            format: 'event_id_only',
-          ),
-        ),
-        append: false,
+      await setPusher(
+        client,
+        prefs,
+        appId: unifiedPushAppId,
+        pushkey: url,
+        gateway: gateway,
       );
-      await prefs.setPushTarget(endpoint: url, gateway: gateway);
       _setError(null);
     } catch (e, s) {
       Logs().w('Could not register pusher', e, s);
@@ -207,21 +257,19 @@ class _AndroidPush extends RemotePush {
   }
 
   Future<void> _onUnregistered() async {
-    await _removePusher();
-    _distributor = null;
-    notifyListeners();
-  }
-
-  Future<void> _removePusher() async {
-    final old = prefs.pushEndpoint;
-    if (old != null && client.isLogged()) {
-      try {
-        await client.deletePusher(PusherId(appId: _appId, pushkey: old));
-      } catch (e) {
-        Logs().w('Could not remove pusher', e);
-      }
+    final ignoreUntil = _ignoreUnregisteredUntil;
+    if (ignoreUntil != null && DateTime.now().isBefore(ignoreUntil)) return;
+    // The distributor dropped us (e.g. it was uninstalled or the user
+    // removed dampchat in it).
+    if (prefs.pushAppId == unifiedPushAppId) {
+      await removePusher(client, prefs);
     }
-    await prefs.setPushTarget();
+    if (_provider == PushProvider.unifiedPush) {
+      _setError(
+        '${distributorName(_distributor ?? 'The distributor')} stopped '
+        'delivering pushes. Pick a distributor below to register again.',
+      );
+    }
   }
 
   /// UnifiedPush servers that are Matrix gateways themselves (ntfy is one)
@@ -277,7 +325,10 @@ class _FirebaseOnlyPush extends RemotePush {
   bool get isSupported => true;
 
   @override
-  String? get distributor => _registered ? firebaseDistributor : null;
+  PushProvider? get provider => _registered ? PushProvider.firebase : null;
+
+  @override
+  String? get firebaseUnavailableReason => fcm.unavailableReason;
 
   @override
   String? get error => _error ?? fcm.unavailableReason;
