@@ -299,8 +299,9 @@ Future<bool> confirmLeaveRoom(BuildContext context, Room room) async {
       title: Text('Leave $name?'),
       content: Text(
         private
-            ? "This room isn't public, so you'll need a new invite to rejoin."
-            : 'You can rejoin this room later.',
+            ? "This ${room.isSpace ? 'space' : 'room'} isn't public, so "
+                  "you'll need a new invite to rejoin."
+            : 'You can rejoin this ${room.isSpace ? 'space' : 'room'} later.',
       ),
       actions: [
         TextButton(

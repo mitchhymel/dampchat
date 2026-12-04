@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../rooms/room_settings_page.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 import 'room_actions_sheet.dart';
@@ -62,6 +63,18 @@ class RoomListPanel extends StatelessWidget {
     return roomActivityTime(b).compareTo(roomActivityTime(a));
   }
 
+  void _openSpaceSettings(BuildContext context, Room space) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => RoomSettingsPage(
+          room: space,
+          // Leaving the space shown here goes back to Home.
+          onLeft: () => onSelectSpace(null),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
@@ -82,11 +95,9 @@ class RoomListPanel extends StatelessWidget {
               spaceId: space?.id,
               onSelect: onSelectSpace,
               subtitle: space == null ? null : '${rooms.length} rooms',
-              trailing: IconButton(
-                tooltip: 'Start or join a chat',
-                icon: Icon(Icons.edit_square, color: c.muted, size: 22),
-                onPressed: onNewChat,
-              ),
+              onNewChat: onNewChat,
+              onOpenSpaceSettings: (space) =>
+                  _openSpaceSettings(context, space),
             ),
           ),
           Expanded(
@@ -95,7 +106,7 @@ class RoomListPanel extends StatelessWidget {
                 : rooms.isEmpty
                 ? _EmptyHint(
                     space == null
-                        ? 'No chats yet. Start one with the + button.'
+                        ? 'No chats yet. Start one from the Home menu above.'
                         : "You haven't joined any rooms in this space yet.",
                   )
                 : ListView.builder(

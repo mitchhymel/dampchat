@@ -585,15 +585,6 @@ class _RoomHeader extends StatelessWidget {
                   icon: Icon(Icons.forum_outlined, color: c.muted),
                   onPressed: onOpenThreads,
                 ),
-              if (onToggleMembers != null)
-                IconButton(
-                  tooltip: membersShown ? 'Hide members' : 'Show members',
-                  icon: Icon(
-                    Icons.people_alt,
-                    color: membersShown ? c.text : c.muted,
-                  ),
-                  onPressed: onToggleMembers,
-                ),
               PopupMenuButton<void>(
                 icon: Icon(Icons.more_vert, color: c.muted),
                 itemBuilder: (_) => [
@@ -619,6 +610,11 @@ class _RoomHeader extends StatelessWidget {
                       ),
                     ),
                   const PopupMenuDivider(),
+                  if (onToggleMembers != null)
+                    PopupMenuItem(
+                      onTap: onToggleMembers,
+                      child: Text(membersShown ? 'Hide members' : 'Members'),
+                    ),
                   PopupMenuItem(
                     onTap: onOpenSettings,
                     child: const Text('Room settings'),
