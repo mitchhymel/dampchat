@@ -61,3 +61,24 @@ extension SpaceGrouping on Client {
     );
   }
 }
+
+extension SpaceTree on Client {
+  /// Every joined (or invited) non-space room in [space] and its subspaces.
+  List<Room> roomsInSpaceTree(Room space) {
+    final seen = <String>{};
+    final rooms = <Room>[];
+    void walk(Room s) {
+      if (!seen.add(s.id)) return;
+      for (final r in joinedChildrenOf(s)) {
+        if (r.isSpace) {
+          walk(r);
+        } else if (seen.add(r.id)) {
+          rooms.add(r);
+        }
+      }
+    }
+
+    walk(space);
+    return rooms;
+  }
+}

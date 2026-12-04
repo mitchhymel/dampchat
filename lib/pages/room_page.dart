@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
+import '../rooms/room_settings_page.dart';
 import '../encryption/encryption_page.dart';
 import '../formatting/formatted_body.dart';
 import '../formatting/markdown_editing.dart';
@@ -205,6 +206,12 @@ class _RoomViewState extends State<RoomView> {
             onToggleMembers: widget.onToggleMembers,
             onEnableEncryption: _enableEncryption,
             onLeave: _leave,
+            onOpenSettings: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) =>
+                    RoomSettingsPage(room: room, onLeft: widget.onLeft),
+              ),
+            ),
           ),
           Expanded(
             child: room.membership == Membership.invite
@@ -331,8 +338,10 @@ class _RoomHeader extends StatelessWidget {
   final VoidCallback? onToggleMembers;
   final VoidCallback onEnableEncryption;
   final VoidCallback onLeave;
+  final VoidCallback onOpenSettings;
 
   const _RoomHeader({
+    required this.onOpenSettings,
     required this.room,
     required this.leading,
     required this.membersShown,
@@ -466,6 +475,10 @@ class _RoomHeader extends StatelessWidget {
                       ),
                     ),
                   const PopupMenuDivider(),
+                  PopupMenuItem(
+                    onTap: onOpenSettings,
+                    child: const Text('Room settings'),
+                  ),
                   if (!room.encrypted &&
                       room.canChangeStateEvent(EventTypes.Encryption))
                     PopupMenuItem(

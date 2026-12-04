@@ -20,8 +20,12 @@ const _narrowWidth = 700.0;
 /// From this width the member list sits inline instead of in a drawer.
 const _wideWidth = 1100.0;
 
-/// The signed-in layout: space rail, room list, chat and member list side by
-/// side on wide screens, collapsing to drawers on phones.
+/// Width of the room list beside the chat on wide screens.
+const _listWidth = 340.0;
+
+/// The signed-in layout. Wide screens show the space rail, the selected
+/// space's room list, the chat and the member list side by side. Phones show
+/// the rail and room list as one screen, and a chat full screen over it.
 class HomePage extends StatefulWidget {
   final Client client;
 
@@ -111,6 +115,11 @@ class _HomePageState extends State<HomePage> {
     _scaffoldKey.currentState?.closeDrawer();
   }
 
+  /// The user left [room] from the room list or its settings.
+  void _leftRoom(Room room) {
+    if (room.id == _roomId) _closeRoom();
+  }
+
   void _closeRoom() {
     setState(() {
       _lastRoom.remove(_spaceId);
@@ -151,6 +160,7 @@ class _HomePageState extends State<HomePage> {
       onOpen: _openRoom,
       onNewChat: _newChat,
       onOpenSettings: _openSettings,
+      onLeft: _leftRoom,
     );
     return Row(
       children: [
@@ -203,7 +213,7 @@ class _HomePageState extends State<HomePage> {
           Expanded(
             child: Row(
               children: [
-                _navigation(listWidth: 248),
+                _navigation(listWidth: _listWidth),
                 Expanded(
                   child: room == null
                       ? const _NoRoomSelected()
@@ -258,10 +268,6 @@ class _HomePageState extends State<HomePage> {
       },
       child: Scaffold(
         key: _scaffoldKey,
-        drawer: Drawer(
-          width: (width - 48).clamp(0, 72 + 300),
-          child: _navigation(),
-        ),
         endDrawer: Drawer(width: 260, child: MemberPanel(room: room)),
         body: Column(
           children: [
@@ -271,12 +277,10 @@ class _HomePageState extends State<HomePage> {
                 key: ValueKey(room.id),
                 room: room,
                 onLeft: _closeRoom,
-                leading: Builder(
-                  builder: (context) => IconButton(
-                    tooltip: 'Rooms',
-                    icon: const Icon(Icons.menu),
-                    onPressed: () => Scaffold.of(context).openDrawer(),
-                  ),
+                leading: IconButton(
+                  tooltip: 'Back to rooms',
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: () => setState(() => _roomId = null),
                 ),
                 onToggleMembers: () =>
                     _scaffoldKey.currentState?.openEndDrawer(),

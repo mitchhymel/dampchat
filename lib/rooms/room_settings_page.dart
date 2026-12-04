@@ -1,0 +1,977 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart' hide Visibility;
+import 'package:matrix/matrix.dart' as mx show Visibility;
+
+import '../home/room_actions_sheet.dart';
+import '../settings/notification_settings.dart';
+import '../theme/dampchat_theme.dart';
+import '../widgets/mxc_avatar.dart';
+
+/// Settings for one room, from the room state events the Matrix spec
+/// defines: name, topic and avatar; join rules, guest access and directory
+/// listing; addresses; history visibility; encryption; and power levels.
+/// Every control checks the user's power level and is read-only without it.
+class RoomSettingsPage extends StatefulWidget {
+  final Room room;
+
+  /// Called after the user leaves the room from here.
+  final VoidCallback onLeft;
+
+  const RoomSettingsPage({required this.room, required this.onLeft, super.key});
+
+  @override
+  State<RoomSettingsPage> createState() => _RoomSettingsPageState();
+}
+
+class _RoomSettingsPageState extends State<RoomSettingsPage> {
+  late final _name = TextEditingController(text: room.name);
+  late final _topic = TextEditingController(text: room.topic);
+  final _newAlias = TextEditingController();
+  StreamSubscription? _updates;
+
+  bool _saving = false;
+  bool? _published;
+  List<String>? _aliases;
+
+  /// Changes already sent but not synced back yet, shown in the meantime so
+  /// controls don't snap back.
+  final _pending = <String, Object?>{};
+
+  Room get room => widget.room;
+  Client get client => room.client;
+
+  @override
+  void initState() {
+    super.initState();
+    _updates = client.onSync.stream
+        .where((s) => s.rooms?.join?.containsKey(room.id) ?? false)
+        .listen((_) {
+          if (!mounted) return;
+          setState(_pending.clear);
+        });
+    _loadDirectoryState();
+  }
+
+  @override
+  void dispose() {
+    _updates?.cancel();
+    _name.dispose();
+    _topic.dispose();
+    _newAlias.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadDirectoryState() async {
+    try {
+      final visibility = await client.getRoomVisibilityOnDirectory(room.id);
+      final aliases = await client.getLocalAliases(room.id);
+      if (!mounted) return;
+      setState(() {
+        _published = visibility == mx.Visibility.public;
+        _aliases = aliases;
+      });
+    } catch (e) {
+      Logs().w('Could not load directory state for ${room.id}', e);
+      if (mounted) setState(() => _aliases = const []);
+    }
+  }
+
+  void _snack(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  /// Runs a change, showing [pendingValue] under [key] until the room
+  /// state syncs back, and reports a failure.
+  Future<void> _run(
+    String what,
+    Future<void> Function() action, {
+    String? key,
+    Object? pendingValue,
+  }) async {
+    if (key != null) setState(() => _pending[key] = pendingValue);
+    try {
+      await action();
+    } catch (e) {
+      if (key != null && mounted) setState(() => _pending.remove(key));
+      if (mounted) _snack('Could not change $what: ${_errorText(e)}');
+    }
+  }
+
+  String _errorText(Object e) =>
+      e is MatrixException ? e.errorMessage : e.toString();
+
+  bool get _detailsChanged =>
+      _name.text.trim() != room.name || _topic.text.trim() != room.topic;
+
+  Future<void> _saveDetails() async {
+    setState(() => _saving = true);
+    try {
+      if (_name.text.trim() != room.name) await room.setName(_name.text.trim());
+      if (_topic.text.trim() != room.topic) {
+        await room.setDescription(_topic.text.trim());
+      }
+      if (mounted) _snack('Saved');
+    } catch (e) {
+      if (mounted) _snack('Could not save: ${_errorText(e)}');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _changeAvatar() async {
+    final List<PlatformFile> picked;
+    try {
+      picked = await FilePicker.pickFiles(type: FileType.image);
+    } catch (e) {
+      _snack("Couldn't open the file picker: $e");
+      return;
+    }
+    if (picked.isEmpty) return;
+    final file = picked.first;
+    final bytes = await file.readAsBytes();
+    await _run(
+      'the avatar',
+      () => room.setAvatar(MatrixImageFile(bytes: bytes, name: file.name)),
+    );
+  }
+
+  Future<void> _removeAvatar() =>
+      _run('the avatar', () => room.setAvatar(null));
+
+  Future<void> _setJoinRule(JoinRules rule) async {
+    final parents = _parentSpaceIds;
+    await _run(
+      'who can join',
+      () => room.setJoinRules(
+        rule,
+        allowConditionRoomIds: rule == JoinRules.restricted ? parents : null,
+      ),
+      key: 'join',
+      pendingValue: rule,
+    );
+  }
+
+  /// Joined spaces that list this room as a child; restricted rooms let
+  /// their members in.
+  List<String> get _parentSpaceIds => client.rooms
+      .where(
+        (r) =>
+            r.isSpace &&
+            r.membership == Membership.join &&
+            r.spaceChildren.any((c) => c.roomId == room.id),
+      )
+      .map((r) => r.id)
+      .toList();
+
+  Future<void> _setPublished(bool published) async {
+    setState(() => _published = published);
+    try {
+      await client.setRoomVisibilityOnDirectory(
+        room.id,
+        visibility: published ? mx.Visibility.public : mx.Visibility.private,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _published = !published);
+      _snack('Could not change the directory listing: ${_errorText(e)}');
+    }
+  }
+
+  Future<void> _addAlias() async {
+    var alias = _newAlias.text.trim();
+    if (alias.isEmpty) return;
+    if (!alias.startsWith('#')) alias = '#$alias';
+    if (!alias.contains(':')) alias = '$alias:${client.userID!.domain}';
+    try {
+      await client.setRoomAlias(alias, room.id);
+      // The first address becomes the main one.
+      if (room.canonicalAlias.isEmpty) await _setCanonical(alias);
+      _newAlias.clear();
+      await _loadDirectoryState();
+    } catch (e) {
+      if (mounted) _snack('Could not add $alias: ${_errorText(e)}');
+    }
+  }
+
+  Future<void> _setCanonical(String? alias) {
+    final current = room.getState(EventTypes.RoomCanonicalAlias)?.content;
+    final alt = (current?['alt_aliases'] as List?)?.cast<String>() ?? [];
+    return _run(
+      'the main address',
+      () => client.setRoomStateWithKey(
+        room.id,
+        EventTypes.RoomCanonicalAlias,
+        '',
+        {'alias': ?alias, if (alt.isNotEmpty) 'alt_aliases': alt},
+      ),
+    );
+  }
+
+  Future<void> _removeAlias(String alias) async {
+    try {
+      if (room.canonicalAlias == alias) await _setCanonical(null);
+      await client.deleteRoomAlias(alias);
+      await _loadDirectoryState();
+    } catch (e) {
+      if (mounted) _snack('Could not remove $alias: ${_errorText(e)}');
+    }
+  }
+
+  Future<void> _enableEncryption() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Turn on encryption?'),
+        content: const Text(
+          'Once on, encryption can not be turned off for this room. Bridges '
+          'and bots that read the room may stop working.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Turn on'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await _run('encryption', room.enableEncryption);
+  }
+
+  Map<String, Object?> get _powerLevels =>
+      room.getState(EventTypes.RoomPowerLevels)?.content ?? {};
+
+  /// Writes a change to m.room.power_levels. [path] is e.g. ['ban'] or
+  /// ['notifications', 'room'] or ['users', '@a:b']; a null [level]
+  /// removes the entry.
+  Future<void> _setPowerLevel(List<String> path, int? level) {
+    final content =
+        jsonDecode(jsonEncode(_powerLevels)) as Map<String, dynamic>;
+    var map = content;
+    for (final key in path.take(path.length - 1)) {
+      map = (map[key] ??= <String, dynamic>{}) as Map<String, dynamic>;
+    }
+    if (level == null) {
+      map.remove(path.last);
+    } else {
+      map[path.last] = level;
+    }
+    return _run(
+      'permissions',
+      () => client.setRoomStateWithKey(
+        room.id,
+        EventTypes.RoomPowerLevels,
+        '',
+        content,
+      ),
+      key: 'pl:${path.join('/')}',
+      pendingValue: level,
+    );
+  }
+
+  Future<void> _leave() async {
+    if (!await confirmLeaveRoom(context, room)) return;
+    try {
+      await room.leave();
+      widget.onLeft();
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) _snack('Could not leave: ${_errorText(e)}');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return Scaffold(
+      backgroundColor: c.chat,
+      appBar: AppBar(
+        backgroundColor: c.sidebar,
+        title: Text(room.isSpace ? 'Space settings' : 'Room settings'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        children: [
+          for (final section in [
+            _details(c),
+            _access(c),
+            _addresses(c),
+            _history(c),
+            _security(c),
+            _roles(c),
+            _advanced(c),
+          ])
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: section,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _details(DampColors c) {
+    final canName = room.canChangeStateEvent(EventTypes.RoomName);
+    final canTopic = room.canChangeStateEvent(EventTypes.RoomTopic);
+    final canAvatar = room.canChangeStateEvent(EventTypes.RoomAvatar);
+    final name = room.getLocalizedDisplayname();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Stack(
+              children: [
+                MxcAvatar(
+                  client: client,
+                  mxc: room.avatar,
+                  name: name,
+                  size: 96,
+                  radius: room.isDirectChat ? null : 28,
+                ),
+                if (canAvatar)
+                  Positioned(
+                    right: -4,
+                    bottom: -4,
+                    child: PopupMenuButton<void>(
+                      tooltip: 'Change avatar',
+                      icon: CircleAvatar(
+                        radius: 16,
+                        backgroundColor: c.accent,
+                        child: Icon(
+                          Icons.photo_camera,
+                          size: 17,
+                          color: c.onAccent,
+                        ),
+                      ),
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          onTap: _changeAvatar,
+                          child: const Text('Upload a new avatar'),
+                        ),
+                        if (room.avatar != null)
+                          PopupMenuItem(
+                            onTap: _removeAvatar,
+                            child: const Text('Remove avatar'),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          TextField(
+            controller: _name,
+            enabled: canName,
+            decoration: const InputDecoration(labelText: 'Room name'),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _topic,
+            enabled: canTopic,
+            minLines: 1,
+            maxLines: 4,
+            decoration: const InputDecoration(labelText: 'Topic'),
+            onChanged: (_) => setState(() {}),
+          ),
+          if (canName || canTopic) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton(
+                onPressed: _detailsChanged && !_saving ? _saveDetails : null,
+                child: Text(_saving ? 'Saving…' : 'Save'),
+              ),
+            ),
+          ],
+          if (!canName && !canTopic && !canAvatar)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                "You don't have permission to change this room's details.",
+                style: TextStyle(color: c.muted, fontSize: 13),
+              ),
+            ),
+          const SizedBox(height: 8),
+          _NotificationLevelRow(room: room, onError: (e) => _snack('$e')),
+        ],
+      ),
+    );
+  }
+
+  Widget _access(DampColors c) {
+    final canJoinRules = room.canChangeJoinRules;
+    final rule = (_pending['join'] as JoinRules?) ?? room.joinRules;
+    final hasParents = _parentSpaceIds.isNotEmpty;
+    final canGuests = room.canChangeStateEvent(EventTypes.GuestAccess);
+    final guests = (_pending['guest'] as GuestAccess?) ?? room.guestAccess;
+    final options = [
+      (
+        JoinRules.invite,
+        'Private (invite only)',
+        'Only people who are invited can join.',
+      ),
+      if (hasParents || rule == JoinRules.restricted)
+        (
+          JoinRules.restricted,
+          'Space members',
+          'Anyone in a parent space can find and join.',
+        ),
+      (
+        JoinRules.knock,
+        'Ask to join',
+        'Anyone can ask; members with invite rights approve.',
+      ),
+      (JoinRules.public, 'Public', 'Anyone can find and join.'),
+    ];
+    return _Section(
+      title: 'Access',
+      children: [
+        _Subheading('Who can join'),
+        RadioGroup<JoinRules>(
+          groupValue: rule,
+          onChanged: (r) {
+            if (canJoinRules && r != null && r != rule) _setJoinRule(r);
+          },
+          child: Column(
+            children: [
+              for (final (value, title, subtitle) in options)
+                RadioListTile<JoinRules>(
+                  value: value,
+                  enabled: canJoinRules,
+                  title: Text(title),
+                  subtitle: Text(subtitle),
+                ),
+            ],
+          ),
+        ),
+        SwitchListTile(
+          title: const Text('Allow guests'),
+          subtitle: const Text(
+            'Guest accounts (no registration) can join this room.',
+          ),
+          value: guests == GuestAccess.canJoin,
+          onChanged: canGuests
+              ? (v) => _run(
+                  'guest access',
+                  () => room.setGuestAccess(
+                    v ? GuestAccess.canJoin : GuestAccess.forbidden,
+                  ),
+                  key: 'guest',
+                  pendingValue: v ? GuestAccess.canJoin : GuestAccess.forbidden,
+                )
+              : null,
+        ),
+        if (_published != null)
+          SwitchListTile(
+            title: const Text('Show in the room directory'),
+            subtitle: Text(
+              'List this room in ${client.userID!.domain}\'s public room '
+              'directory.',
+            ),
+            value: _published!,
+            onChanged: canJoinRules ? _setPublished : null,
+          ),
+      ],
+    );
+  }
+
+  Widget _addresses(DampColors c) {
+    final canCanonical = room.canChangeStateEvent(
+      EventTypes.RoomCanonicalAlias,
+    );
+    final aliases = _aliases;
+    final main = room.canonicalAlias;
+    final all = {if (main.isNotEmpty) main, ...?aliases}.toList();
+    return _Section(
+      title: 'Addresses',
+      children: [
+        _Hint(
+          'Addresses like #room:server let people find and join this room.',
+        ),
+        if (aliases == null)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (all.isEmpty)
+          _Hint('This room has no addresses yet.')
+        else
+          for (final alias in all)
+            ListTile(
+              leading: Icon(
+                alias == main ? Icons.star : Icons.tag,
+                color: alias == main ? c.accent : c.muted,
+              ),
+              title: Text(alias),
+              subtitle: alias == main ? const Text('Main address') : null,
+              trailing: PopupMenuButton<void>(
+                icon: Icon(Icons.more_vert, color: c.muted),
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    onTap: () => Clipboard.setData(ClipboardData(text: alias)),
+                    child: const Text('Copy'),
+                  ),
+                  if (canCanonical && alias != main)
+                    PopupMenuItem(
+                      onTap: () => _setCanonical(alias),
+                      child: const Text('Make main address'),
+                    ),
+                  if (aliases.contains(alias))
+                    PopupMenuItem(
+                      onTap: () => _removeAlias(alias),
+                      child: Text('Remove', style: TextStyle(color: c.danger)),
+                    ),
+                ],
+              ),
+            ),
+        if (canCanonical)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 8, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _newAlias,
+                    decoration: InputDecoration(
+                      hintText: '#new-address:${client.userID!.domain}',
+                    ),
+                    onSubmitted: (_) => _addAlias(),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Add address',
+                  icon: const Icon(Icons.add),
+                  onPressed: _addAlias,
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _history(DampColors c) {
+    final can = room.canChangeStateEvent(EventTypes.HistoryVisibility);
+    final value =
+        (_pending['history'] as HistoryVisibility?) ?? room.historyVisibility;
+    const options = [
+      (
+        HistoryVisibility.shared,
+        'Members (since they could see the room)',
+        'New members can read everything sent since this option was chosen.',
+      ),
+      (
+        HistoryVisibility.invited,
+        'Members, since they were invited',
+        "Members can't read messages from before their invite.",
+      ),
+      (
+        HistoryVisibility.joined,
+        'Members, since they joined',
+        "Members can't read messages from before they joined.",
+      ),
+      (
+        HistoryVisibility.worldReadable,
+        'Anyone',
+        'Anyone can read the history, even without joining.',
+      ),
+    ];
+    return _Section(
+      title: 'Who can read history',
+      children: [
+        RadioGroup<HistoryVisibility>(
+          groupValue: value,
+          onChanged: (v) {
+            if (!can || v == null || v == value) return;
+            _run(
+              'history visibility',
+              () => room.setHistoryVisibility(v),
+              key: 'history',
+              pendingValue: v,
+            );
+          },
+          child: Column(
+            children: [
+              for (final (v, title, subtitle) in options)
+                RadioListTile<HistoryVisibility>(
+                  value: v,
+                  enabled: can,
+                  title: Text(title),
+                  subtitle: Text(subtitle),
+                ),
+            ],
+          ),
+        ),
+        _Hint('Changes only apply to messages sent from now on.'),
+      ],
+    );
+  }
+
+  Widget _security(DampColors c) {
+    final can = room.canChangeStateEvent(EventTypes.Encryption);
+    return _Section(
+      title: 'Encryption',
+      children: [
+        SwitchListTile(
+          secondary: Icon(
+            room.encrypted ? Icons.lock : Icons.lock_open,
+            color: room.encrypted ? c.accent : c.muted,
+          ),
+          title: const Text('End-to-end encryption'),
+          subtitle: Text(
+            room.encrypted
+                ? "Messages are encrypted. This can't be turned off."
+                : 'Once turned on, encryption can not be turned off.',
+          ),
+          value: room.encrypted,
+          onChanged: !room.encrypted && can ? (_) => _enableEncryption() : null,
+        ),
+      ],
+    );
+  }
+
+  int _level(List<String> path, int fallback) {
+    final key = 'pl:${path.join('/')}';
+    if (_pending.containsKey(key)) return (_pending[key] as int?) ?? fallback;
+    Object? node = _powerLevels;
+    for (final p in path) {
+      node = node is Map ? node[p] : null;
+    }
+    return node is int ? node : fallback;
+  }
+
+  Widget _roles(DampColors c) {
+    final can = room.canChangePowerLevel;
+    final own = room.ownPowerLevel.level;
+    final pl = _powerLevels;
+    final stateDefault = _level(['state_default'], 50);
+    final users = <String, int>{
+      for (final e in (pl['users'] as Map? ?? {}).entries)
+        if (e.key is String && e.value is int) e.key as String: e.value as int,
+    };
+    for (final key in _pending.keys) {
+      if (!key.startsWith('pl:users/')) continue;
+      final id = key.substring('pl:users/'.length);
+      final v = _pending[key] as int?;
+      if (v == null) {
+        users.remove(id);
+      } else {
+        users[id] = v;
+      }
+    }
+    final privileged = users.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    final permissions = <(String, List<String>, int)>[
+      ('Default role for new members', ['users_default'], 0),
+      ('Send messages', ['events_default'], 0),
+      ('Invite people', ['invite'], 0),
+      ('Remove people', ['kick'], 50),
+      ('Ban people', ['ban'], 50),
+      ('Delete messages from others', ['redact'], 50),
+      ('Notify everyone (@room)', ['notifications', 'room'], 50),
+      ('Change room name', ['events', EventTypes.RoomName], stateDefault),
+      ('Change topic', ['events', EventTypes.RoomTopic], stateDefault),
+      ('Change avatar', ['events', EventTypes.RoomAvatar], stateDefault),
+      (
+        'Change who can join',
+        ['events', EventTypes.RoomJoinRules],
+        stateDefault,
+      ),
+      (
+        'Change history visibility',
+        ['events', EventTypes.HistoryVisibility],
+        stateDefault,
+      ),
+      ('Turn on encryption', ['events', EventTypes.Encryption], stateDefault),
+      (
+        'Change permissions',
+        ['events', EventTypes.RoomPowerLevels],
+        stateDefault,
+      ),
+      ('Change other settings', ['state_default'], 50),
+    ];
+
+    return _Section(
+      title: 'Roles & permissions',
+      children: [
+        _Subheading('Members with a role'),
+        if (privileged.isEmpty)
+          _Hint('Nobody has a special role in this room.')
+        else
+          for (final entry in privileged)
+            Builder(
+              builder: (context) {
+                final user = room.unsafeGetUserFromMemoryOrFallback(entry.key);
+                // You can change your own level, or anyone's below yours.
+                final editable =
+                    can && (entry.key == client.userID || entry.value < own);
+                return ListTile(
+                  leading: MxcAvatar(
+                    client: client,
+                    mxc: user.avatarUrl,
+                    name: user.calcDisplayname(),
+                    size: 36,
+                  ),
+                  title: Text(user.calcDisplayname()),
+                  subtitle: Text(entry.key),
+                  trailing: _LevelPicker(
+                    value: entry.value,
+                    max: own,
+                    enabled: editable,
+                    onChanged: (v) => _setPowerLevel(['users', entry.key], v),
+                  ),
+                );
+              },
+            ),
+        if (can)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                icon: const Icon(Icons.person_add_alt),
+                label: const Text('Give someone a role'),
+                onPressed: () => _addRole(own),
+              ),
+            ),
+          ),
+        _Subheading('Who can…'),
+        for (final (label, path, fallback) in permissions)
+          Builder(
+            builder: (context) {
+              final value = _level(path, fallback);
+              return ListTile(
+                title: Text(label),
+                trailing: _LevelPicker(
+                  value: value,
+                  max: own,
+                  enabled: can && value <= own,
+                  onChanged: (v) => _setPowerLevel(path, v),
+                ),
+              );
+            },
+          ),
+        if (!can)
+          _Hint("You don't have permission to change roles or permissions."),
+      ],
+    );
+  }
+
+  Future<void> _addRole(int own) async {
+    final members = await room.requestParticipants();
+    if (!mounted) return;
+    final picked = await showDialog<User>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Give someone a role'),
+        children: [
+          for (final m in members.where(
+            (m) =>
+                m.membership == Membership.join &&
+                room.getPowerLevelByUserId(m.id).level < 50,
+          ))
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, m),
+              child: Text('${m.calcDisplayname()}  ·  ${m.id}'),
+            ),
+        ],
+      ),
+    );
+    if (picked == null) return;
+    await _setPowerLevel(['users', picked.id], own >= 50 ? 50 : own);
+  }
+
+  Widget _advanced(DampColors c) {
+    return _Section(
+      title: 'Advanced',
+      children: [
+        ListTile(
+          title: const Text('Room ID'),
+          subtitle: SelectableText(room.id),
+          trailing: IconButton(
+            tooltip: 'Copy',
+            icon: Icon(Icons.copy, color: c.muted, size: 20),
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: room.id));
+              _snack('Room ID copied');
+            },
+          ),
+        ),
+        ListTile(
+          title: const Text('Room version'),
+          subtitle: Text(room.roomVersion ?? 'Unknown'),
+        ),
+        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: c.danger,
+              side: BorderSide(color: c.danger),
+            ),
+            icon: const Icon(Icons.logout),
+            label: Text(room.isDirectChat ? 'Leave chat' : 'Leave room'),
+            onPressed: _leave,
+          ),
+        ),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+}
+
+class _NotificationLevelRow extends StatelessWidget {
+  final Room room;
+  final void Function(Object error) onError;
+
+  const _NotificationLevelRow({required this.room, required this.onError});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return Row(
+      children: [
+        Icon(pushRuleStateIcon(room.pushRuleState), color: c.muted, size: 20),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text('Notifications', style: TextStyle(color: c.text)),
+        ),
+        RoomNotificationMenu(room: room, onError: onError),
+      ],
+    );
+  }
+}
+
+/// Role dropdown for a power level: User (0), Moderator (50), Admin (100),
+/// or a custom number. Levels above the user's own can't be granted.
+class _LevelPicker extends StatelessWidget {
+  final int value;
+  final int max;
+  final bool enabled;
+  final ValueChanged<int> onChanged;
+
+  const _LevelPicker({
+    required this.value,
+    required this.max,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  static String label(int level) => switch (level) {
+    0 => 'Everyone',
+    50 => 'Moderators',
+    100 => 'Admins',
+    PowerLevel.ownerPowerLevel => 'Owners',
+    _ => 'Level $level',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final levels = {0, 50, 100, value}.toList()..sort();
+    return DropdownButton<int>(
+      value: value,
+      underline: const SizedBox.shrink(),
+      onChanged: enabled
+          ? (v) {
+              if (v != null && v != value) onChanged(v);
+            }
+          : null,
+      items: [
+        for (final l in levels)
+          DropdownMenuItem(value: l, enabled: l <= max, child: Text(label(l))),
+      ],
+    );
+  }
+}
+
+class _Section extends StatelessWidget {
+  final String title;
+  final List<Widget> children;
+
+  const _Section({required this.title, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
+      child: Material(
+        color: c.sidebar,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+              child: Text(
+                title,
+                style: TextStyle(
+                  color: c.text,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            ...children,
+            const SizedBox(height: 6),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Subheading extends StatelessWidget {
+  final String text;
+
+  const _Subheading(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+      child: Text(
+        text.toUpperCase(),
+        style: TextStyle(
+          color: c.muted,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.4,
+        ),
+      ),
+    );
+  }
+}
+
+class _Hint extends StatelessWidget {
+  final String text;
+
+  const _Hint(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Text(
+        text,
+        style: TextStyle(color: DampColors.of(context).muted, fontSize: 13),
+      ),
+    );
+  }
+}
