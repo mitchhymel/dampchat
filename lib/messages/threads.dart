@@ -14,6 +14,7 @@ import 'message_list.dart';
 import 'message_row.dart';
 import 'message_text.dart';
 import 'reply_bar.dart';
+import 'typing.dart';
 
 /// What's known about a thread: the server's summary on the root
 /// (`unsigned.m.relations.m.thread`) merged with replies this session has
@@ -481,6 +482,7 @@ class _ThreadPageState extends State<ThreadPage> {
   String? _highlighted;
   Timer? _highlightTimer;
   bool _loading = true;
+  late final _typing = TypingSender(room: room, controller: _input);
 
   Room get room => widget.room;
   Timeline get timeline => widget.timeline;
@@ -489,6 +491,7 @@ class _ThreadPageState extends State<ThreadPage> {
   void initState() {
     super.initState();
     widget.updates.addListener(_refresh);
+    _typing; // Start listening to the composer.
     _load();
     // Opened to reply: start typing straight away.
     WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
@@ -521,6 +524,7 @@ class _ThreadPageState extends State<ThreadPage> {
   @override
   void dispose() {
     widget.updates.removeListener(_refresh);
+    _typing.dispose();
     _highlightTimer?.cancel();
     _input.dispose();
     _focus.dispose();
@@ -653,6 +657,7 @@ class _ThreadPageState extends State<ThreadPage> {
               ),
             ),
           ),
+          TypingIndicator(room: room),
           if (room.canSendDefaultMessages)
             MessageInput(
               controller: _input,

@@ -4,6 +4,7 @@ import 'package:matrix/matrix.dart';
 import '../encryption/encryption_page.dart';
 import '../theme/dampchat_theme.dart';
 import 'notification_settings.dart';
+import 'privacy_settings.dart';
 import 'reaction_settings.dart';
 
 /// One entry in the settings sidebar. Add new parts of Settings here: each
@@ -35,6 +36,12 @@ final settingsSections = <SettingsSection>[
     title: 'Reactions',
     icon: Icons.add_reaction_outlined,
     builder: (client) => ReactionSettings(client: client),
+  ),
+  SettingsSection(
+    id: 'privacy',
+    title: 'Privacy',
+    icon: Icons.visibility_outlined,
+    builder: (client) => PrivacySettings(client: client),
   ),
   SettingsSection(
     id: 'encryption',

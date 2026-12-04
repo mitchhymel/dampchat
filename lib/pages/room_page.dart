@@ -9,10 +9,13 @@ import '../media/attachment_sender.dart';
 import '../messages/message_list.dart';
 import '../messages/message_row.dart';
 import '../messages/pinned_messages.dart';
+import '../messages/read_receipts.dart';
 import '../messages/reply_bar.dart';
 import '../messages/threads.dart';
+import '../messages/typing.dart';
 import '../rooms/room_settings_page.dart';
 import '../settings/notification_settings.dart';
+import '../settings/privacy_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/message_input.dart';
 import '../widgets/mxc_avatar.dart';
@@ -57,7 +60,7 @@ class RoomView extends StatefulWidget {
   State<RoomView> createState() => _RoomViewState();
 }
 
-class _RoomViewState extends State<RoomView> {
+class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
   final _input = MarkdownEditingController();
   final _focus = FocusNode();
   final _scroll = ScrollController();
@@ -82,11 +85,20 @@ class _RoomViewState extends State<RoomView> {
   /// have loaded any of them yet).
   bool _serverHasThreads = false;
 
+  /// Sends "typing" while the composer has text.
+  late final _typing = TypingSender(room: room, controller: _input);
+
+  /// The newest message we've sent a read receipt for.
+  String? _lastRead;
+  Timer? _readTimer;
+
   Room get room => widget.room;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _typing; // Start listening to the composer.
     _scroll.addListener(_maybeLoadHistory);
     _scroll.addListener(_updateJumpToLatest);
     if (room.membership != Membership.invite) _loadTimeline();
@@ -96,7 +108,7 @@ class _RoomViewState extends State<RoomView> {
     room.getTimeline(onUpdate: _refresh, onChange: (_) => _refresh()).then((t) {
       if (!mounted) return t.cancelSubscriptions();
       setState(() => _timeline = t);
-      t.setReadMarker();
+      _markRead();
       // Fetch missing keys from the backup, or ask our other sessions.
       t.requestKeys(onlineKeyBackupOnly: false);
     });
@@ -118,10 +130,51 @@ class _RoomViewState extends State<RoomView> {
     if (!mounted) return;
     setState(() {});
     _updates.changed();
+    _scheduleMarkRead();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _scheduleMarkRead();
+    } else {
+      _typing.stop();
+    }
+  }
+
+  /// New messages count as read while the room is on screen, the app is
+  /// in front and the newest message is in view. Batched, so a burst of
+  /// messages sends one receipt.
+  void _scheduleMarkRead() {
+    _readTimer?.cancel();
+    _readTimer = Timer(const Duration(milliseconds: 500), _markRead);
+  }
+
+  void _markRead() {
+    final t = _timeline;
+    if (t == null || !mounted || _showJumpToLatest) return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    final newest = t.events.where((e) => e.status.isSynced).firstOrNull;
+    if (newest == null || newest.eventId == _lastRead) return;
+    _lastRead = newest.eventId;
+    t
+        .setReadMarker(
+          eventId: newest.eventId,
+          public: PrivacyPrefs.of(room.client).readReceipts,
+        )
+        .catchError((Object e) {
+          _lastRead = null;
+          Logs().v('Could not send read receipt', e);
+        });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _readTimer?.cancel();
+    _typing.dispose();
     _timeline?.cancelSubscriptions();
     _highlightTimer?.cancel();
     _updates.dispose();
@@ -141,7 +194,11 @@ class _RoomViewState extends State<RoomView> {
   /// The list is reversed, so offset 0 is the newest message.
   void _updateJumpToLatest() {
     final show = _scroll.position.pixels > _jumpButtonThreshold;
-    if (show != _showJumpToLatest) setState(() => _showJumpToLatest = show);
+    if (show != _showJumpToLatest) {
+      setState(() => _showJumpToLatest = show);
+      // Back at the newest messages: they're read now.
+      if (!show) _scheduleMarkRead();
+    }
   }
 
   /// Scrolls to the newest message. From far up, jumps most of the way
@@ -312,6 +369,9 @@ class _RoomViewState extends State<RoomView> {
     final c = DampColors.of(context);
     final timeline = _timeline;
     final events = timeline == null ? <Event>[] : _shownEvents(timeline);
+    final receipts = timeline == null
+        ? const <String, List<Receipt>>{}
+        : readReceiptsByEvent(timeline, events);
     final hasThreads =
         _serverHasThreads ||
         (timeline?.events.any(
@@ -361,6 +421,7 @@ class _RoomViewState extends State<RoomView> {
                         controller: _scroll,
                         jumper: _jumper,
                         highlightedId: _highlighted,
+                        receipts: receipts,
                         top: Builder(
                           builder: (context) {
                             if (!timeline.canRequestHistory) {
@@ -389,6 +450,7 @@ class _RoomViewState extends State<RoomView> {
                     ],
                   ),
           ),
+          if (room.membership != Membership.invite) TypingIndicator(room: room),
           if (room.membership != Membership.invite)
             MessageInput(
               controller: _input,
