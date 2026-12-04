@@ -512,7 +512,7 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
           for (final alias in all)
             ListTile(
               leading: Icon(
-                alias == main ? Icons.star : Icons.tag,
+                alias == main ? Icons.star : Icons.link,
                 color: alias == main ? c.accent : c.muted,
               ),
               title: Text(alias),
