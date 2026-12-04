@@ -101,3 +101,32 @@ Future<void> sendAttachmentBytes(
     extraContent: relatesTo == null ? null : {'m.relates_to': relatesTo},
   );
 }
+
+/// Sends an image from the keyboard or clipboard, telling the user if it
+/// fails.
+Future<void> sendInsertedImage(
+  BuildContext context,
+  Room room,
+  Uint8List bytes,
+  String name, {
+  MessageTarget target = MessageTarget.none,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    await sendAttachmentBytes(room, bytes: bytes, name: name, target: target);
+  } on FileTooBigMatrixException catch (e) {
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          'That image is too big for this server (limit '
+          '${formatBytes(e.maxFileSize)}).',
+        ),
+      ),
+    );
+  } catch (e, s) {
+    Logs().w('Sending $name failed', e, s);
+    messenger.showSnackBar(
+      SnackBar(content: Text("Couldn't send the image: $e")),
+    );
+  }
+}

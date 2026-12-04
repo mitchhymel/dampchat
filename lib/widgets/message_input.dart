@@ -9,6 +9,7 @@ import '../formatting/links.dart';
 import '../formatting/markdown_editing.dart';
 
 import '../media/attachment_sender.dart';
+import '../media/clipboard_image.dart';
 import '../messages/emoji_picker.dart';
 import '../theme/dampchat_theme.dart';
 
@@ -25,6 +26,10 @@ class MessageInput extends StatefulWidget {
   /// Opens a picker of the given kind and sends what's picked. Null hides
   /// the attach button.
   final void Function(AttachmentKind kind)? onAttach;
+
+  /// Sends an image the keyboard inserted (Android GIF and sticker
+  /// keyboards) or that was pasted (iOS, Windows). Null turns both off.
+  final Future<void> Function(Uint8List bytes, String name)? onImage;
 
   /// Shown above the text, e.g. who's being replied to.
   final Widget? header;
@@ -45,6 +50,7 @@ class MessageInput extends StatefulWidget {
     required this.onSend,
     this.hint = 'Message',
     this.onAttach,
+    this.onImage,
     this.header,
     this.focusNode,
     this.onEscape,
@@ -72,10 +78,103 @@ class _MessageInputState extends State<MessageInput> {
 
   TextEditingController get _controller => widget.controller;
 
+  /// Whether the clipboard holds an image, so the text field's menu can
+  /// offer "Paste image". Checked when the field is focused or tapped.
+  bool _clipboardHasImage = false;
+
   @override
   void initState() {
     super.initState();
     _controller.addListener(_updateSuggestions);
+    _focus.addListener(_onFocusChange);
+  }
+
+  void _onFocusChange() {
+    if (_focus.hasFocus) _checkClipboard();
+  }
+
+  Future<void> _checkClipboard() async {
+    if (widget.onImage == null || !ClipboardImages.supported) return;
+    final has = await ClipboardImages.hasImage();
+    if (mounted && has != _clipboardHasImage) {
+      setState(() => _clipboardHasImage = has);
+    }
+  }
+
+  /// A GIF or sticker from the keyboard (Android).
+  void _onContentInserted(KeyboardInsertedContent content) {
+    final data = content.data;
+    final onImage = widget.onImage;
+    if (data == null || data.isEmpty || onImage == null) return;
+    final ext = switch (content.mimeType) {
+      'image/gif' => 'gif',
+      'image/png' => 'png',
+      'image/webp' => 'webp',
+      'image/jpeg' || 'image/jpg' => 'jpg',
+      'image/bmp' => 'bmp',
+      'image/tiff' => 'tiff',
+      _ => 'img',
+    };
+    final kind = ext == 'gif' ? 'gif' : 'image';
+    onImage(data, '$kind-${DateTime.now().millisecondsSinceEpoch}.$ext');
+  }
+
+  /// Sends the clipboard's image, or pastes a GIF link as text. False when
+  /// the clipboard has no image, so ordinary text paste should run.
+  Future<bool> _pasteImage({bool evenWithText = false}) async {
+    final onImage = widget.onImage;
+    if (onImage == null) return false;
+    final pasted = await ClipboardImages.read(evenWithText: evenWithText);
+    switch (pasted) {
+      case PastedImageFile(:final bytes, :final name):
+        await onImage(bytes, name);
+        return true;
+      case PastedGifLink(:final url):
+        _insertText(url);
+        return true;
+      case null:
+        return false;
+    }
+  }
+
+  void _insertText(String text) {
+    final value = _controller.value;
+    final sel = value.selection.isValid
+        ? value.selection
+        : TextSelection.collapsed(offset: value.text.length);
+    _controller.value = TextEditingValue(
+      text: value.text.replaceRange(sel.start, sel.end, text),
+      selection: TextSelection.collapsed(offset: sel.start + text.length),
+    );
+  }
+
+  Widget _contextMenu(BuildContext context, EditableTextState state) {
+    if (!_clipboardHasImage || widget.onImage == null) {
+      return AdaptiveTextSelectionToolbar.editableText(
+        editableTextState: state,
+      );
+    }
+    return AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: state.contextMenuAnchors,
+      buttonItems: [
+        ...state.contextMenuButtonItems,
+        ContextMenuButtonItem(
+          label: 'Paste image',
+          onPressed: () {
+            state.hideToolbar();
+            final messenger = ScaffoldMessenger.maybeOf(this.context);
+            _pasteImage(evenWithText: true).then((ok) {
+              if (!ok && mounted) {
+                setState(() => _clipboardHasImage = false);
+                messenger?.showSnackBar(
+                  const SnackBar(content: Text('No image on the clipboard')),
+                );
+              }
+            });
+          },
+        ),
+      ],
+    );
   }
 
   @override
@@ -197,6 +296,7 @@ class _MessageInputState extends State<MessageInput> {
   @override
   void dispose() {
     _controller.removeListener(_updateSuggestions);
+    _focus.removeListener(_onFocusChange);
     _ownFocus?.dispose();
     super.dispose();
   }
@@ -273,6 +373,15 @@ class _MessageInputState extends State<MessageInput> {
     },
   };
 
+  /// Ctrl/Cmd+V sends an image on the clipboard instead of pasting text.
+  Widget _withImagePaste(Widget field) {
+    if (widget.onImage == null || !ClipboardImages.supported) return field;
+    return Actions(
+      actions: {PasteTextIntent: _ImagePasteAction(_pasteImage)},
+      child: field,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
@@ -327,23 +436,33 @@ class _MessageInputState extends State<MessageInput> {
                     Expanded(
                       child: CallbackShortcuts(
                         bindings: _shortcuts,
-                        child: TextField(
-                          controller: controller,
-                          focusNode: _focus,
-                          minLines: 1,
-                          maxLines: 8,
-                          keyboardType: TextInputType.multiline,
-                          textInputAction: TextInputAction.newline,
-                          textCapitalization: TextCapitalization.sentences,
-                          style: TextStyle(color: c.text, fontSize: 15),
-                          cursorColor: c.accent,
-                          decoration: InputDecoration(
-                            hintText: widget.hint,
-                            hintStyle: TextStyle(color: c.muted),
-                            border: InputBorder.none,
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              vertical: 13,
+                        child: _withImagePaste(
+                          TextField(
+                            contentInsertionConfiguration:
+                                widget.onImage == null
+                                ? null
+                                : ContentInsertionConfiguration(
+                                    onContentInserted: _onContentInserted,
+                                  ),
+                            contextMenuBuilder: _contextMenu,
+                            onTap: _checkClipboard,
+                            controller: controller,
+                            focusNode: _focus,
+                            minLines: 1,
+                            maxLines: 8,
+                            keyboardType: TextInputType.multiline,
+                            textInputAction: TextInputAction.newline,
+                            textCapitalization: TextCapitalization.sentences,
+                            style: TextStyle(color: c.text, fontSize: 15),
+                            cursorColor: c.accent,
+                            decoration: InputDecoration(
+                              hintText: widget.hint,
+                              hintStyle: TextStyle(color: c.muted),
+                              border: InputBorder.none,
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                vertical: 13,
+                              ),
                             ),
                           ),
                         ),
@@ -637,5 +756,28 @@ class _AttachButton extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Overrides the text field's paste: if the clipboard holds an image it's
+/// sent, otherwise the field pastes text as usual.
+class _ImagePasteAction extends ContextAction<PasteTextIntent> {
+  final Future<bool> Function() pasteImage;
+
+  _ImagePasteAction(this.pasteImage);
+
+  @override
+  void invoke(PasteTextIntent intent, [BuildContext? context]) {
+    // Only set while this runs, so keep it for after the clipboard check.
+    final fallback = callingAction;
+    pasteImage().then((handled) {
+      if (handled) return;
+      if (context != null && !context.mounted) return;
+      if (fallback is ContextAction<PasteTextIntent>) {
+        fallback.invoke(intent, context);
+      } else {
+        fallback?.invoke(intent);
+      }
+    });
   }
 }

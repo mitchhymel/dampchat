@@ -6,7 +6,11 @@ import 'package:matrix/matrix.dart';
 
 import '../encryption/encryption_page.dart';
 import '../formatting/formatted_body.dart';
+import '../formatting/links.dart';
+import '../media/gif_links.dart';
+import '../media/linked_gif.dart';
 import '../media/message_media.dart';
+import '../settings/media_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 import 'message_actions_sheet.dart';
@@ -173,7 +177,7 @@ class _MessageRowState extends State<MessageRow> {
               child: MessageMedia(event: display),
             ),
           )
-        : FormattedBody(event: display, selectable: !touchFirst);
+        : TextWithGifs(event: display);
 
     final background = widget.highlighted
         ? c.accent.withValues(alpha: 0.14)
@@ -357,6 +361,47 @@ class _MessageRowState extends State<MessageRow> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A text message, followed by the GIFs it links to when Settings › Media
+/// says to show them. A message that is nothing but one GIF link shows
+/// only the GIF (or the link, if the GIF can't be loaded).
+class TextWithGifs extends StatelessWidget {
+  final Event event;
+
+  const TextWithGifs({required this.event, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = FormattedBody(event: event, selectable: !touchFirst);
+    final client = event.room.client;
+    return ValueListenableBuilder<MediaPrefs>(
+      valueListenable: MediaPrefs.listenable(client),
+      builder: (context, prefs, _) {
+        if (!prefs.inlineGifs) return text;
+        final plain = copyableText(event);
+        if (plain == null) return text;
+        final links = gifLinksIn(plain);
+        if (links.isEmpty) return text;
+        final onlyLink =
+            links.length == 1 &&
+            plain.replaceFirst(bareUrlPattern, '').trim().isEmpty;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!onlyLink) text,
+            for (final link in links)
+              LinkedGif(
+                key: ValueKey(link),
+                client: client,
+                link: link,
+                fallback: onlyLink ? text : null,
+              ),
+          ],
+        );
+      },
     );
   }
 }
