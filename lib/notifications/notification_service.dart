@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:matrix/matrix.dart';
 
 import 'local_notifier.dart';
+import 'notification_actions.dart';
 import 'notification_prefs.dart';
 import 'push/remote_push.dart';
 
@@ -35,8 +36,15 @@ class NotificationService with WidgetsBindingObserver {
   /// A tap that launched the app, before the home page was there to hear it.
   String? pendingRoomId;
 
-  /// The room the user is looking at, set by the home page.
-  String? activeRoomId;
+  /// The room the user is looking at, set by the home page. Opening a room
+  /// clears its notification, including one a background push put up.
+  String? get activeRoomId => _activeRoomId;
+  set activeRoomId(String? roomId) {
+    _activeRoomId = roomId;
+    if (roomId != null) notifier.clearRoom(roomId, force: true);
+  }
+
+  String? _activeRoomId;
 
   bool _background = false;
   final _subs = <StreamSubscription>[];
@@ -55,7 +63,10 @@ class NotificationService with WidgetsBindingObserver {
     _background = background;
     await prefs.load();
     try {
-      pendingRoomId = await notifier.init(onOpenRoom: _requestOpen);
+      pendingRoomId = await notifier.init(
+        onOpenRoom: _requestOpen,
+        onMarkRead: (roomId, eventId) => markRoomRead(client, roomId, eventId),
+      );
     } catch (e, s) {
       Logs().w('Local notifications unavailable', e, s);
     }
@@ -117,10 +128,12 @@ class NotificationService with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
     final active = activeRoomId;
-    if (state == AppLifecycleState.resumed && active != null) {
-      notifier.clearRoom(active);
-    }
+    if (active != null) notifier.clearRoom(active, force: true);
+    // Pick up notifications that pushes put up while we were in the
+    // background, so reading those rooms clears them too.
+    notifier.refreshShown();
   }
 
   /// Turns notifications on or off for this device.
