@@ -1,6 +1,7 @@
 import 'package:html/parser.dart' as html_parser;
 import 'package:matrix/matrix.dart';
 
+import '../emotes/image_packs.dart';
 import 'markdown_to_html.dart';
 
 /// Where a new message goes: in reply to a message, into a thread, or both.
@@ -67,7 +68,8 @@ Future<String?> sendMarkdownMessage(
 
   final html = markdownToMatrixHtml(
     text,
-    getEmotePacks: () => room.getImagePacksFlat(ImagePackUsage.emoticon),
+    // The room's, its spaces' and the user's own custom emoji.
+    getEmotePacks: () => flatEmotePacks(availablePacks(room)),
     getMention: room.getMention,
   );
   final rendered = html_parser

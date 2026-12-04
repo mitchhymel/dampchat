@@ -7,6 +7,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' as sqflite_ffi;
 
+import '../emotes/image_packs.dart';
+
 const _clientName = 'dampchat';
 
 /// Builds the single [Client] the app uses.
@@ -35,6 +37,9 @@ Future<Client> createMatrixClient() async {
         : NativeImplementationsIsolate(compute, vodozemacInit: vod.init),
     // Retry with a refresh token when the server soft-logs us out.
     onSoftLogout: (client) => client.refreshAccessToken(),
+    // Image packs are needed outside the open room: a space's packs work
+    // in all its rooms, and the composer and reaction picker list them.
+    importantStateEvents: {roomPackType, roomPackTypeUnstable},
   );
 }
 
