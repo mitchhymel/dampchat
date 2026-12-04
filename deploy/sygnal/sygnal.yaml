@@ -2,6 +2,22 @@
 # Fill in PROJECT_ID and mount the Firebase service account key at the path
 # below. The key is a secret: never commit it. See docs/push-notifications.md.
 log:
+  # A log section replaces Sygnal's defaults entirely, so it needs a full
+  # logging config (Cloud Run collects stderr).
+  setup:
+    version: 1
+    formatters:
+      normal:
+        format: "%(asctime)s [%(process)d] %(levelname)-5s %(name)s %(message)s"
+    handlers:
+      stderr:
+        class: logging.StreamHandler
+        formatter: normal
+        stream: ext://sys.stderr
+    root:
+      handlers: [stderr]
+      level: INFO
+    disable_existing_loggers: false
   access:
     x_forwarded_for: true
 http:

@@ -20,13 +20,15 @@ gcloud services enable run.googleapis.com secretmanager.googleapis.com
 
 # Config with the project id filled in, stored as a secret so it can be
 # mounted as a file.
-$config = (Get-Content -Raw "$PSScriptRoot\sygnal.yaml") -replace "PROJECT_ID", $ProjectId
+$config = (Get-Content -Raw "$PSScriptRoot\sygnal.yaml") -creplace "PROJECT_ID", $ProjectId
 $tmp = New-TemporaryFile
 Set-Content -Path $tmp -Value $config -NoNewline
 
 function Set-Secret($name, $file) {
-  gcloud secrets describe $name *> $null
-  if ($LASTEXITCODE -ne 0) {
+  # Lists instead of describing, so a missing secret isn't an error under
+  # $ErrorActionPreference = "Stop".
+  $existing = gcloud secrets list --filter="name~/secrets/$name$" --format="value(name)"
+  if (-not $existing) {
     gcloud secrets create $name --replication-policy=automatic --data-file=$file
   } else {
     gcloud secrets versions add $name --data-file=$file
