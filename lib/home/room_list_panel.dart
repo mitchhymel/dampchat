@@ -5,6 +5,7 @@ import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 import 'room_actions_sheet.dart';
 import 'room_preview.dart';
+import 'space_picker.dart';
 import 'spaces.dart';
 
 /// The room list for the selected space (or Home): one row per room with
@@ -18,6 +19,9 @@ class RoomListPanel extends StatelessWidget {
   final VoidCallback onNewChat;
   final VoidCallback onOpenSettings;
 
+  /// Switches space from the header's picker (null = Home).
+  final ValueChanged<String?> onSelectSpace;
+
   /// Called after the user leaves a room from the actions sheet.
   final ValueChanged<Room> onLeft;
 
@@ -28,6 +32,7 @@ class RoomListPanel extends StatelessWidget {
     required this.onOpen,
     required this.onNewChat,
     required this.onOpenSettings,
+    required this.onSelectSpace,
     required this.onLeft,
     super.key,
   });
@@ -61,7 +66,6 @@ class RoomListPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
     final space = spaceId == null ? null : client.getRoomById(spaceId!);
-    final title = space?.getLocalizedDisplayname() ?? 'Home';
     final rooms = _rooms(space)..sort(_compare);
     final loading = client.rooms.isEmpty && client.prevBatch == null;
 
@@ -73,10 +77,16 @@ class RoomListPanel extends StatelessWidget {
             bottom: false,
             left: false,
             right: false,
-            child: _PanelHeader(
-              title: title,
+            child: SpacePickerHeader(
+              client: client,
+              spaceId: space?.id,
+              onSelect: onSelectSpace,
               subtitle: space == null ? null : '${rooms.length} rooms',
-              onNewChat: onNewChat,
+              trailing: IconButton(
+                tooltip: 'Start or join a chat',
+                icon: Icon(Icons.edit_square, color: c.muted, size: 22),
+                onPressed: onNewChat,
+              ),
             ),
           ),
           Expanded(
@@ -109,62 +119,6 @@ class RoomListPanel extends StatelessWidget {
                   ),
           ),
           _UserCard(client: client, onOpenSettings: onOpenSettings),
-        ],
-      ),
-    );
-  }
-}
-
-class _PanelHeader extends StatelessWidget {
-  final String title;
-  final String? subtitle;
-  final VoidCallback onNewChat;
-
-  const _PanelHeader({
-    required this.title,
-    required this.subtitle,
-    required this.onNewChat,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = DampColors.of(context);
-    return Container(
-      height: 56,
-      padding: const EdgeInsets.only(left: 16, right: 4),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: c.divider)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: c.text,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 17,
-                  ),
-                ),
-                if (subtitle != null)
-                  Text(
-                    subtitle!,
-                    style: TextStyle(color: c.muted, fontSize: 12),
-                  ),
-              ],
-            ),
-          ),
-          IconButton(
-            tooltip: 'Start or join a chat',
-            icon: Icon(Icons.edit_square, color: c.muted, size: 22),
-            onPressed: onNewChat,
-          ),
         ],
       ),
     );

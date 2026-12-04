@@ -1,0 +1,376 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart' hide Visibility;
+import 'package:matrix/matrix.dart' as mx show Visibility;
+
+import '../theme/dampchat_theme.dart';
+import '../widgets/mxc_avatar.dart';
+import 'spaces.dart';
+
+const _home = '';
+const _create = '+create';
+const _join = '+join';
+
+/// The room list's header: the selected space's name, which opens a menu to
+/// switch to Home or another space, create a space, or join one.
+class SpacePickerHeader extends StatelessWidget {
+  final Client client;
+
+  /// Null means Home.
+  final String? spaceId;
+  final ValueChanged<String?> onSelect;
+  final String? subtitle;
+  final Widget? trailing;
+
+  const SpacePickerHeader({
+    required this.client,
+    required this.spaceId,
+    required this.onSelect,
+    this.subtitle,
+    this.trailing,
+    super.key,
+  });
+
+  /// Joined spaces in tree order, with their nesting depth.
+  List<(Room, int)> _spaceTree() {
+    final out = <(Room, int)>[];
+    final seen = <String>{};
+    void walk(Room space, int depth) {
+      if (!seen.add(space.id)) return;
+      out.add((space, depth));
+      final subs = client.joinedChildrenOf(space).where((r) => r.isSpace);
+      for (final sub in subs) {
+        walk(sub, depth + 1);
+      }
+    }
+
+    for (final s in client.topLevelSpaces) {
+      walk(s, 0);
+    }
+    return out;
+  }
+
+  bool _homeUnread() {
+    final inSpaces = client.roomIdsInSpaces;
+    return client.rooms.any(
+      (r) =>
+          !r.isSpace &&
+          (r.isDirectChat || !inSpaces.contains(r.id)) &&
+          r.isUnreadOrInvited,
+    );
+  }
+
+  Future<void> _onPicked(BuildContext context, String value) async {
+    switch (value) {
+      case _home:
+        onSelect(null);
+      case _create:
+        final id = await _createSpace(context, client);
+        if (id != null) onSelect(id);
+      case _join:
+        final id = await _joinSpace(context, client);
+        if (id != null) onSelect(id);
+      default:
+        onSelect(value);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final space = spaceId == null ? null : client.getRoomById(spaceId!);
+    final title = space?.getLocalizedDisplayname() ?? 'Home';
+    final tree = _spaceTree();
+    // Unread somewhere other than the space on screen.
+    final elsewhereUnread =
+        (spaceId != null && _homeUnread()) ||
+        tree.any(
+          (e) =>
+              e.$2 == 0 &&
+              e.$1.id != spaceId &&
+              client.spaceUnread(e.$1).unread,
+        );
+
+    return Container(
+      height: 56,
+      padding: const EdgeInsets.only(left: 8, right: 4),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: c.divider)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: PopupMenuButton<String>(
+              tooltip: 'Switch space',
+              position: PopupMenuPosition.under,
+              color: c.sidebar,
+              constraints: const BoxConstraints(minWidth: 280, maxWidth: 340),
+              onSelected: (v) => _onPicked(context, v),
+              itemBuilder: (_) => [
+                _item(
+                  context,
+                  value: _home,
+                  selected: spaceId == null,
+                  unread: _homeUnread(),
+                  leading: _HomeIcon(size: 32),
+                  label: 'Home',
+                  sublabel: 'Direct messages and other rooms',
+                ),
+                if (tree.isNotEmpty) const PopupMenuDivider(),
+                for (final (s, depth) in tree)
+                  _item(
+                    context,
+                    value: s.id,
+                    selected: s.id == spaceId,
+                    unread: client.spaceUnread(s).unread,
+                    indent: depth * 20.0,
+                    leading: MxcAvatar(
+                      client: client,
+                      mxc: s.avatar,
+                      name: s.getLocalizedDisplayname(),
+                      size: 32,
+                      radius: 9,
+                    ),
+                    label: s.getLocalizedDisplayname(),
+                  ),
+                const PopupMenuDivider(),
+                PopupMenuItem(
+                  value: _create,
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.add_circle_outline, color: c.accent),
+                    title: const Text('Create a space'),
+                  ),
+                ),
+                PopupMenuItem(
+                  value: _join,
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.explore_outlined, color: c.muted),
+                    title: const Text('Join a space'),
+                  ),
+                ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Row(
+                  children: [
+                    if (space == null)
+                      const _HomeIcon(size: 32)
+                    else
+                      MxcAvatar(
+                        client: client,
+                        mxc: space.avatar,
+                        name: title,
+                        size: 32,
+                        radius: 9,
+                      ),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: c.text,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 17,
+                            ),
+                          ),
+                          if (subtitle != null)
+                            Text(
+                              subtitle!,
+                              style: TextStyle(color: c.muted, fontSize: 12),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(Icons.keyboard_arrow_down, color: c.muted),
+                    if (elsewhereUnread)
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: c.accent,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+  }
+
+  PopupMenuItem<String> _item(
+    BuildContext context, {
+    required String value,
+    required bool selected,
+    required bool unread,
+    required Widget leading,
+    required String label,
+    String? sublabel,
+    double indent = 0,
+  }) {
+    final c = DampColors.of(context);
+    return PopupMenuItem(
+      value: value,
+      child: Padding(
+        padding: EdgeInsets.only(left: indent),
+        child: Row(
+          children: [
+            leading,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: c.text,
+                      fontWeight: selected || unread
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                    ),
+                  ),
+                  if (sublabel != null)
+                    Text(
+                      sublabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: c.muted, fontSize: 12),
+                    ),
+                ],
+              ),
+            ),
+            if (unread && !selected)
+              Container(
+                width: 8,
+                height: 8,
+                margin: const EdgeInsets.only(left: 8),
+                decoration: BoxDecoration(
+                  color: c.accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            if (selected)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Icon(Icons.check, size: 18, color: c.accent),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeIcon extends StatelessWidget {
+  final double size;
+
+  const _HomeIcon({required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: c.accent,
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Icon(Icons.water_drop, color: c.onAccent, size: size * 0.6),
+    );
+  }
+}
+
+Future<String?> _askText(
+  BuildContext context, {
+  required String title,
+  required String label,
+  required String action,
+  String? hint,
+}) {
+  final controller = TextEditingController();
+  return showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        decoration: InputDecoration(labelText: label, hintText: hint),
+        onSubmitted: (v) => Navigator.pop(context, v.trim()),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, controller.text.trim()),
+          child: Text(action),
+        ),
+      ],
+    ),
+  ).whenComplete(controller.dispose);
+}
+
+/// Creates a private space and returns its ID.
+Future<String?> _createSpace(BuildContext context, Client client) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final name = await _askText(
+    context,
+    title: 'Create a space',
+    label: 'Space name',
+    action: 'Create',
+  );
+  if (name == null || name.isEmpty) return null;
+  try {
+    return await client.createSpace(
+      name: name,
+      visibility: mx.Visibility.private,
+      waitForSync: true,
+    );
+  } catch (e) {
+    messenger.showSnackBar(
+      SnackBar(content: Text('Could not create the space: $e')),
+    );
+    return null;
+  }
+}
+
+/// Joins a space by address or ID and returns its ID.
+Future<String?> _joinSpace(BuildContext context, Client client) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final address = await _askText(
+    context,
+    title: 'Join a space',
+    label: 'Space address',
+    hint: '#space:example.org',
+    action: 'Join',
+  );
+  if (address == null || address.isEmpty) return null;
+  try {
+    final id = await client.joinRoom(address);
+    await client.waitForRoomInSync(id, join: true);
+    return id;
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text('Could not join: $e')));
+    return null;
+  }
+}
