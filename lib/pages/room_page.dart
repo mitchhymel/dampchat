@@ -6,6 +6,7 @@ import 'package:matrix/matrix.dart';
 import '../formatting/markdown_editing.dart';
 import '../formatting/send_formatted.dart';
 import '../media/attachment_sender.dart';
+import '../media/gif_picker.dart';
 import '../messages/message_list.dart';
 import '../messages/message_row.dart';
 import '../messages/pinned_messages.dart';
@@ -572,6 +573,17 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
                 kind,
                 target: MessageTarget(replyTo: _replyTo),
               ),
+              onGif: (gif) async {
+                await sendGifLink(
+                  context,
+                  room,
+                  gif,
+                  target: MessageTarget(replyTo: _replyTo),
+                );
+                if (_replyTo != null && mounted) {
+                  setState(() => _replyTo = null);
+                }
+              },
               onImage: (bytes, name) => sendInsertedImage(
                 context,
                 room,

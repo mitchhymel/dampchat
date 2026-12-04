@@ -7,6 +7,7 @@ import '../formatting/markdown_editing.dart';
 import '../formatting/send_formatted.dart';
 import '../home/room_preview.dart';
 import '../media/attachment_sender.dart';
+import '../media/gif_picker.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/message_input.dart';
 import '../widgets/mxc_avatar.dart';
@@ -680,6 +681,12 @@ class _ThreadPageState extends State<ThreadPage> {
                 kind,
                 target: _target(),
               ),
+              onGif: (gif) async {
+                await sendGifLink(context, room, gif, target: _target());
+                if (_replyTo != null && mounted) {
+                  setState(() => _replyTo = null);
+                }
+              },
               onImage: (bytes, name) => sendInsertedImage(
                 context,
                 room,
