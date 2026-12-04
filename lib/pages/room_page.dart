@@ -30,6 +30,14 @@ const _shownTypes = {
 /// before the "jump to latest" button shows.
 const _jumpButtonThreshold = 300.0;
 
+/// Asks a [RoomView] to scroll to a message. A new request each time, so
+/// jumping to the same message twice works.
+class JumpRequest {
+  final String eventId;
+
+  JumpRequest(this.eventId);
+}
+
 /// A room's header, timeline (newest at the bottom) and composer, sized to
 /// sit inside the home layout. Messages in encrypted rooms are decrypted by
 /// the SDK before they reach the timeline.
@@ -47,9 +55,17 @@ class RoomView extends StatefulWidget {
   /// Called after the user leaves or declines the room.
   final VoidCallback onLeft;
 
+  /// Opens search with this room's filter filled in. Null hides it.
+  final VoidCallback? onSearch;
+
+  /// A message to scroll to, e.g. a search result.
+  final JumpRequest? jumpTo;
+
   const RoomView({
     required this.room,
     required this.onLeft,
+    this.onSearch,
+    this.jumpTo,
     this.leading,
     this.membersShown = false,
     this.onToggleMembers,
@@ -70,6 +86,11 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
   final _updates = _Updates();
   Timeline? _timeline;
   bool _loadingHistory = false;
+  bool _loadingFuture = false;
+
+  /// True while scrolling to a message, so the scroll doesn't trigger
+  /// loading newer messages.
+  bool _jumping = false;
 
   /// True while the newest messages are scrolled out of view.
   bool _showJumpToLatest = false;
@@ -101,19 +122,45 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     _typing; // Start listening to the composer.
     _scroll.addListener(_maybeLoadHistory);
     _scroll.addListener(_updateJumpToLatest);
-    if (room.membership != Membership.invite) _loadTimeline();
+    _scroll.addListener(_maybeLoadFuture);
+    if (room.membership != Membership.invite) _openTimeline();
   }
 
-  void _loadTimeline() {
-    room.getTimeline(onUpdate: _refresh, onChange: (_) => _refresh()).then((t) {
-      if (!mounted) return t.cancelSubscriptions();
-      setState(() => _timeline = t);
-      _markRead();
-      // Fetch missing keys from the backup, or ask our other sessions.
-      t.requestKeys(onlineKeyBackupOnly: false);
-    });
-    _checkThreads();
+  @override
+  void didUpdateWidget(RoomView old) {
+    super.didUpdateWidget(old);
+    final jump = widget.jumpTo;
+    if (jump != null && !identical(jump, old.jumpTo) && _timeline != null) {
+      _jumpTo(jump.eventId);
+    }
   }
+
+  Future<void> _openTimeline() async {
+    _checkThreads();
+    await _loadTimeline();
+    final jump = widget.jumpTo;
+    if (jump != null && mounted) _jumpTo(jump.eventId);
+  }
+
+  /// Loads the live timeline, or with [around] the messages around that
+  /// event (a fragment, which fills in newer messages as you scroll down).
+  Future<void> _loadTimeline({String? around}) async {
+    final t = await room.getTimeline(
+      onUpdate: _refresh,
+      onChange: (_) => _refresh(),
+      eventContextId: around,
+    );
+    if (!mounted) return t.cancelSubscriptions();
+    _timeline?.cancelSubscriptions();
+    setState(() => _timeline = t);
+    _markRead();
+    // Fetch missing keys from the backup, or ask our other sessions.
+    t.requestKeys(onlineKeyBackupOnly: false);
+  }
+
+  /// Whether the timeline is a fragment that stops short of the newest
+  /// messages (after jumping to an old one).
+  bool get _isFragment => _timeline?.canRequestFuture ?? false;
 
   Future<void> _checkThreads() async {
     try {
@@ -152,7 +199,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
 
   void _markRead() {
     final t = _timeline;
-    if (t == null || !mounted || _showJumpToLatest) return;
+    if (t == null || !mounted || _showJumpToLatest || _isFragment) return;
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
     if (ModalRoute.of(context)?.isCurrent == false) return;
@@ -191,6 +238,34 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     }
   }
 
+  /// Near the bottom of a fragment: load the newer messages below.
+  void _maybeLoadFuture() {
+    if (_jumping || !_isFragment) return;
+    if (_scroll.position.pixels <= 200) _loadFuture();
+  }
+
+  Future<void> _loadFuture() async {
+    final t = _timeline;
+    if (t == null || _loadingFuture || !t.canRequestFuture) return;
+    _loadingFuture = true;
+    try {
+      final before = _scroll.position.maxScrollExtent;
+      await t.requestFuture();
+      t.requestKeys(onlineKeyBackupOnly: false);
+      await WidgetsBinding.instance.endOfFrame;
+      // The list is reversed, so newer messages grow it from the bottom.
+      // Shift by what was added so the messages on screen stay put.
+      if (mounted && _scroll.hasClients) {
+        final grown = _scroll.position.maxScrollExtent - before;
+        if (grown > 0) _scroll.jumpTo(_scroll.position.pixels + grown);
+      }
+    } catch (e) {
+      Logs().w('Could not load newer messages', e);
+    } finally {
+      _loadingFuture = false;
+    }
+  }
+
   /// The list is reversed, so offset 0 is the newest message.
   void _updateJumpToLatest() {
     final show = _scroll.position.pixels > _jumpButtonThreshold;
@@ -204,6 +279,13 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
   /// Scrolls to the newest message. From far up, jumps most of the way
   /// first so the animation stays short.
   Future<void> _jumpToLatest() async {
+    if (_isFragment) {
+      // Swap the fragment for the live timeline, which ends at the newest.
+      await _loadTimeline();
+      await WidgetsBinding.instance.endOfFrame;
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      return;
+    }
     if (!_scroll.hasClients) return;
     final viewport = _scroll.position.viewportDimension;
     if (_scroll.position.pixels > viewport * 2) _scroll.jumpTo(viewport);
@@ -226,9 +308,20 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     }
   }
 
-  /// Scrolls to [eventId], loading older history until it's found. Thread
+  /// Scrolls to [eventId] and tints it for a moment. Recent messages are
+  /// found by loading a little more history; older ones load the messages
+  /// around them (`/context`) in place of the live timeline. Thread
   /// replies open their thread instead.
   Future<void> _jumpTo(String eventId) async {
+    _jumping = true;
+    try {
+      await _jumpToInner(eventId);
+    } finally {
+      _jumping = false;
+    }
+  }
+
+  Future<void> _jumpToInner(String eventId) async {
     final t = _timeline;
     if (t == null) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -246,10 +339,15 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
       if (root != null && mounted) _openThread(root);
       return;
     }
-    bool loaded() => _shownEvents(t).any((e) => e.eventId == eventId);
-    for (var i = 0; i < 20 && !loaded() && t.canRequestHistory; i++) {
+    bool loaded() =>
+        _timeline != null &&
+        _shownEvents(_timeline!).any((e) => e.eventId == eventId);
+    for (var i = 0; i < 3 && !loaded() && t.canRequestHistory; i++) {
       await t.requestHistory();
     }
+    if (!loaded() && mounted) await _loadTimeline(around: eventId);
+    if (!mounted) return;
+    await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
     if (!loaded() || !await _jumper.scrollTo(_scroll, eventId)) {
       messenger.showSnackBar(
@@ -314,7 +412,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     _input.clear();
     if (_replyTo != null) setState(() => _replyTo = null);
     // Show the user their own message, even if they had scrolled up.
-    if (_showJumpToLatest) _jumpToLatest();
+    if (_showJumpToLatest || _isFragment) _jumpToLatest();
   }
 
   Future<void> _enableEncryption() async {
@@ -349,7 +447,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     await room.join();
     if (!mounted) return;
     setState(() {});
-    _loadTimeline();
+    _openTimeline();
   }
 
   /// Messages for the main timeline, newest first. Reactions, edits and
@@ -399,6 +497,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
             onToggleMembers: widget.onToggleMembers,
             onEnableEncryption: _enableEncryption,
             onLeave: _leave,
+            onSearch: widget.onSearch,
             onOpenThreads: hasThreads && timeline != null ? _openThreads : null,
             onOpenPinned: room.pinnedEventIds.isNotEmpty ? _openPinned : null,
             onOpenSettings: () => Navigator.of(context).push(
@@ -443,7 +542,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
                         right: 16,
                         bottom: 16,
                         child: _JumpToLatestButton(
-                          visible: _showJumpToLatest,
+                          visible: _showJumpToLatest || _isFragment,
                           onPressed: _jumpToLatest,
                         ),
                       ),
@@ -526,6 +625,7 @@ class _RoomHeader extends StatelessWidget {
   final VoidCallback onEnableEncryption;
   final VoidCallback onLeave;
   final VoidCallback onOpenSettings;
+  final VoidCallback? onSearch;
 
   /// Null hides the button (no threads / nothing pinned).
   final VoidCallback? onOpenThreads;
@@ -541,6 +641,7 @@ class _RoomHeader extends StatelessWidget {
     required this.onToggleMembers,
     required this.onEnableEncryption,
     required this.onLeave,
+    this.onSearch,
   });
 
   Future<void> _setNotifications(
@@ -673,6 +774,11 @@ class _RoomHeader extends StatelessWidget {
                       ),
                     ),
                   const PopupMenuDivider(),
+                  if (onSearch != null)
+                    PopupMenuItem(
+                      onTap: onSearch,
+                      child: const Text('Search this room'),
+                    ),
                   if (onToggleMembers != null)
                     PopupMenuItem(
                       onTap: onToggleMembers,

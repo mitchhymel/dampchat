@@ -26,12 +26,16 @@ class SpacePickerHeader extends StatelessWidget {
   /// Opens the selected space's settings; the button is hidden on Home.
   final ValueChanged<Room> onOpenSpaceSettings;
 
+  /// Opens message search.
+  final VoidCallback onSearch;
+
   const SpacePickerHeader({
     required this.client,
     required this.spaceId,
     required this.onSelect,
     required this.onNewChat,
     required this.onOpenSpaceSettings,
+    required this.onSearch,
     this.subtitle,
     super.key,
   });
@@ -235,6 +239,11 @@ class SpacePickerHeader extends StatelessWidget {
                 ),
               ),
             ),
+          ),
+          IconButton(
+            tooltip: 'Search messages',
+            icon: Icon(Icons.search, color: c.muted, size: 22),
+            onPressed: onSearch,
           ),
           if (space != null)
             IconButton(

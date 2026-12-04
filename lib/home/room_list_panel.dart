@@ -19,6 +19,7 @@ class RoomListPanel extends StatelessWidget {
   final ValueChanged<Room> onOpen;
   final VoidCallback onNewChat;
   final VoidCallback onOpenSettings;
+  final VoidCallback onSearch;
 
   /// Switches space from the header's picker (null = Home).
   final ValueChanged<String?> onSelectSpace;
@@ -33,6 +34,7 @@ class RoomListPanel extends StatelessWidget {
     required this.onOpen,
     required this.onNewChat,
     required this.onOpenSettings,
+    required this.onSearch,
     required this.onSelectSpace,
     required this.onLeft,
     super.key,
@@ -96,6 +98,7 @@ class RoomListPanel extends StatelessWidget {
               onSelect: onSelectSpace,
               subtitle: space == null ? null : '${rooms.length} rooms',
               onNewChat: onNewChat,
+              onSearch: onSearch,
               onOpenSpaceSettings: (space) =>
                   _openSpaceSettings(context, space),
             ),

@@ -8,6 +8,7 @@ import '../encryption/encryption_banner.dart';
 import '../encryption/encryption_page.dart';
 import '../notifications/notification_service.dart';
 import '../pages/room_page.dart';
+import '../search/search_page.dart';
 import '../settings/settings_page.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/new_chat_dialog.dart';
@@ -46,6 +47,13 @@ class _HomePageState extends State<HomePage> {
   /// Last room opened in each space (null key = Home), so switching back
   /// lands where the user left off.
   final _lastRoom = <String?, String>{};
+
+  /// A message to scroll to once its room is open (a search result).
+  JumpRequest? _jump;
+  String? _jumpRoomId;
+
+  /// The last search from the room list, shown again next time.
+  String _lastQuery = '';
 
   Client get client => widget.client;
 
@@ -101,7 +109,20 @@ class _HomePageState extends State<HomePage> {
         .catchError((Object e) => debugPrint('Could not save space: $e'));
   }
 
-  void _openRoomById(String roomId) {
+  /// Opens search; from a room, limited to that room. Tapping a result
+  /// opens its room at that message.
+  Future<void> _openSearch({Room? room}) async {
+    final target = await openSearch(
+      context,
+      client,
+      initialQuery: room == null ? _lastQuery : roomSearchQuery(client, room),
+    );
+    if (target == null || !mounted) return;
+    if (room == null) _lastQuery = target.query;
+    _openRoomById(target.roomId, eventId: target.eventId);
+  }
+
+  void _openRoomById(String roomId, {String? eventId}) {
     _notifications.pendingRoomId = null;
     final room = client.getRoomById(roomId);
     if (room == null || !mounted) return;
@@ -114,9 +135,16 @@ class _HomePageState extends State<HomePage> {
       if (!inSpace) _spaceId = null;
       _roomId = roomId;
       _lastRoom[_spaceId] = roomId;
+      if (eventId != null) {
+        _jump = JumpRequest(eventId);
+        _jumpRoomId = roomId;
+      }
     });
     _scaffoldKey.currentState?.closeDrawer();
   }
+
+  /// The pending jump for [room], if any.
+  JumpRequest? _jumpFor(Room room) => _jumpRoomId == room.id ? _jump : null;
 
   /// Keeps notifications quiet for the room on screen and clears its
   /// notification once it's opened.
@@ -191,6 +219,7 @@ class _HomePageState extends State<HomePage> {
     onOpen: _openRoom,
     onNewChat: _newChat,
     onOpenSettings: _openSettings,
+    onSearch: _openSearch,
     onSelectSpace: _selectSpace,
     onLeft: _leftRoom,
   );
@@ -205,6 +234,11 @@ class _HomePageState extends State<HomePage> {
           _spaceId = null;
         }
         final room = _roomId == null ? null : client.getRoomById(_roomId!);
+        // A jump only applies while its room stays open.
+        if (_jumpRoomId != null && _jumpRoomId != room?.id) {
+          _jump = null;
+          _jumpRoomId = null;
+        }
         _trackActiveRoom(room?.id);
         return LayoutBuilder(
           builder: (context, constraints) {
@@ -240,6 +274,8 @@ class _HomePageState extends State<HomePage> {
                           key: ValueKey(room.id),
                           room: room,
                           onLeft: _closeRoom,
+                          onSearch: () => _openSearch(room: room),
+                          jumpTo: _jumpFor(room),
                           membersShown: inlineMembers && _membersOpen,
                           onToggleMembers: inlineMembers
                               ? () =>
@@ -297,6 +333,8 @@ class _HomePageState extends State<HomePage> {
                 key: ValueKey(room.id),
                 room: room,
                 onLeft: _closeRoom,
+                onSearch: () => _openSearch(room: room),
+                jumpTo: _jumpFor(room),
                 leading: IconButton(
                   tooltip: 'Back to rooms',
                   icon: const Icon(Icons.arrow_back),
