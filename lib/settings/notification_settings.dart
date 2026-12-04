@@ -8,6 +8,7 @@ import '../notifications/notification_service.dart';
 import '../notifications/push_rule_categories.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
+import 'push_provider_settings.dart';
 
 /// Settings › Notifications.
 ///
@@ -113,54 +114,6 @@ class _NotificationSettingsState extends State<NotificationSettings> {
     );
   }
 
-  Future<void> _chooseDistributor() async {
-    final push = service.remotePush;
-    final distributors = await push.listDistributors();
-    if (!mounted) return;
-    final picked = await showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Push distributor'),
-        children: [
-          if (distributors.isEmpty)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(24, 8, 24, 16),
-              child: Text(
-                'No push service is available. Install ntfy (Play Store or '
-                'F-Droid), open it once, then come back here.',
-              ),
-            ),
-          for (final d in distributors)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, d),
-              child: Row(
-                children: [
-                  Icon(
-                    d == push.distributor
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_unchecked,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(_distributorName(d))),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-    if (picked != null) await push.useDistributor(picked);
-  }
-
-  static String _distributorName(String packageName) => switch (packageName) {
-    'firebase' => 'Google (Firebase)',
-    'io.heckel.ntfy' => 'ntfy',
-    'org.unifiedpush.distributor.nextpush' => 'NextPush',
-    'org.unifiedpush.distributor.fcm' => 'FCM distributor',
-    'org.unifiedpush.distributor.sunup' => 'Sunup',
-    _ => packageName,
-  };
-
   @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
@@ -205,8 +158,6 @@ class _NotificationSettingsState extends State<NotificationSettings> {
   List<Widget> _deviceSection(DampColors c) {
     final prefs = service.prefs;
     final push = service.remotePush;
-    final isAndroid =
-        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     return [
       const _Heading('This device'),
       SwitchListTile(
@@ -241,25 +192,7 @@ class _NotificationSettingsState extends State<NotificationSettings> {
           ),
         ),
       if (push.isSupported)
-        ListTile(
-          enabled: prefs.showOnDevice,
-          leading: const Icon(Icons.cloud_outlined),
-          title: const Text('Background push'),
-          subtitle: Text(
-            push.error ??
-                (push.distributor == null
-                    ? (isAndroid
-                          ? 'Off: install a UnifiedPush distributor such as '
-                                'ntfy to get notifications while dampchat is '
-                                'closed'
-                          : 'Off')
-                    : prefs.pushEndpoint == null
-                    ? 'Registering with ${_distributorName(push.distributor!)}…'
-                    : 'On, via ${_distributorName(push.distributor!)}'),
-          ),
-          trailing: isAndroid ? const Icon(Icons.chevron_right) : null,
-          onTap: isAndroid ? _chooseDistributor : null,
-        )
+        PushProviderSettings(push: push, prefs: prefs)
       else
         _Hint(
           kIsWeb

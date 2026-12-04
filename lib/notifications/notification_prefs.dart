@@ -8,6 +8,8 @@ class NotificationPrefs extends ChangeNotifier {
   static const _kShowPreview = 'notifications.showPreview';
   static const _kPushEndpoint = 'notifications.pushEndpoint';
   static const _kPushGateway = 'notifications.pushGateway';
+  static const _kPushAppId = 'notifications.pushAppId';
+  static const _kPushProvider = 'notifications.pushProvider';
 
   final SharedPreferencesAsync _store = SharedPreferencesAsync();
 
@@ -15,6 +17,8 @@ class NotificationPrefs extends ChangeNotifier {
   bool _showPreview = true;
   String? _pushEndpoint;
   String? _pushGateway;
+  String? _pushAppId;
+  String? _pushProvider;
 
   /// Whether this device shows notifications at all. Turning it off also
   /// removes this device's pusher, so the server stops waking it up.
@@ -23,11 +27,20 @@ class NotificationPrefs extends ChangeNotifier {
   /// Whether notifications include the message text, or just "New message".
   bool get showPreview => _showPreview;
 
-  /// UnifiedPush endpoint the server currently sends pushes to, if any.
+  /// Pushkey of this device's pusher on the homeserver, if any: a
+  /// UnifiedPush endpoint URL or a Firebase token.
   String? get pushEndpoint => _pushEndpoint;
 
   /// Matrix push gateway that forwards to [pushEndpoint].
   String? get pushGateway => _pushGateway;
+
+  /// App id of the pusher registered with [pushEndpoint]; needed to delete
+  /// it. Null for pushers saved before this was stored.
+  String? get pushAppId => _pushAppId;
+
+  /// Push provider the user chose ('firebase' or 'unifiedpush'), or null
+  /// to pick one automatically.
+  String? get pushProvider => _pushProvider;
 
   Future<void> load() async {
     try {
@@ -35,6 +48,8 @@ class NotificationPrefs extends ChangeNotifier {
       _showPreview = await _store.getBool(_kShowPreview) ?? true;
       _pushEndpoint = await _store.getString(_kPushEndpoint);
       _pushGateway = await _store.getString(_kPushGateway);
+      _pushAppId = await _store.getString(_kPushAppId);
+      _pushProvider = await _store.getString(_kPushProvider);
     } catch (e) {
       debugPrint('Could not load notification settings: $e');
     }
@@ -53,19 +68,26 @@ class NotificationPrefs extends ChangeNotifier {
     await _store.setBool(_kShowPreview, value);
   }
 
-  Future<void> setPushTarget({String? endpoint, String? gateway}) async {
+  Future<void> setPushTarget({
+    String? endpoint,
+    String? gateway,
+    String? appId,
+  }) async {
     _pushEndpoint = endpoint;
     _pushGateway = gateway;
+    _pushAppId = appId;
     notifyListeners();
-    if (endpoint == null) {
-      await _store.remove(_kPushEndpoint);
-    } else {
-      await _store.setString(_kPushEndpoint, endpoint);
-    }
-    if (gateway == null) {
-      await _store.remove(_kPushGateway);
-    } else {
-      await _store.setString(_kPushGateway, gateway);
-    }
+    await _put(_kPushEndpoint, endpoint);
+    await _put(_kPushGateway, gateway);
+    await _put(_kPushAppId, appId);
   }
+
+  Future<void> setPushProvider(String? provider) async {
+    _pushProvider = provider;
+    notifyListeners();
+    await _put(_kPushProvider, provider);
+  }
+
+  Future<void> _put(String key, String? value) =>
+      value == null ? _store.remove(key) : _store.setString(key, value);
 }

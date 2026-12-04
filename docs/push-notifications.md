@@ -4,7 +4,7 @@
 
 | Platform | App open / running | App closed |
 | --- | --- | --- |
-| Android | Local notifications from sync | **UnifiedPush** (ntfy) or **Firebase** (needs Sygnal) |
+| Android | Local notifications from sync | **Firebase** (needs Sygnal) or **UnifiedPush** (ntfy, Sunup…), user's choice |
 | Windows | Toast notifications from sync | Not yet (no remote push on Windows) |
 | Web | Browser notifications while the tab is open | Not yet (needs Web Push, see below) |
 | iOS | Local notifications from sync | Firebase + APNs once the Apple side is set up (see below) |
@@ -28,24 +28,36 @@ it pushes every encrypted group message when "Group messages" is on, and none
 when it's off. Mentions/keywords in encrypted rooms therefore only notify
 while "Group messages" is on.
 
-## Trying UnifiedPush on Android
+## Choosing a push provider on Android
 
-1. Install **ntfy** from the Play Store or F-Droid and open it once.
-2. Open dampchat › Settings › Notifications › Background push and pick ntfy.
-3. dampchat registers a pusher on your homeserver that points at ntfy's Matrix
-   gateway (`https://ntfy.sh/_matrix/push/v1/notify`), or at
-   `https://matrix.gateway.unifiedpush.org` for distributors that aren't
-   Matrix gateways themselves.
+Settings › Notifications › Background push offers:
 
-No Google/Firebase account is involved.
+- **Firebase (Google)**: through Google Play services and our Sygnal gateway.
+  Only offered when the build has Firebase and `PUSH_GATEWAY_URL`.
+- **UnifiedPush**: through a distributor app. **ntfy** (Play Store, F-Droid)
+  and **Sunup** (F-Droid; uses Mozilla's push server, open it once after
+  installing) are always listed, with install links when missing; any other
+  installed distributor is listed too.
 
-## Firebase push (Android without ntfy, and iOS)
+The choice is stored on the device (`notifications.pushProvider`). Before
+the user picks, an installed distributor wins and Firebase is the fallback.
+Switching unregisters from the old provider and **deletes the old Matrix
+pusher** (the app id and pushkey of the current pusher are stored, see
+`lib/notifications/push/pushers.dart`), so the homeserver never pushes to
+two places.
+
+Gateways: ntfy is a Matrix gateway itself
+(`https://ntfy.sh/_matrix/push/v1/notify`, found by discovery). Sunup's
+Mozilla server isn't, so its pushes go through
+`https://matrix.gateway.unifiedpush.org`. No Google account is involved
+with UnifiedPush.
+
+## Firebase push (Android and iOS)
 
 The app side is built: `lib/notifications/push/fcm_push.dart`. It turns on
 only when the build has both a Firebase config and a push gateway URL, so
-builds without them behave exactly as before. On Android, an installed
-UnifiedPush distributor (ntfy) is preferred and Firebase is the fallback;
-Settings › Notifications › Background push lets you pick.
+builds without them behave exactly as before. On Android it's one of the
+two choices in Settings › Notifications › Background push (see above).
 
 How a push travels: homeserver → **Sygnal** (holds the Firebase key) →
 Firebase → phone → dampchat fetches and decrypts the message. Only a room id
