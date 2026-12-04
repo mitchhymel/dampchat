@@ -221,6 +221,8 @@ class _HomePageState extends State<HomePage> {
     final c = DampColors.of(context);
     return Scaffold(
       key: _scaffoldKey,
+      // Members open from the room header's overflow menu, not a swipe.
+      endDrawerEnableOpenDragGesture: false,
       endDrawer: room != null && !inlineMembers
           ? Drawer(width: 240, child: MemberPanel(room: room))
           : null,
@@ -285,6 +287,7 @@ class _HomePageState extends State<HomePage> {
       },
       child: Scaffold(
         key: _scaffoldKey,
+        endDrawerEnableOpenDragGesture: false,
         endDrawer: Drawer(width: 260, child: MemberPanel(room: room)),
         body: Column(
           children: [
