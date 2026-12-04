@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../encryption/encryption_page.dart';
+import '../formatting/links.dart';
 import '../theme/dampchat_theme.dart';
+import 'account_management.dart';
 import 'notification_settings.dart';
 import 'privacy_settings.dart';
 import 'reaction_settings.dart';
@@ -71,6 +73,16 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   late String _selected = widget.initialSection;
 
+  // Looked up up front so tapping the link opens it right away (browsers
+  // block popups opened long after the tap).
+  late final Future<Uri> _accountUri;
+
+  @override
+  void initState() {
+    super.initState();
+    _accountUri = accountManagementUri(widget.client);
+  }
+
   SettingsSection get _section => settingsSections.firstWhere(
     (s) => s.id == _selected,
     orElse: () => settingsSections.first,
@@ -103,6 +115,12 @@ class _SettingsPageState extends State<SettingsPage> {
     await widget.client.logout();
   }
 
+  Future<void> _manageAccount() async {
+    final uri = await _accountUri;
+    if (!mounted) return;
+    await openLink(context, uri.toString());
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
@@ -121,6 +139,7 @@ class _SettingsPageState extends State<SettingsPage> {
               );
             }
           },
+          onManageAccount: _manageAccount,
           onSignOut: _signOut,
         );
         if (!wide) {
@@ -179,11 +198,13 @@ class _SettingsPageState extends State<SettingsPage> {
 class _SettingsNav extends StatelessWidget {
   final String? selected;
   final ValueChanged<SettingsSection> onSelect;
+  final VoidCallback onManageAccount;
   final VoidCallback onSignOut;
 
   const _SettingsNav({
     required this.selected,
     required this.onSelect,
+    required this.onManageAccount,
     required this.onSignOut,
   });
 
@@ -214,6 +235,12 @@ class _SettingsNav extends StatelessWidget {
           ),
         Divider(color: c.selected, height: 24, indent: 12, endIndent: 12),
         _NavTile(
+          icon: Icons.manage_accounts_outlined,
+          title: 'Manage account and devices',
+          trailing: Icons.open_in_new,
+          onTap: onManageAccount,
+        ),
+        _NavTile(
           icon: Icons.logout,
           title: 'Sign out',
           color: c.danger,
@@ -229,6 +256,7 @@ class _NavTile extends StatelessWidget {
   final String title;
   final bool selected;
   final Color? color;
+  final IconData? trailing;
   final VoidCallback onTap;
 
   const _NavTile({
@@ -237,6 +265,7 @@ class _NavTile extends StatelessWidget {
     required this.onTap,
     this.selected = false,
     this.color,
+    this.trailing,
   });
 
   @override
@@ -268,6 +297,7 @@ class _NavTile extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (trailing != null) Icon(trailing, size: 16, color: fg),
               ],
             ),
           ),
