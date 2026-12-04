@@ -101,11 +101,19 @@ class _SearchPageState extends State<SearchPage> {
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
-  void _setText(String text, int cursor) {
+  void _setText(String text, int cursor, {bool focus = false}) {
     _input.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: cursor),
     );
+    if (!focus) return;
+    _focus.requestFocus();
+    // Focusing a field can select all of it (web); keep the cursor.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _input.text == text) {
+        _input.selection = TextSelection.collapsed(offset: cursor);
+      }
+    });
   }
 
   /// Puts `key:` at the end of the query so suggestions show.
@@ -113,8 +121,7 @@ class _SearchPageState extends State<SearchPage> {
     var text = _input.text;
     if (text.isNotEmpty && !text.endsWith(' ')) text += ' ';
     text += '${key.key}:';
-    _setText(text, text.length);
-    _focus.requestFocus();
+    _setText(text, text.length, focus: true);
   }
 
   void _pickSuggestion(ActiveFilterInput active, String value) {
@@ -124,8 +131,7 @@ class _SearchPageState extends State<SearchPage> {
       active.end,
       formatFilterToken(active.key, value),
     );
-    _setText(text, cursor);
-    _focus.requestFocus();
+    _setText(text, cursor, focus: true);
     // Searching just a room or person is useful without keywords too.
     _run();
   }
@@ -166,8 +172,7 @@ class _SearchPageState extends State<SearchPage> {
               tooltip: 'Clear',
               icon: const Icon(Icons.close),
               onPressed: () {
-                _setText('', 0);
-                _focus.requestFocus();
+                _setText('', 0, focus: true);
               },
             ),
           IconButton(
@@ -617,34 +622,40 @@ class _ResultTile extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Flexible(
-                        child: Text(
-                          sender.calcDisplayname(),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: c.text,
-                            fontWeight: FontWeight.w700,
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: sender.calcDisplayname(),
+                                style: TextStyle(
+                                  color: c.text,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              TextSpan(
+                                text: '  in $roomName',
+                                style: TextStyle(color: c.muted, fontSize: 13),
+                              ),
+                              if (room.encrypted)
+                                WidgetSpan(
+                                  alignment: PlaceholderAlignment.middle,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(left: 4),
+                                    child: Icon(
+                                      Icons.lock,
+                                      size: 12,
+                                      color: c.muted,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
-                        ),
-                      ),
-                      Text(
-                        '  in ',
-                        style: TextStyle(color: c.muted, fontSize: 13),
-                      ),
-                      Flexible(
-                        child: Text(
-                          roomName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: c.muted, fontSize: 13),
                         ),
                       ),
-                      if (room.encrypted) ...[
-                        const SizedBox(width: 4),
-                        Icon(Icons.lock, size: 12, color: c.muted),
-                      ],
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       Text(
                         formatRoomTimestamp(context, event.originServerTs),
                         style: TextStyle(color: c.muted, fontSize: 12),
