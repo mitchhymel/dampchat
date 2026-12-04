@@ -99,6 +99,8 @@ class RoomListPanel extends StatelessWidget {
                         : "You haven't joined any rooms in this space yet.",
                   )
                 : ListView.builder(
+                    // A fresh list per space, so it opens at the top.
+                    key: PageStorageKey('rooms:${space?.id ?? 'home'}'),
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     itemCount: rooms.length,
                     itemBuilder: (context, i) {
