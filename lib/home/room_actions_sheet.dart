@@ -3,6 +3,7 @@ import 'package:matrix/matrix.dart';
 
 import '../rooms/room_settings_page.dart';
 import '../settings/notification_settings.dart';
+import '../settings/privacy_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 
@@ -86,7 +87,11 @@ class _RoomActionsSheetState extends State<_RoomActionsSheet> {
     final last = room.lastEvent;
     if (room.markedUnread) await room.markUnread(false);
     if (last != null) {
-      await room.setReadMarker(last.eventId, mRead: last.eventId);
+      await room.setReadMarker(
+        last.eventId,
+        mRead: last.eventId,
+        public: PrivacyPrefs.of(room.client).readReceipts,
+      );
     }
   }
 

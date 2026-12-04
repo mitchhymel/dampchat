@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import 'message_row.dart';
+import 'read_receipts.dart';
 
 /// Messages from the same sender this close together share one header.
 const _groupGap = Duration(minutes: 7);
@@ -58,6 +59,10 @@ class MessageList extends StatelessWidget {
   final Widget top;
   final String? highlightedId;
 
+  /// Other members whose latest read receipt is at a message, by event id
+  /// (see [readReceiptsByEvent]). Shown as avatars under it.
+  final Map<String, List<Receipt>> receipts;
+
   /// When [top] is a message, its time: the oldest message only gets a
   /// day divider if it's from a different day.
   final DateTime? topTime;
@@ -70,6 +75,7 @@ class MessageList extends StatelessWidget {
     required this.top,
     this.highlightedId,
     this.topTime,
+    this.receipts = const {},
     super.key,
   });
 
@@ -94,6 +100,7 @@ class MessageList extends StatelessWidget {
             event.originServerTs.difference(older.originServerTs) < _groupGap &&
             // A reply shows who wrote it, under the quote.
             event.inReplyToEventId(includingFallback: false) == null;
+        final readers = receipts[event.eventId];
         return Column(
           key: jumper.keyFor(event.eventId),
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -105,6 +112,8 @@ class MessageList extends StatelessWidget {
               scope: scope,
               highlighted: event.eventId == highlightedId,
             ),
+            if (readers != null && readers.isNotEmpty)
+              ReadReceiptRow(client: event.room.client, receipts: readers),
           ],
         );
       },

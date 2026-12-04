@@ -1070,9 +1070,8 @@ class _Section extends StatelessWidget {
         child: collapsible
             ? Theme(
                 // No divider lines above and below the expanded tile.
-                data: Theme.of(
-                  context,
-                ).copyWith(dividerColor: Colors.transparent),
+                data: Theme.of(context)
+                    .copyWith(dividerColor: Colors.transparent),
                 child: ExpansionTile(
                   title: titleText,
                   tilePadding: const EdgeInsets.fromLTRB(16, 2, 12, 2),
