@@ -11,11 +11,16 @@ import '../home/room_actions_sheet.dart';
 import '../settings/notification_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
+import 'space_children.dart';
 
 /// Settings for one room, from the room state events the Matrix spec
 /// defines: name, topic and avatar; join rules, guest access and directory
 /// listing; addresses; history visibility; encryption; and power levels.
 /// Every control checks the user's power level and is read-only without it.
+///
+/// For a space it's the space settings: the same events, minus the ones
+/// that only make sense for messages (encryption, notifications), plus the
+/// space's rooms (m.space.child).
 class RoomSettingsPage extends StatefulWidget {
   final Room room;
 
@@ -44,6 +49,10 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
 
   Room get room => widget.room;
   Client get client => room.client;
+  bool get isSpace => room.isSpace;
+
+  /// "room" or "space", for labels.
+  String get _noun => isSpace ? 'space' : 'room';
 
   @override
   void initState() {
@@ -55,6 +64,21 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
           setState(_pending.clear);
         });
     _loadDirectoryState();
+    _loadFullState();
+  }
+
+  /// Rooms restored from the local store only carry their important state
+  /// (name, avatar, ...). Load the rest (topic, join rules, power levels,
+  /// history visibility) before showing it.
+  Future<void> _loadFullState() async {
+    if (!room.partial) return;
+    final topicBefore = _topic.text;
+    await room.postLoad();
+    if (!mounted) return;
+    setState(() {
+      if (_topic.text == topicBefore) _topic.text = room.topic;
+      if (_name.text.isEmpty) _name.text = room.name;
+    });
   }
 
   @override
@@ -301,10 +325,11 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
         children: [
           for (final section in [
             _details(c),
+            if (isSpace) _rooms(c),
             _access(c),
             _addresses(c),
             _history(c),
-            _security(c),
+            if (!isSpace) _security(c),
             _roles(c),
             _advanced(c),
           ])
@@ -374,7 +399,9 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
           TextField(
             controller: _name,
             enabled: canName,
-            decoration: const InputDecoration(labelText: 'Room name'),
+            decoration: InputDecoration(
+              labelText: isSpace ? 'Space name' : 'Room name',
+            ),
             onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: 12),
@@ -400,16 +427,29 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                "You don't have permission to change this room's details.",
+                "You don't have permission to change this $_noun's details.",
                 style: TextStyle(color: c.muted, fontSize: 13),
               ),
             ),
-          const SizedBox(height: 8),
-          _NotificationLevelRow(room: room, onError: (e) => _snack('$e')),
+          if (!isSpace) ...[
+            const SizedBox(height: 8),
+            _NotificationLevelRow(room: room, onError: (e) => _snack('$e')),
+          ],
         ],
       ),
     );
   }
+
+  Widget _rooms(DampColors c) => _Section(
+    title: 'Rooms',
+    children: [
+      _Hint(
+        'Rooms listed in this space, in order. Suggested rooms are '
+        'highlighted to new members.',
+      ),
+      SpaceChildrenList(space: room, onMessage: _snack),
+    ],
+  );
 
   Widget _access(DampColors c) {
     final canJoinRules = room.canChangeJoinRules;
@@ -426,7 +466,7 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
       if (hasParents || rule == JoinRules.restricted)
         (
           JoinRules.restricted,
-          'Space members',
+          isSpace ? 'Members of a parent space' : 'Space members',
           'Anyone in a parent space can find and join.',
         ),
       (
@@ -459,8 +499,8 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
         ),
         SwitchListTile(
           title: const Text('Allow guests'),
-          subtitle: const Text(
-            'Guest accounts (no registration) can join this room.',
+          subtitle: Text(
+            'Guest accounts (no registration) can join this $_noun.',
           ),
           value: guests == GuestAccess.canJoin,
           onChanged: canGuests
@@ -478,7 +518,7 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
           SwitchListTile(
             title: const Text('Show in the room directory'),
             subtitle: Text(
-              'List this room in ${client.userID!.domain}\'s public room '
+              'List this $_noun in ${client.userID!.domain}\'s public '
               'directory.',
             ),
             value: _published!,
@@ -499,7 +539,8 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
       title: 'Addresses',
       children: [
         _Hint(
-          'Addresses like #room:server let people find and join this room.',
+          'Addresses like #$_noun:server let people find and join this '
+          '$_noun.',
         ),
         if (aliases == null)
           const Padding(
@@ -507,7 +548,7 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
             child: Center(child: CircularProgressIndicator()),
           )
         else if (all.isEmpty)
-          _Hint('This room has no addresses yet.')
+          _Hint('This $_noun has no addresses yet.')
         else
           for (final alias in all)
             ListTile(
@@ -615,7 +656,13 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
             ],
           ),
         ),
-        _Hint('Changes only apply to messages sent from now on.'),
+        if (isSpace)
+          _Hint(
+            'Choose Anyone so people who are not members yet can preview '
+            'the rooms in this space.',
+          )
+        else
+          _Hint('Changes only apply to messages sent from now on.'),
       ],
     );
   }
@@ -677,13 +724,25 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
 
     final permissions = <(String, List<String>, int)>[
       ('Default role for new members', ['users_default'], 0),
-      ('Send messages', ['events_default'], 0),
+      if (!isSpace) ('Send messages', ['events_default'], 0),
       ('Invite people', ['invite'], 0),
       ('Remove people', ['kick'], 50),
       ('Ban people', ['ban'], 50),
-      ('Delete messages from others', ['redact'], 50),
-      ('Notify everyone (@room)', ['notifications', 'room'], 50),
-      ('Change room name', ['events', EventTypes.RoomName], stateDefault),
+      if (!isSpace) ...[
+        ('Delete messages from others', ['redact'], 50),
+        ('Notify everyone (@room)', ['notifications', 'room'], 50),
+      ],
+      if (isSpace)
+        (
+          'Manage rooms in the space',
+          ['events', EventTypes.SpaceChild],
+          stateDefault,
+        ),
+      (
+        isSpace ? 'Change space name' : 'Change room name',
+        ['events', EventTypes.RoomName],
+        stateDefault,
+      ),
       ('Change topic', ['events', EventTypes.RoomTopic], stateDefault),
       ('Change avatar', ['events', EventTypes.RoomAvatar], stateDefault),
       (
@@ -696,7 +755,8 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
         ['events', EventTypes.HistoryVisibility],
         stateDefault,
       ),
-      ('Turn on encryption', ['events', EventTypes.Encryption], stateDefault),
+      if (!isSpace)
+        ('Turn on encryption', ['events', EventTypes.Encryption], stateDefault),
       (
         'Change permissions',
         ['events', EventTypes.RoomPowerLevels],
@@ -710,7 +770,7 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
       children: [
         _Subheading('Members with a role'),
         if (privileged.isEmpty)
-          _Hint('Nobody has a special role in this room.')
+          _Hint('Nobody has a special role in this $_noun.')
         else
           for (final entry in privileged)
             Builder(
@@ -800,19 +860,19 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
       title: 'Advanced',
       children: [
         ListTile(
-          title: const Text('Room ID'),
+          title: Text(isSpace ? 'Space ID' : 'Room ID'),
           subtitle: SelectableText(room.id),
           trailing: IconButton(
             tooltip: 'Copy',
             icon: Icon(Icons.copy, color: c.muted, size: 20),
             onPressed: () {
               Clipboard.setData(ClipboardData(text: room.id));
-              _snack('Room ID copied');
+              _snack(isSpace ? 'Space ID copied' : 'Room ID copied');
             },
           ),
         ),
         ListTile(
-          title: const Text('Room version'),
+          title: Text(isSpace ? 'Space version' : 'Room version'),
           subtitle: Text(room.roomVersion ?? 'Unknown'),
         ),
         const SizedBox(height: 8),
@@ -824,7 +884,13 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
               side: BorderSide(color: c.danger),
             ),
             icon: const Icon(Icons.logout),
-            label: Text(room.isDirectChat ? 'Leave chat' : 'Leave room'),
+            label: Text(
+              room.isDirectChat
+                  ? 'Leave chat'
+                  : isSpace
+                  ? 'Leave space'
+                  : 'Leave room',
+            ),
             onPressed: _leave,
           ),
         ),

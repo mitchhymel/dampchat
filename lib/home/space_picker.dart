@@ -9,9 +9,11 @@ import 'spaces.dart';
 const _home = '';
 const _create = '+create';
 const _join = '+join';
+const _newChat = '+chat';
 
 /// The room list's header: the selected space's name, which opens a menu to
-/// switch to Home or another space, create a space, or join one.
+/// switch to Home or another space, create or join a space, or start a new
+/// chat. Beside it, a button opens the selected space's settings.
 class SpacePickerHeader extends StatelessWidget {
   final Client client;
 
@@ -19,14 +21,18 @@ class SpacePickerHeader extends StatelessWidget {
   final String? spaceId;
   final ValueChanged<String?> onSelect;
   final String? subtitle;
-  final Widget? trailing;
+  final VoidCallback onNewChat;
+
+  /// Opens the selected space's settings; the button is hidden on Home.
+  final ValueChanged<Room> onOpenSpaceSettings;
 
   const SpacePickerHeader({
     required this.client,
     required this.spaceId,
     required this.onSelect,
+    required this.onNewChat,
+    required this.onOpenSpaceSettings,
     this.subtitle,
-    this.trailing,
     super.key,
   });
 
@@ -69,6 +75,8 @@ class SpacePickerHeader extends StatelessWidget {
       case _join:
         final id = await _joinSpace(context, client);
         if (id != null) onSelect(id);
+      case _newChat:
+        onNewChat();
       default:
         onSelect(value);
     }
@@ -151,6 +159,19 @@ class SpacePickerHeader extends StatelessWidget {
                     title: const Text('Join a space'),
                   ),
                 ),
+                const PopupMenuDivider(),
+                PopupMenuItem(
+                  value: _newChat,
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.edit_square, color: c.muted),
+                    title: const Text('New chat'),
+                    subtitle: const Text(
+                      'Message someone, join or create a room',
+                    ),
+                  ),
+                ),
               ],
               child: Padding(
                 // Little vertical padding: a name plus a subtitle at a
@@ -215,7 +236,12 @@ class SpacePickerHeader extends StatelessWidget {
               ),
             ),
           ),
-          ?trailing,
+          if (space != null)
+            IconButton(
+              tooltip: 'Space settings',
+              icon: Icon(Icons.settings_outlined, color: c.muted, size: 22),
+              onPressed: () => onOpenSpaceSettings(space),
+            ),
         ],
       ),
     );
