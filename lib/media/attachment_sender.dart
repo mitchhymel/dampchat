@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:mime/mime.dart';
 
+import '../formatting/send_formatted.dart';
 import 'media_info.dart';
 
 /// Which picker to open.
@@ -22,8 +23,9 @@ enum AttachmentKind {
 Future<void> pickAndSendAttachments(
   BuildContext context,
   Room room,
-  AttachmentKind kind,
-) async {
+  AttachmentKind kind, {
+  MessageTarget target = MessageTarget.none,
+}) async {
   final messenger = ScaffoldMessenger.of(context);
   final List<PlatformFile> picked;
   try {
@@ -40,7 +42,12 @@ Future<void> pickAndSendAttachments(
   for (final p in picked) {
     try {
       final bytes = await p.readAsBytes();
-      await sendAttachmentBytes(room, bytes: bytes, name: p.name);
+      await sendAttachmentBytes(
+        room,
+        bytes: bytes,
+        name: p.name,
+        target: target,
+      );
     } on FileTooBigMatrixException catch (e) {
       messenger.showSnackBar(
         SnackBar(
@@ -65,6 +72,7 @@ Future<void> sendAttachmentBytes(
   Room room, {
   required Uint8List bytes,
   required String name,
+  MessageTarget target = MessageTarget.none,
 }) async {
   // Trust the extension first: sniffing the header misreads WebM videos as
   // audio/weba, for one.
@@ -87,5 +95,9 @@ Future<void> sendAttachmentBytes(
       nativeImplementations: room.client.nativeImplementations,
     );
   }
-  await room.sendFileEvent(file);
+  final relatesTo = target.relatesTo;
+  await room.sendFileEvent(
+    file,
+    extraContent: relatesTo == null ? null : {'m.relates_to': relatesTo},
+  );
 }

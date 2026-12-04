@@ -60,6 +60,8 @@ dependencies:
   unifiedpush_platform_interface: ^4.1.0
   firebase_core: ^5.2.0
   firebase_messaging: ^17.1.0
+  unicode_emojis: ^0.6.0
+  collection: ^1.19.1
 
 dev_dependencies:
   flutter_test:
