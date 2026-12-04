@@ -151,7 +151,6 @@ class _HomePageState extends State<HomePage> {
   void _trackActiveRoom(String? roomId) {
     if (_notifications.activeRoomId == roomId) return;
     _notifications.activeRoomId = roomId;
-    if (roomId != null) _notifications.notifier.clearRoom(roomId);
   }
 
   void _selectSpace(String? spaceId) {

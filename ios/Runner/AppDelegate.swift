@@ -1,6 +1,8 @@
 import Flutter
 import UIKit
 import UserNotifications
+// For setPluginRegistrantCallback: notification buttons run Dart in their own isolate.
+import flutter_local_notifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -20,6 +22,11 @@ import UserNotifications
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    // "Mark as read" on a notification runs in a background isolate when
+    // the app isn't running; it needs the plugins (database, HTTP) there too.
+    FlutterLocalNotificationsPlugin.setPluginRegistrantCallback { registry in
+      GeneratedPluginRegistrant.register(with: registry)
+    }
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatClipboard") {
       ClipboardChannel.register(messenger: registrar.messenger())
