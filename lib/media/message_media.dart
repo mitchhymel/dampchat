@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:video_player/video_player.dart';
 
+import '../settings/media_settings.dart';
 import '../theme/dampchat_theme.dart';
+import 'gif_player.dart';
 import 'image_viewer_page.dart';
 import 'media_cache.dart';
 import 'media_info.dart';
@@ -11,8 +13,8 @@ import 'save_attachment.dart';
 import 'video_player_page.dart';
 
 /// Largest box an image or video preview takes up in the message list.
-const _maxPreviewWidth = 400.0;
-const _maxPreviewHeight = 320.0;
+const maxPreviewWidth = 400.0;
+const maxPreviewHeight = 320.0;
 
 /// Videos without a thumbnail are previewed by loading the video itself and
 /// showing its first frame, but only when they're small enough that doing so
@@ -69,10 +71,10 @@ class MessageMedia extends StatelessWidget {
 }
 
 /// Fits a preview of [aspect] (width / height) inside the max preview box.
-Size _previewSize(
+Size previewSize(
   double? aspect, {
-  double maxW = _maxPreviewWidth,
-  double maxH = _maxPreviewHeight,
+  double maxW = maxPreviewWidth,
+  double maxH = maxPreviewHeight,
 }) {
   final a = aspect ?? 4 / 3;
   var w = maxW;
@@ -86,17 +88,18 @@ Size _previewSize(
 }
 
 /// Rounded, clickable box that previews sit in.
-class _PreviewFrame extends StatelessWidget {
+class PreviewFrame extends StatelessWidget {
   final Size size;
   final Widget child;
   final VoidCallback? onTap;
   final String? semanticLabel;
 
-  const _PreviewFrame({
+  const PreviewFrame({
     required this.size,
     required this.child,
     this.onTap,
     this.semanticLabel,
+    super.key,
   });
 
   @override
@@ -145,8 +148,8 @@ class _ImagePreview extends StatefulWidget {
 
   const _ImagePreview({
     required this.event,
-    this.maxW = _maxPreviewWidth,
-    this.maxH = _maxPreviewHeight,
+    this.maxW = maxPreviewWidth,
+    this.maxH = maxPreviewHeight,
   });
 
   @override
@@ -181,22 +184,25 @@ class _ImagePreviewState extends State<_ImagePreview> {
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
     final e = widget.event;
-    final size = _previewSize(
+    final size = previewSize(
       e.mediaAspectRatio,
       maxW: widget.maxW,
       maxH: widget.maxH,
     );
-    return _PreviewFrame(
+    return PreviewFrame(
       size: size,
       semanticLabel: e.mediaFileName,
-      onTap: e.type == EventTypes.Sticker
+      onTap: e.type == EventTypes.Sticker || e.isGif
           ? null
           : () => ImageViewerPage.open(context, e),
       child: FutureBuilder<MatrixFile>(
         future: _file,
         builder: (context, snap) {
           if (snap.hasError) {
-            return _ErrorTile(message: "Couldn't load image", onRetry: _retry);
+            return MediaErrorTile(
+              message: "Couldn't load image",
+              onRetry: _retry,
+            );
           }
           final file = snap.data;
           if (file == null) {
@@ -210,6 +216,41 @@ class _ImagePreviewState extends State<_ImagePreview> {
               ),
             );
           }
+          if (e.isGif) {
+            // Tap plays or pauses; the corner button opens the viewer.
+            return ValueListenableBuilder<MediaPrefs>(
+              valueListenable: MediaPrefs.listenable(e.room.client),
+              builder: (context, prefs, _) => Stack(
+                fit: StackFit.expand,
+                children: [
+                  GifPlayer(
+                    bytes: file.bytes,
+                    autoplay: prefs.autoplayGifs,
+                    fit: e.type == EventTypes.Sticker
+                        ? BoxFit.contain
+                        : BoxFit.cover,
+                    errorBuilder: (_) =>
+                        const MediaErrorTile(message: "Can't show this image"),
+                  ),
+                  const Positioned(
+                    left: 6,
+                    bottom: 6,
+                    child: MediaBadge('GIF'),
+                  ),
+                  if (e.type != EventTypes.Sticker)
+                    Positioned(
+                      right: 4,
+                      top: 4,
+                      child: GifCornerButton(
+                        tooltip: 'Open',
+                        icon: Icons.open_in_full_rounded,
+                        onPressed: () => ImageViewerPage.open(context, e),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          }
           return Stack(
             fit: StackFit.expand,
             children: [
@@ -220,10 +261,8 @@ class _ImagePreviewState extends State<_ImagePreview> {
                     : BoxFit.cover,
                 gaplessPlayback: true,
                 errorBuilder: (_, _, _) =>
-                    _ErrorTile(message: "Can't show this image"),
+                    MediaErrorTile(message: "Can't show this image"),
               ),
-              if (e.isGif)
-                const Positioned(left: 6, bottom: 6, child: _Badge('GIF')),
             ],
           );
         },
@@ -352,8 +391,8 @@ class _VideoPreviewState extends State<_VideoPreview> {
       background = const ColoredBox(color: Colors.black);
     }
 
-    return _PreviewFrame(
-      size: _previewSize(aspect),
+    return PreviewFrame(
+      size: previewSize(aspect),
       semanticLabel: 'Play video ${e.mediaFileName}',
       onTap: () => VideoPlayerPage.open(context, e),
       child: Stack(
@@ -379,7 +418,7 @@ class _VideoPreviewState extends State<_VideoPreview> {
             Positioned(
               right: 6,
               bottom: 6,
-              child: _Badge(formatDuration(duration)),
+              child: MediaBadge(formatDuration(duration)),
             ),
           if (_thumb == null && controller == null && !_firstFrameFailed)
             const Positioned(
@@ -431,7 +470,7 @@ class _FileCardState extends State<_FileCard> {
         ? Icons.audio_file_outlined
         : Icons.insert_drive_file_outlined;
     return Container(
-      constraints: const BoxConstraints(maxWidth: _maxPreviewWidth),
+      constraints: const BoxConstraints(maxWidth: maxPreviewWidth),
       padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
       decoration: BoxDecoration(
         color: c.sidebar,
@@ -482,10 +521,10 @@ class _FileCardState extends State<_FileCard> {
   }
 }
 
-class _Badge extends StatelessWidget {
+class MediaBadge extends StatelessWidget {
   final String text;
 
-  const _Badge(this.text);
+  const MediaBadge(this.text, {super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -507,11 +546,11 @@ class _Badge extends StatelessWidget {
   }
 }
 
-class _ErrorTile extends StatelessWidget {
+class MediaErrorTile extends StatelessWidget {
   final String message;
   final VoidCallback? onRetry;
 
-  const _ErrorTile({required this.message, this.onRetry});
+  const MediaErrorTile({required this.message, this.onRetry, super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -532,6 +571,39 @@ class _ErrorTile extends StatelessWidget {
                 style: TextStyle(color: c.muted, fontSize: 12),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small round button over a GIF's corner (open in viewer, open link).
+class GifCornerButton extends StatelessWidget {
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  const GifCornerButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.black.withValues(alpha: 0.55),
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          child: Padding(
+            padding: const EdgeInsets.all(5),
+            child: Icon(icon, size: 16, color: Colors.white),
           ),
         ),
       ),

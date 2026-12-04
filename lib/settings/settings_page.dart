@@ -5,6 +5,7 @@ import '../encryption/encryption_page.dart';
 import '../formatting/links.dart';
 import '../theme/dampchat_theme.dart';
 import 'account_management.dart';
+import 'media_settings.dart';
 import 'notification_settings.dart';
 import 'privacy_settings.dart';
 import 'reaction_settings.dart';
@@ -38,6 +39,12 @@ final settingsSections = <SettingsSection>[
     title: 'Reactions',
     icon: Icons.add_reaction_outlined,
     builder: (client) => ReactionSettings(client: client),
+  ),
+  SettingsSection(
+    id: 'media',
+    title: 'Media',
+    icon: Icons.gif_box_outlined,
+    builder: (client) => MediaSettings(client: client),
   ),
   SettingsSection(
     id: 'privacy',

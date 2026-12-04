@@ -21,5 +21,45 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatClipboard") {
+      ClipboardChannel.register(messenger: registrar.messenger())
+    }
+  }
+}
+
+/// dampchat/clipboard: reads images from the pasteboard, GIF data first so
+/// GIFs copied from a keyboard (Gboard, the iOS GIF search) stay animated.
+/// Flutter's own clipboard API only does text.
+enum ClipboardChannel {
+  private static var channel: FlutterMethodChannel?
+
+  static func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "dampchat/clipboard", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      let pasteboard = UIPasteboard.general
+      switch call.method {
+      case "hasImage":
+        // Doesn't read the contents, so iOS doesn't show its paste prompt.
+        result(pasteboard.hasImages)
+      case "readImage":
+        var out: [String: Any] = [:]
+        if let gif = pasteboard.data(forPasteboardType: "com.compuserve.gif") {
+          out["gif"] = FlutterStandardTypedData(bytes: gif)
+        } else if let png = pasteboard.data(forPasteboardType: "public.png") {
+          out["png"] = FlutterStandardTypedData(bytes: png)
+        } else if let jpeg = pasteboard.data(forPasteboardType: "public.jpeg") {
+          out["jpeg"] = FlutterStandardTypedData(bytes: jpeg)
+        } else if let image = pasteboard.image, let png = image.pngData() {
+          out["png"] = FlutterStandardTypedData(bytes: png)
+        }
+        if !out.isEmpty {
+          out["hasText"] = pasteboard.hasStrings
+        }
+        result(out.isEmpty ? nil : out)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    self.channel = channel
   }
 }

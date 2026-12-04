@@ -572,6 +572,13 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
                 kind,
                 target: MessageTarget(replyTo: _replyTo),
               ),
+              onImage: (bytes, name) => sendInsertedImage(
+                context,
+                room,
+                bytes,
+                name,
+                target: MessageTarget(replyTo: _replyTo),
+              ),
             ),
         ],
       ),

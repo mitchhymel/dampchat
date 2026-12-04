@@ -680,6 +680,13 @@ class _ThreadPageState extends State<ThreadPage> {
                 kind,
                 target: _target(),
               ),
+              onImage: (bytes, name) => sendInsertedImage(
+                context,
+                room,
+                bytes,
+                name,
+                target: _target(),
+              ),
             ),
         ],
       ),
