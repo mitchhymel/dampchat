@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' as sqflite_ffi;
 
+import '../calls/rtc_membership.dart';
 import '../emotes/image_packs.dart';
 
 const _clientName = 'dampchat';
@@ -39,7 +40,9 @@ Future<Client> createMatrixClient() async {
     onSoftLogout: (client) => client.refreshAccessToken(),
     // Image packs are needed outside the open room: a space's packs work
     // in all its rooms, and the composer and reaction picker list them.
-    importantStateEvents: {roomPackType, roomPackTypeUnstable},
+    // Call members too, so the room list can show which rooms have a call
+    // going on without opening them.
+    importantStateEvents: {roomPackType, roomPackTypeUnstable, callMemberType},
   );
 }
 

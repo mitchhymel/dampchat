@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCameraUsageDescription</key>
+	<string>dampchat uses your camera for video calls.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>dampchat uses your microphone for calls.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>dampchat needs access to your photos so you can send them in chats.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
@@ -71,6 +75,7 @@
 	<!-- Firebase/APNs push: wake the app to fetch and decrypt messages. -->
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>fetch</string>
 		<string>remote-notification</string>
 	</array>

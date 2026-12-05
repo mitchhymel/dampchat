@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../calls/rtc_membership.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 
@@ -328,6 +329,7 @@ class _SpaceChildrenListState extends State<SpaceChildrenList> {
       final id = await client.createGroupChat(
         groupName: name,
         enableEncryption: true,
+        powerLevelContentOverride: callPowerLevelOverride(),
         initialState: [
           StateEvent(
             type: EventTypes.SpaceParent,

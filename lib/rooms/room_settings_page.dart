@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart' hide Visibility;
 import 'package:matrix/matrix.dart' as mx show Visibility;
 
+import '../calls/rtc_membership.dart';
 import '../emotes/image_pack_page.dart';
 import '../emotes/image_packs.dart';
 import '../home/room_actions_sheet.dart';
@@ -540,6 +541,25 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
                 )
               : null,
         ),
+        if (!isSpace && !room.isDirectChat)
+          SwitchListTile(
+            title: const Text('Let everyone join calls'),
+            subtitle: const Text(
+              'Members can start and join video calls. When off, only '
+              'moderators can.',
+            ),
+            value: (_pending['calls'] as bool?) ?? callsOpenToEveryone(room),
+            onChanged:
+                room.canChangeStateEvent(EventTypes.RoomPowerLevels) &&
+                    !((_pending['calls'] as bool?) ?? callsOpenToEveryone(room))
+                ? (v) => _run(
+                    'call permissions',
+                    () => allowCallsForEveryone(room),
+                    key: 'calls',
+                    pendingValue: true,
+                  )
+                : null,
+          ),
         if (_published != null)
           SwitchListTile(
             title: const Text('Show in the room directory'),

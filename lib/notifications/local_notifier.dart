@@ -76,9 +76,7 @@ class LocalNotifier {
           guid: '9b9a8efd-09e4-4aa7-84a5-4cfe51801d67',
         ),
         web: const WebInitializationSettings(),
-        linux: const LinuxInitializationSettings(
-          defaultActionName: 'Open',
-        ),
+        linux: const LinuxInitializationSettings(defaultActionName: 'Open'),
       ),
       onDidReceiveNotificationResponse: (response) async {
         final parsed = NotificationPayload.fromResponse(response);
@@ -235,7 +233,12 @@ class LocalNotifier {
   }) {
     final senderName = event.senderFromMemoryOrFallback.calcDisplayname();
     if (isInvite) return '$senderName invited you';
-    if (isCall) return '$senderName is calling';
+    if (isCall) {
+      // MatrixRTC group calls notify rather than ring.
+      return event.content['notification_type'] == 'notification'
+          ? '$senderName started a video call'
+          : '$senderName is calling';
+    }
     if (event.type == EventTypes.Encrypted) return 'Encrypted message';
     return shortenPreview(
       event.calcLocalizedBody(

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../calls/rtc_membership.dart';
 import '../rooms/room_settings_page.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
@@ -290,6 +291,17 @@ class _RoomTileState extends State<RoomTile> {
                                 ),
                               ),
                             ),
+                            if (!invite && hasOngoingCall(room)) ...[
+                              const SizedBox(width: 6),
+                              const Tooltip(
+                                message: 'Video call in progress',
+                                child: Icon(
+                                  Icons.videocam,
+                                  size: 16,
+                                  color: Color(0xFF3BA55C),
+                                ),
+                              ),
+                            ],
                             if (muted) ...[
                               const SizedBox(width: 6),
                               Icon(

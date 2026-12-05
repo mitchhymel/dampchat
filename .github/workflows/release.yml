@@ -21,6 +21,7 @@ env:
   FLUTTER_VERSION: '3.50.1'
   KLIPY_API_KEY: ${{ secrets.KLIPY_API_KEY }}
   PUSH_GATEWAY_URL: ${{ vars.PUSH_GATEWAY_URL }}
+  LIVEKIT_SERVICE_URL: ${{ vars.LIVEKIT_SERVICE_URL }}
 
 defaults:
   run:
@@ -100,7 +101,8 @@ jobs:
             --build-name=${{ needs.version.outputs.name }} \
             --build-number=${{ needs.version.outputs.number }} \
             --dart-define=KLIPY_API_KEY="$KLIPY_API_KEY" \
-            --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL"
+            --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL" \
+            --dart-define=LIVEKIT_SERVICE_URL="$LIVEKIT_SERVICE_URL"
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk "dist/dampchat-${{ needs.version.outputs.tag }}-android.apk"
       - uses: actions/upload-artifact@v4
@@ -129,7 +131,8 @@ jobs:
             --build-name=${{ needs.version.outputs.name }} \
             --build-number=${{ needs.version.outputs.number }} \
             --dart-define=KLIPY_API_KEY="$KLIPY_API_KEY" \
-            --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL"
+            --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL" \
+            --dart-define=LIVEKIT_SERVICE_URL="$LIVEKIT_SERVICE_URL"
       - name: Zip
         shell: pwsh
         run: |
@@ -172,7 +175,8 @@ jobs:
             --build-name=${{ needs.version.outputs.name }} \
             --build-number=${{ needs.version.outputs.number }} \
             --dart-define=KLIPY_API_KEY="$KLIPY_API_KEY" \
-            --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL"
+            --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL" \
+            --dart-define=LIVEKIT_SERVICE_URL="$LIVEKIT_SERVICE_URL"
           mkdir -p dist
           tar -czf "dist/dampchat-${{ needs.version.outputs.tag }}-linux-x64.tar.gz" \
             -C build/linux/x64/release/bundle .
@@ -215,7 +219,8 @@ jobs:
             --build-name=${{ needs.version.outputs.name }} \
             --build-number=${{ needs.version.outputs.number }} \
             --dart-define=KLIPY_API_KEY="$KLIPY_API_KEY" \
-            --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL"
+            --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL" \
+            --dart-define=LIVEKIT_SERVICE_URL="$LIVEKIT_SERVICE_URL"
           mkdir -p dist Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
           zip -qr "dist/dampchat-${{ needs.version.outputs.tag }}-ios-unsigned.ipa" Payload
