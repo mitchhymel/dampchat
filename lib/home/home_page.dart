@@ -221,6 +221,7 @@ class _HomePageState extends State<HomePage> {
     onSearch: _openSearch,
     onSelectSpace: _selectSpace,
     onLeft: _leftRoom,
+    banner: EncryptionBanner(client: client, onTap: _openEncryption),
   );
 
   @override
@@ -259,37 +260,28 @@ class _HomePageState extends State<HomePage> {
       endDrawer: room != null && !inlineMembers
           ? Drawer(width: 240, child: MemberPanel(room: room))
           : null,
-      body: Column(
+      body: Row(
         children: [
-          EncryptionBanner(client: client, onTap: _openEncryption),
+          SizedBox(width: _listWidth, child: _roomList()),
           Expanded(
-            child: Row(
-              children: [
-                SizedBox(width: _listWidth, child: _roomList()),
-                Expanded(
-                  child: room == null
-                      ? const _NoRoomSelected()
-                      : RoomView(
-                          key: ValueKey(room.id),
-                          room: room,
-                          onLeft: _closeRoom,
-                          onSearch: () => _openSearch(room: room),
-                          jumpTo: _jumpFor(room),
-                          membersShown: inlineMembers && _membersOpen,
-                          onToggleMembers: inlineMembers
-                              ? () =>
-                                    setState(() => _membersOpen = !_membersOpen)
-                              : () =>
-                                    _scaffoldKey.currentState?.openEndDrawer(),
-                        ),
-                ),
-                if (room != null && inlineMembers && _membersOpen) ...[
-                  VerticalDivider(width: 1, color: c.divider),
-                  MemberPanel(room: room),
-                ],
-              ],
-            ),
+            child: room == null
+                ? const _NoRoomSelected()
+                : RoomView(
+                    key: ValueKey(room.id),
+                    room: room,
+                    onLeft: _closeRoom,
+                    onSearch: () => _openSearch(room: room),
+                    jumpTo: _jumpFor(room),
+                    membersShown: inlineMembers && _membersOpen,
+                    onToggleMembers: inlineMembers
+                        ? () => setState(() => _membersOpen = !_membersOpen)
+                        : () => _scaffoldKey.currentState?.openEndDrawer(),
+                  ),
           ),
+          if (room != null && inlineMembers && _membersOpen) ...[
+            VerticalDivider(width: 1, color: c.divider),
+            MemberPanel(room: room),
+          ],
         ],
       ),
     );
@@ -297,15 +289,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildNarrow(Room? room, double width) {
     if (room == null) {
-      return Scaffold(
-        key: _scaffoldKey,
-        body: Column(
-          children: [
-            EncryptionBanner(client: client, onTap: _openEncryption),
-            Expanded(child: _roomList()),
-          ],
-        ),
-      );
+      return Scaffold(key: _scaffoldKey, body: _roomList());
     }
     // Back (Android button or gesture) returns to the room list.
     return PopScope(
@@ -324,26 +308,18 @@ class _HomePageState extends State<HomePage> {
         key: _scaffoldKey,
         endDrawerEnableOpenDragGesture: false,
         endDrawer: Drawer(width: 260, child: MemberPanel(room: room)),
-        body: Column(
-          children: [
-            EncryptionBanner(client: client, onTap: _openEncryption),
-            Expanded(
-              child: RoomView(
-                key: ValueKey(room.id),
-                room: room,
-                onLeft: _closeRoom,
-                onSearch: () => _openSearch(room: room),
-                jumpTo: _jumpFor(room),
-                leading: IconButton(
-                  tooltip: 'Back to rooms',
-                  icon: const Icon(Icons.arrow_back),
-                  onPressed: () => setState(() => _roomId = null),
-                ),
-                onToggleMembers: () =>
-                    _scaffoldKey.currentState?.openEndDrawer(),
-              ),
-            ),
-          ],
+        body: RoomView(
+          key: ValueKey(room.id),
+          room: room,
+          onLeft: _closeRoom,
+          onSearch: () => _openSearch(room: room),
+          jumpTo: _jumpFor(room),
+          leading: IconButton(
+            tooltip: 'Back to rooms',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => setState(() => _roomId = null),
+          ),
+          onToggleMembers: () => _scaffoldKey.currentState?.openEndDrawer(),
         ),
       ),
     );
