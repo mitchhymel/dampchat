@@ -39,7 +39,13 @@ const _jumpButtonThreshold = 300.0;
 class JumpRequest {
   final String eventId;
 
-  JumpRequest(this.eventId);
+  /// Set to open this thread (whose root is [eventId]) instead of
+  /// scrolling, e.g. a thread row in the room list.
+  final Event? threadRoot;
+
+  JumpRequest(this.eventId) : threadRoot = null;
+
+  JumpRequest.thread(Event root) : eventId = root.eventId, threadRoot = root;
 }
 
 /// A room's header, timeline (newest at the bottom) and composer, sized to
@@ -141,7 +147,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     super.didUpdateWidget(old);
     final jump = widget.jumpTo;
     if (jump != null && !identical(jump, old.jumpTo) && _timeline != null) {
-      _jumpTo(jump.eventId);
+      _handleJump(jump);
     }
   }
 
@@ -149,7 +155,20 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     _checkThreads();
     await _loadTimeline();
     final jump = widget.jumpTo;
-    if (jump != null && mounted) _jumpTo(jump.eventId);
+    if (jump != null && mounted) _handleJump(jump);
+  }
+
+  void _handleJump(JumpRequest jump) {
+    final root = jump.threadRoot;
+    if (root == null) {
+      _jumpTo(jump.eventId);
+      return;
+    }
+    // The timeline's copy stays in step with edits and reactions.
+    final loaded = _timeline?.events
+        .where((e) => e.eventId == root.eventId)
+        .firstOrNull;
+    _openThread(loaded ?? root);
   }
 
   /// Loads the live timeline, or with [around] the messages around that

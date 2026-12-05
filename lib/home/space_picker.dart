@@ -29,6 +29,11 @@ class SpacePickerHeader extends StatelessWidget {
   /// Opens message search.
   final VoidCallback onSearch;
 
+  /// Whether the room list below shows threads too, and how to switch it.
+  /// The button only shows in a space.
+  final bool threadsShown;
+  final VoidCallback? onToggleThreads;
+
   const SpacePickerHeader({
     required this.client,
     required this.spaceId,
@@ -36,6 +41,8 @@ class SpacePickerHeader extends StatelessWidget {
     required this.onNewChat,
     required this.onOpenSpaceSettings,
     required this.onSearch,
+    this.threadsShown = false,
+    this.onToggleThreads,
     this.subtitle,
     super.key,
   });
@@ -245,6 +252,16 @@ class SpacePickerHeader extends StatelessWidget {
             icon: Icon(Icons.search, color: c.muted, size: 22),
             onPressed: onSearch,
           ),
+          if (space != null && onToggleThreads != null)
+            IconButton(
+              tooltip: threadsShown
+                  ? 'Hide threads in room list'
+                  : 'Show threads in room list',
+              isSelected: threadsShown,
+              icon: Icon(Icons.forum_outlined, color: c.muted, size: 22),
+              selectedIcon: Icon(Icons.forum, color: c.accent, size: 22),
+              onPressed: onToggleThreads,
+            ),
           if (space != null)
             IconButton(
               tooltip: 'Space settings',

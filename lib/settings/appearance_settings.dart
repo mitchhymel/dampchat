@@ -89,6 +89,32 @@ class AppearancePrefs {
     _messageStyle!.value = value;
     await _store.setString(_messageStyleKey, value.name);
   }
+
+  static const _spaceThreadsKey = 'appearance.space_threads';
+  static ValueNotifier<bool>? _spaceThreads;
+
+  /// Whether a space's room list also shows its rooms' threads. Toggled
+  /// from the space header; on by default.
+  static ValueListenable<bool> get showSpaceThreads {
+    var n = _spaceThreads;
+    if (n == null) {
+      final created = n = _spaceThreads = ValueNotifier(true);
+      () async {
+        try {
+          created.value = await _store.getBool(_spaceThreadsKey) ?? true;
+        } catch (_) {
+          // Keep the default.
+        }
+      }();
+    }
+    return n;
+  }
+
+  static Future<void> setShowSpaceThreads(bool value) async {
+    showSpaceThreads;
+    _spaceThreads!.value = value;
+    await _store.setBool(_spaceThreadsKey, value);
+  }
 }
 
 /// Settings › Appearance: how the app looks on this device.
