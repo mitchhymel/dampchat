@@ -22,6 +22,7 @@ import 'message_text.dart';
 import 'quick_reaction.dart';
 import 'reactions.dart';
 import 'threads.dart';
+import 'user_sheet.dart';
 
 /// What the messages in a list can do, supplied by the room or thread view
 /// that shows them.
@@ -38,12 +39,32 @@ class MessageListScope {
   /// Scrolls to a message (from a reply quote).
   final ValueChanged<String> onJumpTo;
 
+  /// Puts a mention of a user in the composer. Null hides "Mention" in the
+  /// profile sheet.
+  final ValueChanged<User>? onMention;
+
+  /// Opens a room, e.g. a direct chat started from the profile sheet. Null
+  /// hides "Send message" there.
+  final ValueChanged<String>? onOpenRoom;
+
   const MessageListScope({
     required this.timeline,
     required this.onReply,
     required this.onOpenThread,
     required this.onJumpTo,
+    this.onMention,
+    this.onOpenRoom,
   });
+
+  /// Opens the profile sheet of a message's sender.
+  void showSender(BuildContext context, Event event) => showUserSheet(
+    context,
+    room: event.room,
+    userId: event.senderId,
+    timeline: timeline,
+    onMention: onMention,
+    onOpenRoom: onOpenRoom,
+  );
 
   bool get inThread => onOpenThread == null;
 }
@@ -156,6 +177,16 @@ class _MessageRowState extends State<MessageRow> {
     );
   }
 
+  /// Makes [child] (the sender's avatar or name) open their profile sheet.
+  Widget _openSender(Widget child) => MouseRegion(
+    cursor: SystemMouseCursors.click,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => widget.scope.showSender(context, widget.event),
+      child: child,
+    ),
+  );
+
   void _openActions() {
     if (!widget.event.status.isSent) return;
     showMessageActions(context, widget.event, widget.scope);
@@ -266,11 +297,13 @@ class _MessageRowState extends State<MessageRow> {
                     color: c.chat,
                     shape: BoxShape.circle,
                   ),
-                  child: MxcAvatar(
-                    client: event.room.client,
-                    mxc: avatarUrl,
-                    name: name,
-                    size: _cardAvatar,
+                  child: _openSender(
+                    MxcAvatar(
+                      client: event.room.client,
+                      mxc: avatarUrl,
+                      name: name,
+                      size: _cardAvatar,
+                    ),
                   ),
                 ),
               ),
@@ -389,14 +422,16 @@ class _MessageRowState extends State<MessageRow> {
       textBaseline: TextBaseline.alphabetic,
       children: [
         Flexible(
-          child: Text(
-            name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: DampColors.avatarColor(name),
-              fontWeight: FontWeight.w600,
-              fontSize: 15,
+          child: _openSender(
+            Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: DampColors.avatarColor(name),
+                fontWeight: FontWeight.w600,
+                fontSize: 15,
+              ),
             ),
           ),
         ),
@@ -448,11 +483,13 @@ class _MessageRowState extends State<MessageRow> {
                     child: widget.showHeader
                         ? Align(
                             alignment: Alignment.topLeft,
-                            child: MxcAvatar(
-                              client: event.room.client,
-                              mxc: sender.avatarUrl,
-                              name: name,
-                              size: 40,
+                            child: _openSender(
+                              MxcAvatar(
+                                client: event.room.client,
+                                mxc: sender.avatarUrl,
+                                name: name,
+                                size: 40,
+                              ),
                             ),
                           )
                         : _hover
