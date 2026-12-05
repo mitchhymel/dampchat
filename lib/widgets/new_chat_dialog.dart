@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../calls/rtc_membership.dart';
+
 /// Asks for a user ID, room address or new room name, then starts a direct
 /// chat, joins the room, or creates an encrypted room. Returns the room ID,
 /// or null if cancelled.
@@ -22,6 +24,7 @@ Future<String?> showNewChatDialog(BuildContext context, Client client) async {
     return await client.createGroupChat(
       groupName: input,
       enableEncryption: true,
+      powerLevelContentOverride: callPowerLevelOverride(),
     );
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text(e.toString())));

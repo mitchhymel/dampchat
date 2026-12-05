@@ -1,3 +1,5 @@
+import '../calls/call_banner.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -508,6 +510,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
               ),
             ),
           ),
+          if (room.membership == Membership.join) CallBanner(room: room),
           Expanded(
             child: room.membership == Membership.invite
                 ? _InviteBanner(room: room, onJoin: _join, onDecline: _leave)
@@ -756,6 +759,7 @@ class _RoomHeader extends StatelessWidget {
                 ),
               ] else
                 const Spacer(),
+              if (room.membership == Membership.join) CallButton(room: room),
               if (onOpenPinned != null)
                 IconButton(
                   tooltip: 'Pinned messages',

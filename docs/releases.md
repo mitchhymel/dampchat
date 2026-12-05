@@ -29,6 +29,7 @@ is optional: without it the build still works, with that feature off.
 |---|---|---|---|
 | `KLIPY_API_KEY` | Secret | GIF search in the composer | GIF search is turned off |
 | `PUSH_GATEWAY_URL` | Variable | Sygnal push gateway URL | No remote push (Firebase) |
+| `LIVEKIT_SERVICE_URL` | Variable | Fallback call server (lk-jwt-service URL) for homeservers that advertise none | Calls only work on homeservers that list a call server in `.well-known` (matrix.org does) |
 | `GOOGLE_SERVICES_JSON_BASE64` | Secret | `android/app/google-services.json` | Android has no Firebase push |
 | `GOOGLE_SERVICE_INFO_PLIST_BASE64` | Secret | `ios/Runner/GoogleService-Info.plist` | iOS has no Firebase push |
 | `ANDROID_KEYSTORE_BASE64` | Secret | Android release signing key | APK signed with a throwaway key (see below) |
