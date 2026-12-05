@@ -219,13 +219,27 @@ jobs:
           else
             echo "::warning::GOOGLE_SERVICE_INFO_PLIST_BASE64 not set: iOS build has no Firebase push."
           fi
-      # Signed build when the certificate, profile and team are set;
-      # otherwise the unsigned .ipa as before. See docs/releases.md#ios.
+      # Always built, for people who sign it themselves (e.g. Sideloadly).
+      # Push doesn't work in a build re-signed with someone else's Apple ID.
+      # Built before the signing setup touches the Xcode project.
+      - name: Build unsigned .ipa
+        run: |
+          flutter build ios --release --no-codesign \
+            --build-name=${{ needs.version.outputs.name }} \
+            --build-number=${{ needs.version.outputs.number }} \
+            --dart-define=KLIPY_API_KEY="$KLIPY_API_KEY" \
+            --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL" \
+            --dart-define=LIVEKIT_SERVICE_URL="$LIVEKIT_SERVICE_URL"
+          mkdir -p dist Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr "dist/dampchat-${{ needs.version.outputs.tag }}-ios-unsigned.ipa" Payload
+      # Signed build (with push) too when the certificate, profile and team
+      # are set. See docs/releases.md#ios.
       - name: Set up signing
         id: signing
         run: |
           if [ -z "$IOS_CERTIFICATE_P12_BASE64" ] || [ -z "$IOS_PROVISIONING_PROFILE_BASE64" ] || [ -z "$IOS_TEAM_ID" ]; then
-            echo "::warning::iOS signing secrets not set: building an unsigned .ipa (no push)."
+            echo "::warning::iOS signing secrets not set: only the unsigned .ipa is built (no push)."
             echo "signed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -312,19 +326,6 @@ jobs:
             --file "dist/dampchat-${{ needs.version.outputs.tag }}-ios.ipa" \
             --apiKey "$APP_STORE_CONNECT_KEY_ID" \
             --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID"
-      # Without signing: unsigned .ipa, to sign yourself (e.g. Sideloadly).
-      - name: Build unsigned .ipa
-        if: steps.signing.outputs.signed != 'true'
-        run: |
-          flutter build ios --release --no-codesign \
-            --build-name=${{ needs.version.outputs.name }} \
-            --build-number=${{ needs.version.outputs.number }} \
-            --dart-define=KLIPY_API_KEY="$KLIPY_API_KEY" \
-            --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL" \
-            --dart-define=LIVEKIT_SERVICE_URL="$LIVEKIT_SERVICE_URL"
-          mkdir -p dist Payload
-          cp -R build/ios/iphoneos/Runner.app Payload/
-          zip -qr "dist/dampchat-${{ needs.version.outputs.tag }}-ios-unsigned.ipa" Payload
       - name: Remove signing keychain
         if: always() && steps.signing.outputs.signed == 'true'
         run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true

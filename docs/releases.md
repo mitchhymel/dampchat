@@ -9,7 +9,8 @@ publishes them on the repo's
 | `dampchat-<tag>-android.apk` | Android (one APK for all phones) |
 | `dampchat-<tag>-windows-x64.zip` | Windows 10/11, unzip and run `dampchat.exe` |
 | `dampchat-<tag>-linux-x64.tar.gz` | Linux x64, unpack and run `./dampchat` |
-| `dampchat-<tag>-ios.ipa` | iOS, signed for TestFlight (or `-ios-unsigned.ipa` without signing secrets, see [iOS](#ios)) |
+| `dampchat-<tag>-ios.ipa` | iOS, signed for TestFlight, with push (only when the signing secrets are set, see [iOS](#ios)) |
+| `dampchat-<tag>-ios-unsigned.ipa` | iOS, unsigned, to sign yourself (no push) |
 
 The tag is `v<version>-build.<run number>`, for example `v1.0.0-build.12`.
 The version comes from `version:` in `pubspec.yaml`, and the run number is
@@ -155,8 +156,11 @@ page shows a yellow warning for each secret that was missing.
 
 With the iOS signing secrets set, the workflow builds a signed `.ipa` with
 push notifications and uploads it to **TestFlight**, where you install it
-on your iPhone with Apple's TestFlight app. Without them it still builds the
-unsigned `.ipa` from before (no push).
+on your iPhone with Apple's TestFlight app. Every release also has the
+unsigned `.ipa` for people who sign it themselves (Sideloadly, AltStore).
+Push doesn't work in that one: a free Apple ID can't have the push
+entitlement, and a build re-signed under someone else's team or bundle ID
+can't receive dampchat's APNs pushes.
 
 Everything below works from Windows: the Apple Developer site and App Store
 Connect in the browser, and `openssl` from **Git Bash** (it comes with Git
@@ -277,8 +281,9 @@ new profile too). Certificates and profiles expire after a year.
   code-signed, so SmartScreen may warn; choose **More info > Run anyway**.
 - **Linux:** unpack and run `./dampchat`. Needs GTK 3 and WebKitGTK 4.1
   (`libgtk-3-0`, `libwebkit2gtk-4.1-0` on Debian/Ubuntu).
-- **iOS:** through TestFlight (see [iOS](#ios), step 7). The `.ipa` attached
-  to the release is App Store signed, so it doesn't install directly.
+- **iOS:** through TestFlight (see [iOS](#ios), step 7), with push. Or
+  sign `-ios-unsigned.ipa` with Sideloadly or AltStore (no push). The
+  signed `-ios.ipa` is App Store signed, so it doesn't install directly.
 
 ## Cost
 
