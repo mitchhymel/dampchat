@@ -103,7 +103,11 @@ Already in the repo:
 - Settings › Notifications › Background push shows Firebase only on iOS
   (no UnifiedPush choice).
 
-Needs the owner, on a Mac with the Apple Developer account:
+Without a Mac: GitHub Actions builds the signed app and uploads it to
+TestFlight. See `docs/releases.md` > iOS for the secrets; the APNs key
+upload to Firebase (step 2 below) is still needed.
+
+With a Mac and the Apple Developer account:
 1. developer.apple.com › Certificates, IDs & Profiles › Keys: create a key
    with **Apple Push Notifications service (APNs)**, download the `.p8`, note
    its Key ID and your Team ID.

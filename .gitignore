@@ -55,3 +55,10 @@ ios/Runner/GoogleService-Info.plist
 android/key.properties
 *.jks
 *.keystore
+
+# Apple signing files never go in the repo (they are Release environment secrets).
+*.p12
+*.p8
+*.mobileprovision
+*.cer
+*.csr
