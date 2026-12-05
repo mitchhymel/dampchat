@@ -100,7 +100,9 @@ class _Card extends StatelessWidget {
         decoration: BoxDecoration(
           color: c.input,
           borderRadius: BorderRadius.circular(12),
-          border: Border(left: BorderSide(color: _brand(link.service), width: 4)),
+          border: Border(
+            left: BorderSide(color: _brand(link.service), width: 4),
+          ),
         ),
         padding: const EdgeInsets.fromLTRB(10, 10, 6, 8),
         child: Column(
@@ -213,7 +215,11 @@ class _Artwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
-    final placeholder = Icon(Icons.music_note_rounded, color: c.muted, size: 32);
+    final placeholder = Icon(
+      Icons.music_note_rounded,
+      color: c.muted,
+      size: 32,
+    );
     return ClipRRect(
       borderRadius: BorderRadius.circular(6),
       child: Container(

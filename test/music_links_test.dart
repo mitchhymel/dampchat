@@ -19,9 +19,8 @@ void main() {
     expect(a.kind, MusicKind.album);
     expect(a.id, '6XhjNHCyCDyyGJRM5mg40G');
     expect(
-      musicLinkFor(
-        'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M',
-      )!.kind,
+      musicLinkFor('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M')!
+          .kind,
       MusicKind.playlist,
     );
     expect(
@@ -44,10 +43,7 @@ void main() {
     )!;
     expect(a.kind, MusicKind.album);
     expect(a.id, '1559523357');
-    expect(
-      a.embedUri.host,
-      'embed.music.apple.com',
-    );
+    expect(a.embedUri.host, 'embed.music.apple.com');
     expect(
       musicLinkFor('https://music.apple.com/us/song/never-gonna/1559523359')!
           .kind,
@@ -57,7 +53,9 @@ void main() {
   });
 
   test('YouTube Music', () {
-    final v = musicLinkFor('https://music.youtube.com/watch?v=dQw4w9WgXcQ&si=x')!;
+    final v = musicLinkFor(
+      'https://music.youtube.com/watch?v=dQw4w9WgXcQ&si=x',
+    )!;
     expect(v.service, MusicService.youtubeMusic);
     expect(v.id, 'dQw4w9WgXcQ');
     expect(

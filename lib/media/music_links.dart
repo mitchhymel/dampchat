@@ -291,7 +291,13 @@ class MusicPreviewCache {
     final json = _nextData.firstMatch(html)?.group(1);
     if (json == null) throw const FormatException('No player data');
     final data = jsonDecode(json);
-    final entity = _path(data, ['props', 'pageProps', 'state', 'data', 'entity']);
+    final entity = _path(data, [
+      'props',
+      'pageProps',
+      'state',
+      'data',
+      'entity',
+    ]);
     if (entity is! Map) throw const FormatException('No entity');
 
     final title = (entity['name'] ?? entity['title']) as String?;
