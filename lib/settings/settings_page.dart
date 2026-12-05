@@ -5,6 +5,7 @@ import '../encryption/encryption_page.dart';
 import '../formatting/links.dart';
 import '../theme/dampchat_theme.dart';
 import 'account_management.dart';
+import 'app_info_settings.dart';
 import 'media_settings.dart';
 import 'notification_settings.dart';
 import 'privacy_settings.dart';
@@ -57,6 +58,12 @@ final settingsSections = <SettingsSection>[
     title: 'Encryption',
     icon: Icons.lock_outline,
     builder: (client) => EncryptionPage(client: client),
+  ),
+  SettingsSection(
+    id: 'app-info',
+    title: 'App info',
+    icon: Icons.info_outline,
+    builder: (_) => const AppInfoSettings(),
   ),
 ];
 
