@@ -2,22 +2,28 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 /// One-line summary of a room's latest event for the room list, e.g.
-/// "Sam: see you there" or "You sent an image". Encrypted events show their
-/// text once they're decrypted, and a lock note until then.
-String roomPreviewText(Room room) {
+/// "Sam: see you there" or "You sent an image". [sender] is set when the
+/// text is a message prefixed with who sent it ("Sam", "You"), so the room
+/// list can show the name in bold.
+typedef RoomPreview = ({String? sender, String text});
+
+/// Summary of a room's latest event for the room list. Encrypted events
+/// show their text once they're decrypted, and a lock note until then.
+RoomPreview roomPreview(Room room) {
+  RoomPreview plain(String text) => (sender: null, text: text);
   if (room.membership == Membership.invite) {
     final invite = room.getState(EventTypes.RoomMember, room.client.userID!);
     final senderId = invite?.senderId;
-    if (senderId == null) return 'Invited you';
+    if (senderId == null) return plain('Invited you');
     final by = room.unsafeGetUserFromMemoryOrFallback(senderId);
-    return '${by.calcDisplayname()} invited you';
+    return plain('${by.calcDisplayname()} invited you');
   }
   final event = room.lastEvent;
-  if (event == null) return 'No messages yet';
+  if (event == null) return plain('No messages yet');
   if (event.type == EventTypes.Encrypted) {
-    return 'Encrypted message';
+    return plain('Encrypted message');
   }
-  if (event.redacted) return 'Message deleted';
+  if (event.redacted) return plain('Message deleted');
   try {
     final text = event.calcLocalizedBody(
       const MatrixDefaultLocalizations(),
@@ -29,14 +35,16 @@ String roomPreviewText(Room room) {
     final oneLine = text.replaceAll(RegExp(r'\s+'), ' ').trim();
     // Name the sender in group rooms, and "You" for your own messages.
     if (event.type != EventTypes.Message && event.type != EventTypes.Sticker) {
-      return oneLine;
+      return plain(oneLine);
     }
-    if (event.senderId == room.client.userID) return 'You: $oneLine';
-    if (room.isDirectChat) return oneLine;
+    if (event.senderId == room.client.userID) {
+      return (sender: 'You', text: oneLine);
+    }
+    if (room.isDirectChat) return plain(oneLine);
     final sender = event.senderFromMemoryOrFallback.calcDisplayname();
-    return '$sender: $oneLine';
+    return (sender: sender, text: oneLine);
   } catch (_) {
-    return event.body;
+    return plain(event.body);
   }
 }
 

@@ -3,6 +3,7 @@ import 'package:matrix/matrix.dart';
 
 import '../calls/rtc_membership.dart';
 import '../rooms/room_settings_page.dart';
+import '../settings/appearance_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 import 'room_actions_sheet.dart';
@@ -113,26 +114,31 @@ class RoomListPanel extends StatelessWidget {
                         ? 'No chats yet. Start one from the Home menu above.'
                         : "You haven't joined any rooms in this space yet.",
                   )
-                : ListView.builder(
-                    // A fresh list per space, so it opens at the top.
-                    key: PageStorageKey('rooms:${space?.id ?? 'home'}'),
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    itemCount: rooms.length,
-                    itemBuilder: (context, i) {
-                      final room = rooms[i];
-                      return RoomTile(
-                        key: ValueKey(room.id),
-                        room: room,
-                        selected: room.id == selectedRoomId,
-                        onTap: () => onOpen(room),
-                        onLongPress: () => showRoomActionsSheet(
-                          context,
-                          room,
-                          onOpen: () => onOpen(room),
-                          onLeft: () => onLeft(room),
-                        ),
-                      );
-                    },
+                // Rebuilds the rows when the density changes in Settings.
+                : ValueListenableBuilder<RoomListDensity>(
+                    valueListenable: AppearancePrefs.roomListDensity,
+                    builder: (context, density, _) => ListView.builder(
+                      // A fresh list per space, so it opens at the top.
+                      key: PageStorageKey('rooms:${space?.id ?? 'home'}'),
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      itemCount: rooms.length,
+                      itemBuilder: (context, i) {
+                        final room = rooms[i];
+                        return RoomTile(
+                          key: ValueKey(room.id),
+                          room: room,
+                          compact: density == RoomListDensity.compact,
+                          selected: room.id == selectedRoomId,
+                          onTap: () => onOpen(room),
+                          onLongPress: () => showRoomActionsSheet(
+                            context,
+                            room,
+                            onOpen: () => onOpen(room),
+                            onLeft: () => onLeft(room),
+                          ),
+                        );
+                      },
+                    ),
                   ),
           ),
           _UserCard(client: client, onOpenSettings: onOpenSettings),
@@ -168,8 +174,13 @@ class RoomTile extends StatefulWidget {
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
+  /// The original tighter layout; otherwise rows get more padding
+  /// (Settings › Appearance).
+  final bool compact;
+
   const RoomTile({
     required this.room,
+    this.compact = false,
     required this.selected,
     required this.onTap,
     required this.onLongPress,
@@ -201,8 +212,20 @@ class _RoomTileState extends State<RoomTile> {
         ? c.selected
         : c.accent;
 
+    final compact = widget.compact;
+    final preview = roomPreview(room);
+    final previewStyle = TextStyle(
+      color: unread ? c.text : c.muted,
+      fontSize: compact ? 13.5 : 14,
+      fontStyle: room.lastEvent?.type == EventTypes.Encrypted
+          ? FontStyle.italic
+          : FontStyle.normal,
+    );
+
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      padding: compact
+          ? const EdgeInsets.symmetric(horizontal: 6, vertical: 1)
+          : const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       child: Material(
         color: widget.selected
             ? c.selected
@@ -219,27 +242,25 @@ class _RoomTileState extends State<RoomTile> {
             onLongPress: widget.onLongPress,
             onHover: (h) => setState(() => _hover = h),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              padding: compact
+                  ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8)
+                  : const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               child: Row(
                 children: [
                   MxcAvatar(
                     client: room.client,
                     mxc: room.avatar,
                     name: name,
-                    size: 48,
+                    size: compact ? 48 : 52,
                     radius: room.isDirectChat ? null : 14,
                   ),
-                  const SizedBox(width: 12),
+                  SizedBox(width: compact ? 12 : 16),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
-                            if (room.encrypted) ...[
-                              Icon(Icons.lock, size: 13, color: c.muted),
-                              const SizedBox(width: 4),
-                            ],
                             Expanded(
                               child: Text(
                                 name,
@@ -250,7 +271,7 @@ class _RoomTileState extends State<RoomTile> {
                                   fontWeight: unread
                                       ? FontWeight.w700
                                       : FontWeight.w600,
-                                  fontSize: 15.5,
+                                  fontSize: compact ? 15.5 : 16,
                                 ),
                               ),
                             ),
@@ -272,23 +293,26 @@ class _RoomTileState extends State<RoomTile> {
                             ],
                           ],
                         ),
-                        const SizedBox(height: 3),
+                        SizedBox(height: compact ? 3 : 6),
                         Row(
                           children: [
                             Expanded(
-                              child: Text(
-                                roomPreviewText(room),
+                              child: Text.rich(
+                                TextSpan(
+                                  children: [
+                                    if (preview.sender != null)
+                                      TextSpan(
+                                        text: '${preview.sender}: ',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    TextSpan(text: preview.text),
+                                  ],
+                                ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: unread ? c.text : c.muted,
-                                  fontSize: 13.5,
-                                  fontStyle:
-                                      room.lastEvent?.type ==
-                                          EventTypes.Encrypted
-                                      ? FontStyle.italic
-                                      : FontStyle.normal,
-                                ),
+                                style: previewStyle,
                               ),
                             ),
                             if (!invite && hasOngoingCall(room)) ...[

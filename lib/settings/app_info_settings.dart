@@ -41,9 +41,7 @@ class AppInfoSettings extends StatelessWidget {
                   icon: const Icon(Icons.copy),
                   tooltip: 'Copy version',
                   onPressed: () {
-                    Clipboard.setData(
-                      ClipboardData(text: 'dampchat $version'),
-                    );
+                    Clipboard.setData(ClipboardData(text: 'dampchat $version'));
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(content: Text('Version copied')),
                     );
