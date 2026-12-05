@@ -9,7 +9,7 @@ import '../theme/dampchat_theme.dart';
 /// Account data holding how GIFs show in the timeline, so the choice
 /// follows the user to their other devices.
 /// Content: `{"inline_gifs": true, "autoplay_gifs": true,
-/// "music_previews": true}`.
+/// "music_previews": true, "youtube_previews": true}`.
 const mediaPrefsType = 'com.dampchat.media';
 
 @immutable
@@ -26,10 +26,15 @@ class MediaPrefs {
   /// under Spotify, Apple Music and YouTube Music links.
   final bool musicPreviews;
 
+  /// Show a card with the thumbnail, title and channel under YouTube
+  /// links, which plays the video in the chat.
+  final bool youtubePreviews;
+
   const MediaPrefs({
     this.inlineGifs = true,
     this.autoplayGifs = true,
     this.musicPreviews = true,
+    this.youtubePreviews = true,
   });
 
   static MediaPrefs of(Client client) {
@@ -39,6 +44,7 @@ class MediaPrefs {
       inlineGifs: content.tryGet<bool>('inline_gifs') ?? true,
       autoplayGifs: content.tryGet<bool>('autoplay_gifs') ?? true,
       musicPreviews: content.tryGet<bool>('music_previews') ?? true,
+      youtubePreviews: content.tryGet<bool>('youtube_previews') ?? true,
     );
   }
 
@@ -65,10 +71,12 @@ class MediaPrefs {
     bool? inlineGifs,
     bool? autoplayGifs,
     bool? musicPreviews,
+    bool? youtubePreviews,
   }) => MediaPrefs(
     inlineGifs: inlineGifs ?? this.inlineGifs,
     autoplayGifs: autoplayGifs ?? this.autoplayGifs,
     musicPreviews: musicPreviews ?? this.musicPreviews,
+    youtubePreviews: youtubePreviews ?? this.youtubePreviews,
   );
 
   Future<void> save(Client client) async {
@@ -81,6 +89,7 @@ class MediaPrefs {
         'inline_gifs': inlineGifs,
         'autoplay_gifs': autoplayGifs,
         'music_previews': musicPreviews,
+        'youtube_previews': youtubePreviews,
       });
     } catch (_) {
       n.value = before;
@@ -93,14 +102,16 @@ class MediaPrefs {
       other is MediaPrefs &&
       other.inlineGifs == inlineGifs &&
       other.autoplayGifs == autoplayGifs &&
-      other.musicPreviews == musicPreviews;
+      other.musicPreviews == musicPreviews &&
+      other.youtubePreviews == youtubePreviews;
 
   @override
-  int get hashCode => Object.hash(inlineGifs, autoplayGifs, musicPreviews);
+  int get hashCode =>
+      Object.hash(inlineGifs, autoplayGifs, musicPreviews, youtubePreviews);
 }
 
-/// Settings › Media: how GIFs and music links show in the timeline. Saved in account data,
-/// so it's the same on every device.
+/// Settings › Media: how GIFs, music and YouTube links show in the
+/// timeline. Saved in account data, so it's the same on every device.
 class MediaSettings extends StatelessWidget {
   final Client client;
 
@@ -157,13 +168,25 @@ class MediaSettings extends StatelessWidget {
                 'When off, they stay links.',
               ),
             ),
+            SwitchListTile(
+              value: p.youtubePreviews,
+              onChanged: (v) => _save(context, p.copyWith(youtubePreviews: v)),
+              title: const Text('YouTube video previews'),
+              subtitle: const Text(
+                'Under YouTube links, show the video\'s thumbnail, title and '
+                'channel, and play it right in the chat or filling the '
+                'window. When off, they stay links.',
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Text(
-                'Showing a linked GIF or music preview loads it from the site '
-                'it links to (Spotify, Apple, YouTube...), which can see your '
-                'IP address and which link was shared, like opening the link '
-                'would. Messages stay encrypted either way.',
+                'Showing a linked GIF, music or video preview loads it from '
+                'the site it links to (Spotify, Apple, YouTube...), which can '
+                'see your IP address and which link was shared, like opening '
+                'the link would. YouTube videos play from youtube-nocookie.com, '
+                'which sets no cookies until you press play. Messages stay '
+                'encrypted either way.',
                 style: TextStyle(color: c.muted, fontSize: 13),
               ),
             ),
