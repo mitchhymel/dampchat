@@ -1,49 +1,132 @@
 # dampchat
 
-A Matrix chat client built with Flutter for Android, iOS, Windows and web.
-This is the starter version: sign in, see your rooms, read and send
-end-to-end encrypted messages.
+A Matrix chat client built with Flutter for Android, iOS, Windows, Linux and
+web. It uses Famedly's [Matrix Dart SDK](https://pub.dev/packages/matrix)
+with vodozemac for end-to-end encryption, and has a Discord-style layout:
+spaces, a room list, the chat, and a member list.
 
-## What works today
+dampchat talks to any standard Matrix homeserver and works alongside
+Element, FluffyChat and other clients on the same account and in the same
+rooms.
 
-- **Sign in** with password on any homeserver, using a username, a full
-  Matrix ID (`@you:server`) or an email address linked to the account.
-  The session is restored on the next launch.
-- **End-to-end encryption** through the Matrix Dart SDK and vodozemac.
-  Every new direct chat and room is created encrypted, and an unencrypted
-  room can be switched to encrypted from its menu. Messages that can't be
-  decrypted yet are shown as such.
-- **Room list** of joined rooms and invites, with unread counts, a lock icon
-  for encrypted rooms and an icon for spaces.
-- **Room view** with the timeline, older history loading on scroll, sending
-  text, accepting or declining invites, and leaving the room.
-- **New chat** button: a user ID starts a DM, `#alias` or `!id` joins a room,
-  anything else creates a new encrypted room.
+## Features
 
-Tested on 2026-12-03 with a web build against a local Synapse: two users
-exchanged messages in an encrypted DM, both saw each other's text, and the
-server only stored `m.room.encrypted` events.
+### Account and encryption
+
+- **Sign in** with a password (username, full Matrix ID or email) or through
+  the homeserver's own login page in the browser (Matrix OAuth / "next-gen
+  auth"), which is how email login works on matrix.org. The session is
+  restored on the next launch.
+- **End-to-end encryption** for every new direct chat and room; an
+  unencrypted room can be switched to encrypted from its settings.
+- **Session verification** with emoji comparison against another session,
+  and **key backup** recovery with the recovery key or passphrase, so a new
+  device can read older messages. A banner nudges you until the session is
+  verified. Your other sessions are listed with their verification state.
+- **Manage account and devices** link in Settings that opens the
+  homeserver's account page.
+
+### Spaces, rooms and chats
+
+- **Space picker** to switch between Home and your spaces, create or join a
+  space, and open a space's settings.
+- **Room list** sorted by latest activity, with invites and favourites on
+  top, unread counts, a "New" line at the first unread message, and an
+  optional list of a space's **threads** alongside its rooms.
+- **Room actions** (long-press or right-click): favourite, mark as read or
+  unread, notification level, room settings, accept or decline invites,
+  leave.
+- **New chat**: start a DM by user ID, join a room by `#alias` or `!id`, or
+  create a new encrypted room.
+- **Room and space settings**: name, topic, avatar, addresses, room
+  directory visibility, guest access, history visibility, encryption, the
+  rooms in a space, image packs, and roles and permissions, including a
+  **Give someone a role** screen with member search.
+- **User profile sheet** from any avatar or name: send a message, mention,
+  copy user ID, verify, ignore, and for moderators change role, ban or
+  unban, and remove their recent messages.
+
+### Messages
+
+- **Rich text**: Markdown in the composer with a formatting toolbar and
+  links, sent as Matrix HTML and rendered in the timeline.
+- **Media**: send photos, videos and files (or paste an image); images, GIFs
+  and videos show inline, with a zoomable image viewer and a video player.
+  GIF links show as GIFs, with tap to play or pause.
+- **GIF search** in the composer through KLIPY.
+- **Reactions** with an emoji picker and recent emoji, **replies**,
+  **pinned messages**, and **threads** (create, reply and view).
+- **Custom emoji and stickers** from MSC2545 image packs: upload your own
+  packs for a room or space, use them in messages and reactions, with
+  `:shortcode:` autocomplete. Double-tap a message to react with your chosen
+  reaction.
+- **Read receipts** ("seen by" avatars) and **typing indicators**, each of
+  which you can turn off in Settings > Privacy.
+- **Link previews** that play in the app: Spotify, Apple Music and YouTube
+  Music cards, and YouTube videos inline or in a full window.
+- **Message styles**: Flat or Cards, from Settings > Appearance or the room
+  menu, and a Comfortable or Compact room list.
+- **Remove** your own messages (or others', as a moderator), copy text, and
+  jump to the latest message.
+
+### Search
+
+- **Message search** across all your chats, including encrypted ones
+  (searched on the device), with `in:` and `from:` filters, and jumping to
+  the matching message in its room.
+
+### Notifications
+
+- Notifications follow your account's **Matrix push rules**, which
+  Settings > Notifications edits (they're shared with other clients). They
+  are grouped per room, with a **Mark as read** action.
+- **Background push** on Android through Firebase or UnifiedPush (ntfy,
+  Sunup or any installed distributor), and on iOS through Firebase and APNs
+  (TestFlight builds). Pushes carry only event IDs; the app fetches and
+  decrypts the message on the device.
+- While the app is running, Windows, Linux and web show notifications from
+  sync.
+
+See [docs/push-notifications.md](docs/push-notifications.md) for the setup,
+including the Sygnal push gateway in [deploy/sygnal](deploy/sygnal).
+
+### Video calls
+
+- **Group video and voice calls** with MatrixRTC through LiveKit, compatible
+  with Element Call, Element Web and Element X, with media encrypted in
+  encrypted rooms, call reactions, and "end call for everyone" for
+  moderators. See [docs/calls.md](docs/calls.md).
 
 ## Not done yet
 
-These are on the requirements list and the code is laid out for them, but
-they are not built: cross-signing, device verification UI and key backup
-(so a second device can read old messages), spaces browser and join/leave
-for spaces, custom emotes (MSC2545 image packs), search, push notifications,
-video calls, threads, attachments, replies, reactions and edits.
+- Editing sent messages.
+- Background push on Windows and web (they only notify while the app is
+  running), and push for unsigned (sideloaded) iOS builds.
+- QR code verification (emoji verification works).
 
 ## Layout
 
 ```
 lib/
-  main.dart                 starts the client and the app
-  app.dart                  switches between login and the room list
-  matrix/client_setup.dart  vodozemac, database and Client configuration
-  pages/login_page.dart
-  pages/room_list_page.dart
-  pages/room_page.dart
-  widgets/message_input.dart
-web/pkg/                    vodozemac wasm for the web build
+  main.dart, app.dart   start the client, switch between login and home
+  matrix/               Client and database setup
+  auth/                 browser (OAuth) sign-in
+  encryption/           verification, key backup, encryption settings
+  home/                 space picker, room list, member panel, room actions
+  pages/                login and room pages
+  messages/             timeline, reactions, replies, pins, threads, receipts
+  formatting/           Markdown to Matrix HTML and back
+  media/                attachments, viewers, GIFs, music and YouTube cards
+  emotes/               MSC2545 image packs
+  search/               message search and filters
+  rooms/                room and space settings, roles
+  notifications/        local notifications and push
+  calls/                MatrixRTC calls
+  settings/             Settings screens
+  widgets/              composer and shared widgets
+docs/                   calls, push notifications, release builds
+deploy/sygnal/          push gateway config
+web/pkg/                vodozemac wasm for the web build
 ```
 
 ## Running
@@ -52,16 +135,27 @@ Needs Flutter 3.50 or newer (built with 3.50.1, Dart 3.14).
 
 ```sh
 flutter pub get
-flutter run -d chrome      # or android, ios, windows
+flutter run -d chrome      # or android, ios, windows, linux
+flutter test
 ```
+
+Optional features are switched on at build time with `--dart-define`:
+
+| Define | Turns on |
+|---|---|
+| `KLIPY_API_KEY` | GIF search in the composer |
+| `PUSH_GATEWAY_URL` | Firebase background push (needs a Sygnal gateway) |
+| `LIVEKIT_SERVICE_URL` | Calls on homeservers that don't advertise a call server |
 
 Platform notes:
 
 - **Android / iOS**: the native vodozemac library is built from Rust by
   `flutter_vodozemac` (iOS with CocoaPods) or downloaded prebuilt (iOS with
   Swift Package Manager). A Rust toolchain may be needed the first time.
-- **Windows**: the SDK database uses `sqflite_common_ffi`. Not yet built on
-  a Windows machine.
+  Firebase push needs `google-services.json` / `GoogleService-Info.plist`.
+- **Windows / Linux**: the SDK database uses `sqflite_common_ffi`.
+  `flutter_vodozemac` is vendored in `third_party/` with a patched cargokit
+  script for Windows.
 - **Web**: the database is IndexedDB. The vodozemac wasm in `web/pkg/` must
   match the `vodozemac` version in `pubspec.lock`. To refresh it:
 
@@ -71,12 +165,17 @@ Platform notes:
   rm -rf web/pkg && unzip -q vodozemac-web.zip -d web/pkg && rm vodozemac-web.zip
   ```
 
+  Encrypted calls in the browser also need `web/e2ee.worker.dart.js` (see
+  [docs/calls.md](docs/calls.md)).
+
 ## Release builds
 
-**Actions > Release builds > Run workflow** builds Android, Windows, Linux
-and iOS (unsigned) and publishes them on the Releases page. Keys come from
-the "Release" environment's secrets; see
-[docs/releases.md](docs/releases.md) for setup.
+GitHub Actions builds run only when started by hand (**Actions > pick a
+workflow > Run workflow**). **Release builds** builds Android, Windows,
+Linux and iOS (signed and uploaded to TestFlight, plus an unsigned `.ipa`)
+and publishes them on the Releases page. Each platform also has its own
+workflow whose output is attached to the run. Keys come from the "Release"
+environment's secrets; see [docs/releases.md](docs/releases.md).
 
 ## License note
 
