@@ -3,6 +3,7 @@ import 'package:matrix/matrix.dart';
 
 import 'message_row.dart';
 import 'read_receipts.dart';
+import 'unread_divider.dart';
 
 /// Messages from the same sender this close together share one header.
 const _groupGap = Duration(minutes: 7);
@@ -59,6 +60,10 @@ class MessageList extends StatelessWidget {
   final Widget top;
   final String? highlightedId;
 
+  /// The first unread message: a "New" line goes above it (see
+  /// [firstUnreadEventId]).
+  final String? firstUnreadId;
+
   /// Other members whose latest read receipt is at a message, by event id
   /// (see [readReceiptsByEvent]). Shown as avatars under it.
   final Map<String, List<Receipt>> receipts;
@@ -74,6 +79,7 @@ class MessageList extends StatelessWidget {
     required this.jumper,
     required this.top,
     this.highlightedId,
+    this.firstUnreadId,
     this.topTime,
     this.receipts = const {},
     super.key,
@@ -106,6 +112,7 @@ class MessageList extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (newDay) DayDivider(date: event.originServerTs),
+            if (event.eventId == firstUnreadId) const UnreadDivider(),
             MessageRow(
               event: event,
               showHeader: !grouped,

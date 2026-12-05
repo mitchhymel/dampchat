@@ -16,6 +16,7 @@ import '../messages/read_receipts.dart';
 import '../messages/reply_bar.dart';
 import '../messages/threads.dart';
 import '../messages/typing.dart';
+import '../messages/unread_divider.dart';
 import '../rooms/room_settings_page.dart';
 import '../settings/notification_settings.dart';
 import '../settings/privacy_settings.dart';
@@ -112,6 +113,11 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
   /// Sends "typing" while the composer has text.
   late final _typing = TypingSender(room: room, controller: _input);
 
+  /// The read marker (`m.fully_read`) as it was when the room opened, if
+  /// it had unread messages. The room marks messages read while it's open,
+  /// so this keeps the "New" line in place until the room is closed.
+  String? _unreadMarker;
+
   /// The newest message we've sent a read receipt for.
   String? _lastRead;
   Timer? _readTimer;
@@ -126,6 +132,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     _scroll.addListener(_maybeLoadHistory);
     _scroll.addListener(_updateJumpToLatest);
     _scroll.addListener(_maybeLoadFuture);
+    if (room.isUnread || room.hasNewMessages) _unreadMarker = room.fullyRead;
     if (room.membership != Membership.invite) _openTimeline();
   }
 
@@ -473,6 +480,9 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     final receipts = timeline == null
         ? const <String, List<Receipt>>{}
         : readReceiptsByEvent(timeline, events);
+    final firstUnread = timeline == null
+        ? null
+        : firstUnreadEventId(timeline, events, _unreadMarker);
     final hasThreads =
         _serverHasThreads ||
         (timeline?.events.any(
@@ -524,6 +534,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
                         controller: _scroll,
                         jumper: _jumper,
                         highlightedId: _highlighted,
+                        firstUnreadId: firstUnread,
                         receipts: receipts,
                         top: Builder(
                           builder: (context) {

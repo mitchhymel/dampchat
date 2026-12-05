@@ -6,6 +6,7 @@ import '../formatting/links.dart';
 import '../theme/dampchat_theme.dart';
 import 'account_management.dart';
 import 'app_info_settings.dart';
+import 'appearance_settings.dart';
 import 'media_settings.dart';
 import 'notification_settings.dart';
 import 'privacy_settings.dart';
@@ -34,6 +35,12 @@ final settingsSections = <SettingsSection>[
     title: 'Notifications',
     icon: Icons.notifications_outlined,
     builder: (client) => NotificationSettings(client: client),
+  ),
+  SettingsSection(
+    id: 'appearance',
+    title: 'Appearance',
+    icon: Icons.palette_outlined,
+    builder: (_) => const AppearanceSettings(),
   ),
   SettingsSection(
     id: 'reactions',
