@@ -8,6 +8,7 @@ import '../formatting/send_formatted.dart';
 import '../home/room_preview.dart';
 import '../media/attachment_sender.dart';
 import '../media/gif_picker.dart';
+import '../settings/appearance_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/message_input.dart';
 import '../widgets/mxc_avatar.dart';
@@ -632,6 +633,9 @@ class _ThreadPageState extends State<ThreadPage> {
                     showHeader: true,
                     scope: scope,
                     highlighted: _highlighted == root.eventId,
+                    card:
+                        AppearancePrefs.messageListStyle.value ==
+                        MessageListStyle.cards,
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),

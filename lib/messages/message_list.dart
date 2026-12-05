@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../settings/appearance_settings.dart';
 import 'message_row.dart';
 import 'read_receipts.dart';
 import 'unread_divider.dart';
@@ -87,6 +88,13 @@ class MessageList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<MessageListStyle>(
+      valueListenable: AppearancePrefs.messageListStyle,
+      builder: (context, style, _) => _list(style == MessageListStyle.cards),
+    );
+  }
+
+  Widget _list(bool cards) {
     return ListView.builder(
       controller: controller,
       reverse: true,
@@ -118,6 +126,7 @@ class MessageList extends StatelessWidget {
               showHeader: !grouped,
               scope: scope,
               highlighted: event.eventId == highlightedId,
+              card: cards,
             ),
             if (readers != null && readers.isNotEmpty)
               ReadReceiptRow(client: event.room.client, receipts: readers),

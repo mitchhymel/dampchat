@@ -66,7 +66,8 @@ bool canStartThread(Event event) =>
 
 /// One message. The first in a group shows avatar, name and time; the rest
 /// line up under it and reveal their time on hover. Below the text come
-/// reactions and, on thread roots, a summary of the thread.
+/// reactions and, on thread roots, a summary of the thread. With [card] set
+/// (Settings › Appearance › Cards) the message sits in its own rounded card.
 class MessageRow extends StatefulWidget {
   final Event event;
   final bool showHeader;
@@ -75,11 +76,15 @@ class MessageRow extends StatefulWidget {
   /// Briefly tinted after jumping to it.
   final bool highlighted;
 
+  /// Wrap the message in a card of its own instead of a flat row.
+  final bool card;
+
   const MessageRow({
     required this.event,
     required this.showHeader,
     required this.scope,
     this.highlighted = false,
+    this.card = false,
     super.key,
   });
 
@@ -183,11 +188,43 @@ class _MessageRowState extends State<MessageRow> {
           )
         : TextWithGifs(event: display);
 
-    final background = widget.highlighted
-        ? c.accent.withValues(alpha: 0.14)
-        : _hover
-        ? c.hover.withValues(alpha: 0.6)
-        : c.hover.withValues(alpha: 0);
+    final startsGroup = widget.showHeader || replyId != null;
+    final card = widget.card;
+    final Decoration decoration;
+    final EdgeInsets margin;
+    final EdgeInsets padding;
+    if (card) {
+      final fill = _hover
+          ? Color.lerp(c.hover, c.selected, 0.35)!
+          : Color.lerp(c.chat, c.hover, 0.7)!;
+      decoration = BoxDecoration(
+        color: widget.highlighted
+            ? Color.alphaBlend(c.accent.withValues(alpha: 0.18), fill)
+            : fill,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: widget.highlighted
+              ? c.accent.withValues(alpha: 0.5)
+              : c.selected.withValues(alpha: 0.6),
+        ),
+      );
+      // Groups keep a bigger gap between them than cards within a group.
+      margin = EdgeInsets.fromLTRB(10, startsGroup ? 8 : 3, 10, 0);
+      padding = EdgeInsets.fromLTRB(10, startsGroup ? 8 : 6, 12, 6);
+    } else {
+      // Always set a colour: switching between a colour and null adds or
+      // removes a widget, which would rebuild the message (losing revealed
+      // spoilers, playing videos and in-progress taps).
+      decoration = BoxDecoration(
+        color: widget.highlighted
+            ? c.accent.withValues(alpha: 0.14)
+            : _hover
+            ? c.hover.withValues(alpha: 0.6)
+            : c.hover.withValues(alpha: 0),
+      );
+      margin = EdgeInsets.zero;
+      padding = EdgeInsets.fromLTRB(16, startsGroup ? 12 : 1, 16, 1);
+    }
 
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -337,23 +374,19 @@ class _MessageRowState extends State<MessageRow> {
               children: [
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 150),
-                  // Always set a colour: switching between a colour and
-                  // null adds or removes a widget, which would rebuild the
-                  // message (losing revealed spoilers, playing videos and
-                  // in-progress taps).
-                  color: background,
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    widget.showHeader || replyId != null ? 12 : 1,
-                    16,
-                    1,
-                  ),
+                  decoration: decoration,
+                  margin: margin,
+                  padding: padding,
                   child: content,
                 ),
                 if (_hover && !touchFirst && event.status.isSent)
                   Positioned(
-                    top: widget.showHeader || replyId != null ? 0 : -14,
-                    right: 16,
+                    top: card
+                        ? margin.top - 14
+                        : startsGroup
+                        ? 0
+                        : -14,
+                    right: card ? 22 : 16,
                     child: _HoverToolbar(
                       event: event,
                       scope: scope,
