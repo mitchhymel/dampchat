@@ -76,6 +76,9 @@ class LocalNotifier {
           guid: '9b9a8efd-09e4-4aa7-84a5-4cfe51801d67',
         ),
         web: const WebInitializationSettings(),
+        linux: const LinuxInitializationSettings(
+          defaultActionName: 'Open',
+        ),
       ),
       onDidReceiveNotificationResponse: (response) async {
         final parsed = NotificationPayload.fromResponse(response);
