@@ -176,9 +176,49 @@ class _MessageRowState extends State<MessageRow> {
     final replyId = event.inReplyToEventId(includingFallback: false);
     final thread = scope.inThread ? null : threadInfo(event, timeline);
 
+    final startsGroup = widget.showHeader || replyId != null;
+    final card = widget.card;
+    final media = isMediaEvent(display);
+
+    // Pinned / edited / failed markers after the text.
+    final trailing = <Widget>[
+      if (pinned && !widget.showHeader)
+        Tooltip(
+          message: 'Pinned',
+          child: Icon(Icons.push_pin, size: 13, color: c.muted),
+        ),
+      if (event.hasAggregatedEvents(timeline, RelationshipTypes.edit))
+        Padding(
+          padding: const EdgeInsets.only(left: 4, top: 3),
+          child: Text(
+            '(edited)',
+            style: TextStyle(color: c.muted, fontSize: 11),
+          ),
+        ),
+      if (event.status.isError)
+        Tooltip(
+          message: 'Failed to send',
+          child: Icon(Icons.error_outline, size: 16, color: c.danger),
+        ),
+    ];
+
+    // Cards style: only the text goes in the card. Avatar, name, media,
+    // GIFs, link previews, reactions and threads stay outside it.
+    Widget inCard(Widget text) => _MessageCard(
+      hover: _hover,
+      highlighted: widget.highlighted,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [Expanded(child: text), ...trailing],
+      ),
+    );
+    final textInCard = card && !media;
+
     final body = display.type == EventTypes.Encrypted
-        ? UndecryptableBody(event: display)
-        : isMediaEvent(display)
+        ? (card
+              ? inCard(UndecryptableBody(event: display))
+              : UndecryptableBody(event: display))
+        : media
         ? Align(
             alignment: Alignment.centerLeft,
             child: Padding(
@@ -186,45 +226,21 @@ class _MessageRowState extends State<MessageRow> {
               child: MessageMedia(event: display),
             ),
           )
-        : TextWithGifs(event: display);
+        : TextWithGifs(event: display, wrapText: card ? inCard : null);
 
-    final startsGroup = widget.showHeader || replyId != null;
-    final card = widget.card;
-    final Decoration decoration;
-    final EdgeInsets margin;
-    final EdgeInsets padding;
-    if (card) {
-      final fill = _hover
-          ? Color.lerp(c.hover, c.selected, 0.35)!
-          : Color.lerp(c.chat, c.hover, 0.7)!;
-      decoration = BoxDecoration(
-        color: widget.highlighted
-            ? Color.alphaBlend(c.accent.withValues(alpha: 0.18), fill)
-            : fill,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: widget.highlighted
-              ? c.accent.withValues(alpha: 0.5)
-              : c.selected.withValues(alpha: 0.6),
-        ),
-      );
-      // Groups keep a bigger gap between them than cards within a group.
-      margin = EdgeInsets.fromLTRB(10, startsGroup ? 8 : 3, 10, 0);
-      padding = EdgeInsets.fromLTRB(10, startsGroup ? 8 : 6, 12, 6);
-    } else {
-      // Always set a colour: switching between a colour and null adds or
-      // removes a widget, which would rebuild the message (losing revealed
-      // spoilers, playing videos and in-progress taps).
-      decoration = BoxDecoration(
-        color: widget.highlighted
-            ? c.accent.withValues(alpha: 0.14)
-            : _hover
-            ? c.hover.withValues(alpha: 0.6)
-            : c.hover.withValues(alpha: 0),
-      );
-      margin = EdgeInsets.zero;
-      padding = EdgeInsets.fromLTRB(16, startsGroup ? 12 : 1, 16, 1);
-    }
+    // Always set a colour: switching between a colour and null adds or
+    // removes a widget, which would rebuild the message (losing revealed
+    // spoilers, playing videos and in-progress taps). With cards, the card
+    // shows hover and the jump highlight instead, except on media.
+    final background = widget.highlighted && (!card || media)
+        ? c.accent.withValues(alpha: 0.14)
+        : _hover && !card
+        ? c.hover.withValues(alpha: 0.6)
+        : c.hover.withValues(alpha: 0);
+    final padding = card
+        // A gap between cards in a group, a bigger one between groups.
+        ? EdgeInsets.fromLTRB(16, startsGroup ? 12 : 2, 16, 2)
+        : EdgeInsets.fromLTRB(16, startsGroup ? 12 : 1, 16, 1);
 
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -255,7 +271,7 @@ class _MessageRowState extends State<MessageRow> {
                     )
                   : _hover
                   ? Padding(
-                      padding: const EdgeInsets.only(top: 3),
+                      padding: EdgeInsets.only(top: textInCard ? 10 : 3),
                       child: Text(
                         TimeOfDay.fromDateTime(ts).format(context),
                         style: TextStyle(color: c.muted, fontSize: 10.5),
@@ -269,7 +285,7 @@ class _MessageRowState extends State<MessageRow> {
                 children: [
                   if (widget.showHeader)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
+                      padding: EdgeInsets.only(bottom: card ? 4 : 2),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.baseline,
                         textBaseline: TextBaseline.alphabetic,
@@ -309,31 +325,7 @@ class _MessageRowState extends State<MessageRow> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(child: body),
-                      if (pinned && !widget.showHeader)
-                        Tooltip(
-                          message: 'Pinned',
-                          child: Icon(Icons.push_pin, size: 13, color: c.muted),
-                        ),
-                      if (event.hasAggregatedEvents(
-                        timeline,
-                        RelationshipTypes.edit,
-                      ))
-                        Padding(
-                          padding: const EdgeInsets.only(left: 4, top: 3),
-                          child: Text(
-                            '(edited)',
-                            style: TextStyle(color: c.muted, fontSize: 11),
-                          ),
-                        ),
-                      if (event.status.isError)
-                        Tooltip(
-                          message: 'Failed to send',
-                          child: Icon(
-                            Icons.error_outline,
-                            size: 16,
-                            color: c.danger,
-                          ),
-                        ),
+                      if (!textInCard) ...trailing,
                     ],
                   ),
                   ReactionRow(event: event, timeline: timeline),
@@ -374,19 +366,14 @@ class _MessageRowState extends State<MessageRow> {
               children: [
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 150),
-                  decoration: decoration,
-                  margin: margin,
+                  color: background,
                   padding: padding,
                   child: content,
                 ),
                 if (_hover && !touchFirst && event.status.isSent)
                   Positioned(
-                    top: card
-                        ? margin.top - 14
-                        : startsGroup
-                        ? 0
-                        : -14,
-                    right: card ? 22 : 16,
+                    top: startsGroup ? 0 : -14,
+                    right: 16,
                     child: _HoverToolbar(
                       event: event,
                       scope: scope,
@@ -409,11 +396,15 @@ class _MessageRowState extends State<MessageRow> {
 class TextWithGifs extends StatelessWidget {
   final Event event;
 
-  const TextWithGifs({required this.event, super.key});
+  /// Wraps the text alone (not the GIFs or link cards), e.g. in a card.
+  final Widget Function(Widget text)? wrapText;
+
+  const TextWithGifs({required this.event, this.wrapText, super.key});
 
   @override
   Widget build(BuildContext context) {
-    final text = FormattedBody(event: event, selectable: !touchFirst);
+    final formatted = FormattedBody(event: event, selectable: !touchFirst);
+    final text = wrapText?.call(formatted) ?? formatted;
     final client = event.room.client;
     return ValueListenableBuilder<MediaPrefs>(
       valueListenable: MediaPrefs.listenable(client),
@@ -454,6 +445,43 @@ class TextWithGifs extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Settings › Appearance › Cards: the rounded card around a message's text.
+class _MessageCard extends StatelessWidget {
+  final bool hover;
+  final bool highlighted;
+  final Widget child;
+
+  const _MessageCard({
+    required this.hover,
+    required this.highlighted,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final fill = hover
+        ? Color.lerp(c.hover, c.selected, 0.35)!
+        : Color.lerp(c.chat, c.hover, 0.7)!;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
+      decoration: BoxDecoration(
+        color: highlighted
+            ? Color.alphaBlend(c.accent.withValues(alpha: 0.18), fill)
+            : fill,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: highlighted
+              ? c.accent.withValues(alpha: 0.5)
+              : c.selected.withValues(alpha: 0.6),
+        ),
+      ),
+      child: child,
     );
   }
 }
