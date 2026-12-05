@@ -8,7 +8,8 @@ import '../theme/dampchat_theme.dart';
 
 /// Account data holding how GIFs show in the timeline, so the choice
 /// follows the user to their other devices.
-/// Content: `{"inline_gifs": true, "autoplay_gifs": true}`.
+/// Content: `{"inline_gifs": true, "autoplay_gifs": true,
+/// "music_previews": true}`.
 const mediaPrefsType = 'com.dampchat.media';
 
 @immutable
@@ -21,7 +22,15 @@ class MediaPrefs {
   /// they show their first frame until tapped.
   final bool autoplayGifs;
 
-  const MediaPrefs({this.inlineGifs = true, this.autoplayGifs = true});
+  /// Show a card with the song, artist, album and a playable preview
+  /// under Spotify, Apple Music and YouTube Music links.
+  final bool musicPreviews;
+
+  const MediaPrefs({
+    this.inlineGifs = true,
+    this.autoplayGifs = true,
+    this.musicPreviews = true,
+  });
 
   static MediaPrefs of(Client client) {
     final content = client.accountData[mediaPrefsType]?.content;
@@ -29,6 +38,7 @@ class MediaPrefs {
     return MediaPrefs(
       inlineGifs: content.tryGet<bool>('inline_gifs') ?? true,
       autoplayGifs: content.tryGet<bool>('autoplay_gifs') ?? true,
+      musicPreviews: content.tryGet<bool>('music_previews') ?? true,
     );
   }
 
@@ -51,9 +61,14 @@ class MediaPrefs {
     return n;
   }
 
-  MediaPrefs copyWith({bool? inlineGifs, bool? autoplayGifs}) => MediaPrefs(
+  MediaPrefs copyWith({
+    bool? inlineGifs,
+    bool? autoplayGifs,
+    bool? musicPreviews,
+  }) => MediaPrefs(
     inlineGifs: inlineGifs ?? this.inlineGifs,
     autoplayGifs: autoplayGifs ?? this.autoplayGifs,
+    musicPreviews: musicPreviews ?? this.musicPreviews,
   );
 
   Future<void> save(Client client) async {
@@ -65,6 +80,7 @@ class MediaPrefs {
       await client.setAccountData(client.userID!, mediaPrefsType, {
         'inline_gifs': inlineGifs,
         'autoplay_gifs': autoplayGifs,
+        'music_previews': musicPreviews,
       });
     } catch (_) {
       n.value = before;
@@ -76,13 +92,14 @@ class MediaPrefs {
   bool operator ==(Object other) =>
       other is MediaPrefs &&
       other.inlineGifs == inlineGifs &&
-      other.autoplayGifs == autoplayGifs;
+      other.autoplayGifs == autoplayGifs &&
+      other.musicPreviews == musicPreviews;
 
   @override
-  int get hashCode => Object.hash(inlineGifs, autoplayGifs);
+  int get hashCode => Object.hash(inlineGifs, autoplayGifs, musicPreviews);
 }
 
-/// Settings › Media: how GIFs show in the timeline. Saved in account data,
+/// Settings › Media: how GIFs and music links show in the timeline. Saved in account data,
 /// so it's the same on every device.
 class MediaSettings extends StatelessWidget {
   final Client client;
@@ -130,11 +147,23 @@ class MediaSettings extends StatelessWidget {
                 'it.',
               ),
             ),
+            SwitchListTile(
+              value: p.musicPreviews,
+              onChanged: (v) => _save(context, p.copyWith(musicPreviews: v)),
+              title: const Text('Music link previews'),
+              subtitle: const Text(
+                'Under Spotify, Apple Music and YouTube Music links, show the '
+                'song, artist and album, with a short preview you can play. '
+                'When off, they stay links.',
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Text(
-                'Showing a linked GIF loads it from the site it links to, '
-                'which can see your IP address, like opening the link would.',
+                'Showing a linked GIF or music preview loads it from the site '
+                'it links to (Spotify, Apple, YouTube...), which can see your '
+                'IP address and which link was shared, like opening the link '
+                'would. Messages stay encrypted either way.',
                 style: TextStyle(color: c.muted, fontSize: 13),
               ),
             ),

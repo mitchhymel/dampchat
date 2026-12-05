@@ -10,6 +10,8 @@ import '../formatting/links.dart';
 import '../media/gif_links.dart';
 import '../media/linked_gif.dart';
 import '../media/message_media.dart';
+import '../media/music_card.dart';
+import '../media/music_links.dart';
 import '../settings/media_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
@@ -365,9 +367,10 @@ class _MessageRowState extends State<MessageRow> {
   }
 }
 
-/// A text message, followed by the GIFs it links to when Settings › Media
-/// says to show them. A message that is nothing but one GIF link shows
-/// only the GIF (or the link, if the GIF can't be loaded).
+/// A text message, followed by the GIFs it links to and cards for music
+/// links (Spotify, Apple Music, YouTube Music) when Settings › Media says
+/// to show them. A message that is nothing but one GIF link shows only the
+/// GIF (or the link, if the GIF can't be loaded).
 class TextWithGifs extends StatelessWidget {
   final Event event;
 
@@ -380,12 +383,16 @@ class TextWithGifs extends StatelessWidget {
     return ValueListenableBuilder<MediaPrefs>(
       valueListenable: MediaPrefs.listenable(client),
       builder: (context, prefs, _) {
-        if (!prefs.inlineGifs) return text;
+        if (!prefs.inlineGifs && !prefs.musicPreviews) return text;
         final plain = copyableText(event);
         if (plain == null) return text;
-        final links = gifLinksIn(plain);
-        if (links.isEmpty) return text;
+        final links = prefs.inlineGifs ? gifLinksIn(plain) : const <String>[];
+        final music = prefs.musicPreviews
+            ? musicLinksIn(plain)
+            : const <MusicLink>[];
+        if (links.isEmpty && music.isEmpty) return text;
         final onlyLink =
+            music.isEmpty &&
             links.length == 1 &&
             plain.replaceFirst(bareUrlPattern, '').trim().isEmpty;
         return Column(
@@ -399,6 +406,7 @@ class TextWithGifs extends StatelessWidget {
                 link: link,
                 fallback: onlyLink ? text : null,
               ),
+            for (final m in music) MusicCard(key: ValueKey(m.url), link: m),
           ],
         );
       },
