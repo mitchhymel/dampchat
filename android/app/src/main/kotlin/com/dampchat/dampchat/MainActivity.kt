@@ -3,6 +3,7 @@ package com.dampchat.dampchat
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.Intent
 import android.os.Build
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -35,6 +36,30 @@ class MainActivity : FlutterActivity() {
                         result.success(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
                     } catch (e: Exception) {
                         result.error("copy_failed", e.message, null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        // Screen sharing in calls (lib/calls/platform/screen_share_service.dart).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dampchat/screen_share")
+            .setMethodCallHandler { call, result ->
+                val intent = Intent(this, ScreenShareService::class.java)
+                when (call.method) {
+                    "start" -> {
+                        try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                startForegroundService(intent)
+                            } else {
+                                startService(intent)
+                            }
+                            result.success(null)
+                        } catch (e: Exception) {
+                            result.error("start_failed", e.message, null)
+                        }
+                    }
+                    "stop" -> {
+                        stopService(intent)
+                        result.success(null)
                     }
                     else -> result.notImplemented()
                 }
