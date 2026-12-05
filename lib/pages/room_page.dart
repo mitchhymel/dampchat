@@ -18,6 +18,7 @@ import '../messages/threads.dart';
 import '../messages/typing.dart';
 import '../messages/unread_divider.dart';
 import '../rooms/room_settings_page.dart';
+import '../settings/appearance_settings.dart';
 import '../settings/notification_settings.dart';
 import '../settings/privacy_settings.dart';
 import '../theme/dampchat_theme.dart';
@@ -845,6 +846,20 @@ class _RoomHeader extends StatelessWidget {
                       onTap: onToggleMembers,
                       child: Text(membersShown ? 'Hide members' : 'Members'),
                     ),
+                  PopupMenuItem(
+                    onTap: () => AppearancePrefs.setMessageListStyle(
+                      AppearancePrefs.messageListStyle.value ==
+                              MessageListStyle.cards
+                          ? MessageListStyle.flat
+                          : MessageListStyle.cards,
+                    ),
+                    child: Text(
+                      AppearancePrefs.messageListStyle.value ==
+                              MessageListStyle.cards
+                          ? 'Show flat messages'
+                          : 'Show messages as cards',
+                    ),
+                  ),
                   PopupMenuItem(
                     onTap: onOpenSettings,
                     child: const Text('Room settings'),
