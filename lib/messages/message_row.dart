@@ -467,9 +467,14 @@ class _MessageCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
+    // A step lighter than the chat background in dark mode (a step darker
+    // in light mode), so each card stands out.
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final base = dark ? c.selected : c.input;
     final fill = hover
-        ? Color.lerp(c.hover, c.selected, 0.35)!
-        : Color.lerp(c.chat, c.hover, 0.7)!;
+        ? Color.lerp(base, dark ? c.muted : c.selected, dark ? 0.1 : 0.5)!
+        : base;
+    final edge = Color.lerp(base, c.muted, 0.25)!;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),
       padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
@@ -481,7 +486,7 @@ class _MessageCard extends StatelessWidget {
         border: Border.all(
           color: highlighted
               ? c.accent.withValues(alpha: 0.5)
-              : c.selected.withValues(alpha: 0.6),
+              : edge.withValues(alpha: 0.6),
         ),
       ),
       child: child,
