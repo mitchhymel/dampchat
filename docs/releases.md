@@ -9,7 +9,8 @@ publishes them on the repo's
 | `dampchat-<tag>-android.apk` | Android (one APK for all phones) |
 | `dampchat-<tag>-windows-x64.zip` | Windows 10/11, unzip and run `dampchat.exe` |
 | `dampchat-<tag>-linux-x64.tar.gz` | Linux x64, unpack and run `./dampchat` |
-| `dampchat-<tag>-ios-unsigned.ipa` | iOS, unsigned (see [iOS](#ios)) |
+| `dampchat-<tag>-ios.ipa` | iOS, signed for TestFlight, with push (only when the signing secrets are set, see [iOS](#ios)) |
+| `dampchat-<tag>-ios-unsigned.ipa` | iOS, unsigned, to sign yourself (no push) |
 
 The tag is `v<version>-build.<run number>`, for example `v1.0.0-build.12`.
 The version comes from `version:` in `pubspec.yaml`, and the run number is
@@ -153,21 +154,125 @@ page shows a yellow warning for each secret that was missing.
 
 ## iOS
 
-Until the Apple Developer account is ready, the iOS build is unsigned
-(`flutter build ios --no-codesign`, zipped into an `.ipa`). An unsigned
-`.ipa` won't install as is. You can sign and install it with a tool like
-Sideloadly or AltStore using a free Apple ID (apps expire after 7 days), or
-build from a Mac with Xcode.
+With the iOS signing secrets set, the workflow builds a signed `.ipa` with
+push notifications and uploads it to **TestFlight**, where you install it
+on your iPhone with Apple's TestFlight app. Every release also has the
+unsigned `.ipa` for people who sign it themselves (Sideloadly, AltStore).
+Push doesn't work in that one: a free Apple ID can't have the push
+entitlement, and a build re-signed under someone else's team or bundle ID
+can't receive dampchat's APNs pushes.
 
-When the developer account is active, signed builds need these extra secrets
-(the workflow will be updated to use them then):
+Everything below works from Windows: the Apple Developer site and App Store
+Connect in the browser, and `openssl` from **Git Bash** (it comes with Git
+for Windows). No Mac needed.
 
-| Name | What it is |
-|---|---|
-| `IOS_CERTIFICATE_P12_BASE64` | Apple Distribution certificate + private key exported from Keychain as `.p12`, base64 |
-| `IOS_CERTIFICATE_PASSWORD` | Password chosen when exporting the `.p12` |
-| `IOS_PROVISIONING_PROFILE_BASE64` | Ad Hoc (or App Store) provisioning profile for `com.dampchat.dampchat` with Push Notifications, base64 |
-| `IOS_TEAM_ID` | 10-character Team ID from developer.apple.com > Membership |
+| Name | Kind | What it is |
+|---|---|---|
+| `IOS_TEAM_ID` | Secret | 10-character Team ID |
+| `IOS_CERTIFICATE_P12_BASE64` | Secret | Apple Distribution certificate + private key as `.p12`, base64 |
+| `IOS_CERTIFICATE_PASSWORD` | Secret | Password of that `.p12` |
+| `IOS_PROVISIONING_PROFILE_BASE64` | Secret | App Store provisioning profile for `com.dampchat.dampchat`, base64 |
+| `APP_STORE_CONNECT_KEY_ID` | Secret | App Store Connect API key ID (for the TestFlight upload) |
+| `APP_STORE_CONNECT_ISSUER_ID` | Secret | Issuer ID shown above the API keys list |
+| `APP_STORE_CONNECT_KEY_BASE64` | Secret | That API key's `.p8` file, base64 |
+| `GOOGLE_SERVICE_INFO_PLIST_BASE64` | Secret | Firebase iOS config (see step 4 above); needed for push |
+
+The APNs key you uploaded to Firebase is separate from all of these and
+stays only in Firebase.
+
+### 1. Team ID
+
+<https://developer.apple.com/account> > **Membership details** > **Team
+ID**. Save it as the secret `IOS_TEAM_ID`.
+
+### 2. App ID with Push Notifications
+
+<https://developer.apple.com/account/resources/identifiers/list> > **+** >
+**App IDs** > **App**. Description `dampchat`, **Explicit** Bundle ID
+`com.dampchat.dampchat`, and tick **Push Notifications** in the
+capabilities list. If the App ID already exists, open it, tick **Push
+Notifications** and save.
+
+### 3. Distribution certificate
+
+In Git Bash, in a folder **outside** the repo (the private key is a
+secret):
+
+```bash
+mkdir -p ~/dampchat-signing && cd ~/dampchat-signing
+# MSYS_NO_PATHCONV stops Git Bash turning "/CN=..." into a Windows path.
+MSYS_NO_PATHCONV=1 openssl req -new -newkey rsa:2048 -nodes -keyout distribution.key \
+  -out distribution.csr -subj "/CN=dampchat distribution/C=US"
+```
+
+Then <https://developer.apple.com/account/resources/certificates/list> >
+**+** > **Apple Distribution** > upload `distribution.csr` > **Download**,
+and save `distribution.cer` in the same folder. Turn it into a `.p12`
+(pick a password; macOS needs these older encryption options):
+
+```bash
+openssl x509 -inform DER -in distribution.cer -out distribution.pem
+openssl pkcs12 -export -inkey distribution.key -in distribution.pem \
+  -out distribution.p12 -name "dampchat distribution" \
+  -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1
+```
+
+Save the password as `IOS_CERTIFICATE_PASSWORD`, and the file as
+`IOS_CERTIFICATE_P12_BASE64` (copies it to the clipboard):
+
+```bash
+base64 -w0 distribution.p12 | clip
+```
+
+### 4. Provisioning profile
+
+<https://developer.apple.com/account/resources/profiles/list> > **+** >
+**App Store Connect** (under Distribution) > App ID `com.dampchat.dampchat`
+> the certificate from step 3 > name it `dampchat App Store` > **Generate**
+> **Download**. Then in Git Bash:
+
+```bash
+base64 -w0 ~/Downloads/dampchat_App_Store.mobileprovision | clip
+```
+
+Save it as `IOS_PROVISIONING_PROFILE_BASE64`. If you change the App ID's
+capabilities later, edit and download the profile again (the build stops
+with an error if the profile has no Push Notifications).
+
+### 5. App in App Store Connect
+
+TestFlight needs an app record: <https://appstoreconnect.apple.com/apps> >
+**+** > **New App**. Platform iOS, name `dampchat` (any free name works),
+Bundle ID `com.dampchat.dampchat`, SKU `dampchat`, Full Access.
+
+### 6. App Store Connect API key (for the upload)
+
+<https://appstoreconnect.apple.com/access/integrations/api> > **Team Keys**
+> **+**. Name `GitHub Actions`, access **App Manager** > **Generate**.
+Save the **Key ID** as `APP_STORE_CONNECT_KEY_ID` and the **Issuer ID**
+(above the list) as `APP_STORE_CONNECT_ISSUER_ID`. **Download** the
+`.p8` (only possible once) and:
+
+```bash
+base64 -w0 ~/Downloads/AuthKey_<KEY ID>.p8 | clip
+```
+
+Save it as `APP_STORE_CONNECT_KEY_BASE64`.
+
+### 7. Build and install
+
+1. Run the workflow (**Actions > Release builds > Run workflow**). The iOS
+   job log shows `aps-environment` at the end of **Build signed .ipa**.
+2. After 5 to 30 minutes the build appears in App Store Connect > your app
+   > **TestFlight**. The first time, answer the export compliance question
+   (dampchat uses standard encryption).
+3. Under **Internal Testing**, add a group with yourself as a tester.
+4. On the iPhone, install **TestFlight** from the App Store, open the
+   invite, and install dampchat. New runs show up as updates there.
+
+Keep `~/dampchat-signing` somewhere safe (or delete it once the secrets are
+saved: a new certificate can always be made the same way, it just needs a
+new profile too). Certificates and profiles expire after a year.
 
 ## Installing the builds
 
@@ -177,6 +282,9 @@ When the developer account is active, signed builds need these extra secrets
   code-signed, so SmartScreen may warn; choose **More info > Run anyway**.
 - **Linux:** unpack and run `./dampchat`. Needs GTK 3 and WebKitGTK 4.1
   (`libgtk-3-0`, `libwebkit2gtk-4.1-0` on Debian/Ubuntu).
+- **iOS:** through TestFlight (see [iOS](#ios), step 7), with push. Or
+  sign `-ios-unsigned.ipa` with Sideloadly or AltStore (no push). The
+  signed `-ios.ipa` is App Store signed, so it doesn't install directly.
 
 ## Cost
 

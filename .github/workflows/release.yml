@@ -187,11 +187,19 @@ jobs:
           if-no-files-found: error
 
   ios:
-    name: iOS (unsigned)
+    name: iOS
     needs: version
     # Secrets and variables live in this environment.
     environment: Release
     runs-on: macos-latest
+    env:
+      IOS_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
+      IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+      IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+      IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      APP_STORE_CONNECT_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_KEY_BASE64 }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -211,9 +219,10 @@ jobs:
           else
             echo "::warning::GOOGLE_SERVICE_INFO_PLIST_BASE64 not set: iOS build has no Firebase push."
           fi
-      # No Apple signing yet: the .ipa must be signed (e.g. with AltStore,
-      # Sideloadly or Xcode) before it installs. See docs/releases.md.
-      - name: Build
+      # Always built, for people who sign it themselves (e.g. Sideloadly).
+      # Push doesn't work in a build re-signed with someone else's Apple ID.
+      # Built before the signing setup touches the Xcode project.
+      - name: Build unsigned .ipa
         run: |
           flutter build ios --release --no-codesign \
             --build-name=${{ needs.version.outputs.name }} \
@@ -224,6 +233,102 @@ jobs:
           mkdir -p dist Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
           zip -qr "dist/dampchat-${{ needs.version.outputs.tag }}-ios-unsigned.ipa" Payload
+      # Signed build (with push) too when the certificate, profile and team
+      # are set. See docs/releases.md#ios.
+      - name: Set up signing
+        id: signing
+        run: |
+          if [ -z "$IOS_CERTIFICATE_P12_BASE64" ] || [ -z "$IOS_PROVISIONING_PROFILE_BASE64" ] || [ -z "$IOS_TEAM_ID" ]; then
+            echo "::warning::iOS signing secrets not set: only the unsigned .ipa is built (no push)."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Certificate into a throwaway keychain that codesign can use.
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(uuidgen)
+          echo "$IOS_CERTIFICATE_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -P "$IOS_CERTIFICATE_PASSWORD" \
+            -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          security find-identity -v -p codesigning "$keychain"
+
+          # Provisioning profile, where Xcode looks for it.
+          profile="$RUNNER_TEMP/profile.mobileprovision"
+          echo "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$profile"
+          security cms -D -i "$profile" > "$RUNNER_TEMP/profile.plist"
+          name=$(plutil -extract Name raw "$RUNNER_TEMP/profile.plist")
+          uuid=$(plutil -extract UUID raw "$RUNNER_TEMP/profile.plist")
+          aps=$(plutil -extract Entitlements.aps-environment raw "$RUNNER_TEMP/profile.plist" 2>/dev/null || true)
+          if [ -z "$aps" ]; then
+            echo "::error::Provisioning profile '$name' has no Push Notifications. Turn on Push Notifications for the App ID, then regenerate and download the profile."
+            exit 1
+          fi
+          if plutil -extract ProvisionedDevices raw "$RUNNER_TEMP/profile.plist" > /dev/null 2>&1; then
+            method=release-testing   # Ad Hoc profile: installs on the listed devices
+          else
+            method=app-store-connect # App Store profile: TestFlight
+          fi
+          for dir in "$HOME/Library/MobileDevice/Provisioning Profiles" \
+                     "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$dir"
+            cp "$profile" "$dir/$uuid.mobileprovision"
+          done
+          echo "Profile '$name' ($method), aps-environment=$aps"
+
+          # Distribution builds use the production APNs environment.
+          plutil -replace aps-environment -string "$aps" ios/Runner/Runner.entitlements
+          python3 ios/ci/use_manual_signing.py "$IOS_TEAM_ID" "$name"
+          METHOD="$method" PROFILE="$name" python3 - <<'PY'
+          import os, plistlib
+          options = {
+              "method": os.environ["METHOD"],
+              "teamID": os.environ["IOS_TEAM_ID"],
+              "signingStyle": "manual",
+              "signingCertificate": "Apple Distribution",
+              "provisioningProfiles": {"com.dampchat.dampchat": os.environ["PROFILE"]},
+              "manageAppVersionAndBuildNumber": False,
+          }
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "ExportOptions.plist"), "wb") as f:
+              plistlib.dump(options, f)
+          PY
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+          echo "method=$method" >> "$GITHUB_OUTPUT"
+      - name: Build signed .ipa
+        if: steps.signing.outputs.signed == 'true'
+        run: |
+          flutter build ipa --release \
+            --export-options-plist="$RUNNER_TEMP/ExportOptions.plist" \
+            --build-name=${{ needs.version.outputs.name }} \
+            --build-number=${{ needs.version.outputs.number }} \
+            --dart-define=KLIPY_API_KEY="$KLIPY_API_KEY" \
+            --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL" \
+            --dart-define=LIVEKIT_SERVICE_URL="$LIVEKIT_SERVICE_URL"
+          mkdir -p dist
+          cp build/ios/ipa/*.ipa "dist/dampchat-${{ needs.version.outputs.tag }}-ios.ipa"
+          # Check the app really carries the push entitlement.
+          unzip -q -o build/ios/ipa/*.ipa -d "$RUNNER_TEMP/ipa"
+          codesign -d --entitlements - --xml "$RUNNER_TEMP"/ipa/Payload/*.app | plutil -p - | grep aps-environment
+      - name: Upload to TestFlight
+        if: steps.signing.outputs.method == 'app-store-connect'
+        run: |
+          if [ -z "$APP_STORE_CONNECT_KEY_BASE64" ] || [ -z "$APP_STORE_CONNECT_KEY_ID" ] || [ -z "$APP_STORE_CONNECT_ISSUER_ID" ]; then
+            echo "::warning::App Store Connect API key not set: not uploading to TestFlight. Upload dist/*.ipa yourself (e.g. Transporter) or add the key."
+            exit 0
+          fi
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          echo "$APP_STORE_CONNECT_KEY_BASE64" | base64 --decode > "$HOME/.appstoreconnect/private_keys/AuthKey_$APP_STORE_CONNECT_KEY_ID.p8"
+          xcrun altool --upload-app --type ios \
+            --file "dist/dampchat-${{ needs.version.outputs.tag }}-ios.ipa" \
+            --apiKey "$APP_STORE_CONNECT_KEY_ID" \
+            --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID"
+      - name: Remove signing keychain
+        if: always() && steps.signing.outputs.signed == 'true'
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
       - uses: actions/upload-artifact@v4
         with:
           name: ios
@@ -261,7 +366,7 @@ jobs:
           | Android | ${{ needs.android.result }} |
           | Windows | ${{ needs.windows.result }} |
           | Linux | ${{ needs.linux.result }} |
-          | iOS (unsigned) | ${{ needs.ios.result }} |"
+          | iOS | ${{ needs.ios.result }} |"
           gh release create "$TAG" "${files[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \

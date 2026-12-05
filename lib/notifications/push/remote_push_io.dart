@@ -120,7 +120,11 @@ class _AndroidPush extends RemotePush {
     _distributor = await _up.getDistributor();
     notifyListeners();
     // The UnifiedPush spec asks apps to register again on every start.
-    if (!background && prefs.showOnDevice) await enable();
+    // Before sign-in there is no homeserver to register with; the
+    // notification service calls enable() again once the user logs in.
+    if (!background && prefs.showOnDevice && client.isLogged()) {
+      await enable();
+    }
   }
 
   /// Installs from before the provider was stored: keep what they had.
@@ -167,6 +171,7 @@ class _AndroidPush extends RemotePush {
 
   @override
   Future<void> enable() => _serial(() async {
+    if (!client.isLogged()) return;
     try {
       switch (_provider) {
         case PushProvider.firebase:
@@ -343,6 +348,9 @@ class _FirebaseOnlyPush extends RemotePush {
   @override
   Future<void> enable() async {
     if (!fcm.available) return;
+    // Not signed in yet: the notification service calls enable() again
+    // after login.
+    if (!fcm.client.isLogged()) return;
     try {
       await fcm.enable();
       _registered = true;
