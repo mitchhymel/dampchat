@@ -56,6 +56,9 @@ rooms.
 - **GIF search** in the composer through KLIPY.
 - **Reactions** with an emoji picker and recent emoji, **replies**,
   **pinned messages**, and **threads** (create, reply and view).
+- **Edit your sent messages** (in rooms and threads) from the hover toolbar,
+  the long-press menu, or Up arrow in an empty composer on desktop. Edits
+  follow the spec's `m.replace` and show "(edited)" to everyone.
 - **Custom emoji and stickers** from MSC2545 image packs: upload your own
   packs for a room or space, use them in messages and reactions, with
   `:shortcode:` autocomplete. Double-tap a message to react with your chosen
@@ -99,7 +102,6 @@ including the Sygnal push gateway in [deploy/sygnal](deploy/sygnal).
 
 ## Not done yet
 
-- Editing sent messages.
 - Background push on Windows and web (they only notify while the app is
   running), and push for unsigned (sideloaded) iOS builds.
 - QR code verification (emoji verification works).

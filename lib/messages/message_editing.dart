@@ -1,0 +1,152 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
+
+import '../formatting/send_formatted.dart';
+import '../theme/dampchat_theme.dart';
+import 'message_text.dart';
+
+/// Whether the user can edit [event]: one of their own text messages
+/// (plain, /me or notice) that has reached the server and wasn't removed.
+bool canEditMessage(Event event) =>
+    event.senderId == event.room.client.userID &&
+    event.type == EventTypes.Message &&
+    !event.redacted &&
+    event.status.isSent &&
+    event.relationshipType != RelationshipTypes.edit &&
+    const {
+      MessageTypes.Text,
+      MessageTypes.Emote,
+      MessageTypes.Notice,
+    }.contains(event.messageType) &&
+    event.room.canSendDefaultMessages;
+
+/// The latest valid edit of [event] (one by its sender), or null when it
+/// was never edited.
+Event? latestEdit(Event event, Timeline timeline) {
+  if (!event.hasAggregatedEvents(timeline, RelationshipTypes.edit)) {
+    return null;
+  }
+  final edits = event
+      .aggregatedEvents(timeline, RelationshipTypes.edit)
+      .where(
+        (e) =>
+            e.senderId == event.senderId &&
+            e.type == EventTypes.Message &&
+            !e.redacted,
+      )
+      .toList();
+  if (edits.isEmpty) return null;
+  edits.sort((a, b) => a.originServerTs.compareTo(b.originServerTs));
+  return edits.last;
+}
+
+/// The user's newest message among [newestFirst] that they can edit, for
+/// Up arrow in an empty composer.
+Event? lastEditable(Iterable<Event> newestFirst) =>
+    newestFirst.where(canEditMessage).firstOrNull;
+
+/// The composer's edit mode: which message is being edited, and the draft
+/// that was in the composer before, which comes back when editing ends.
+class ComposerEdit {
+  final TextEditingController input;
+
+  ComposerEdit(this.input);
+
+  /// The message being edited (the original event, not its latest edit).
+  Event? event;
+  TextEditingValue? _draft;
+
+  bool get active => event != null;
+
+  /// Puts [original]'s current text in the composer.
+  void start(Event original, Timeline timeline) {
+    if (event == null) _draft = input.value;
+    event = original;
+    final text = original.getDisplayEvent(timeline).body;
+    input.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  /// Leaves edit mode and restores the earlier draft.
+  void end() {
+    event = null;
+    input.value = _draft ?? TextEditingValue.empty;
+    _draft = null;
+  }
+
+  /// Sends the composer's [text] as an edit (unless it's unchanged) and
+  /// leaves edit mode. Empty text does nothing: removing is its own action.
+  bool save(String text, Timeline timeline) {
+    final original = event;
+    if (original == null || text.trim().isEmpty) return false;
+    final previous = original.getDisplayEvent(timeline);
+    if (text != previous.body) {
+      sendMarkdownEdit(original.room, original, text, previous: previous);
+    }
+    end();
+    return true;
+  }
+}
+
+/// Above the composer while editing: what's being edited and a button to
+/// cancel.
+class EditBar extends StatelessWidget {
+  final Event event;
+  final Timeline timeline;
+  final VoidCallback onCancel;
+
+  const EditBar({
+    required this.event,
+    required this.timeline,
+    required this.onCancel,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: c.selected)),
+      ),
+      padding: const EdgeInsets.fromLTRB(14, 2, 2, 2),
+      child: Row(
+        children: [
+          Icon(Icons.edit_outlined, size: 16, color: c.accent),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: 'Editing message',
+                    style: TextStyle(
+                      color: c.accent,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  TextSpan(
+                    text: '  ${eventSnippet(event.getDisplayEvent(timeline))}',
+                  ),
+                ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: c.muted, fontSize: 13),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Cancel edit',
+            visualDensity: VisualDensity.compact,
+            iconSize: 18,
+            color: c.muted,
+            onPressed: onCancel,
+            icon: const Icon(Icons.close),
+          ),
+        ],
+      ),
+    );
+  }
+}

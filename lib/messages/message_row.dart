@@ -18,6 +18,7 @@ import '../settings/media_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 import 'message_actions_sheet.dart';
+import 'message_editing.dart';
 import 'message_text.dart';
 import 'quick_reaction.dart';
 import 'reactions.dart';
@@ -47,6 +48,10 @@ class MessageListScope {
   /// hides "Send message" there.
   final ValueChanged<String>? onOpenRoom;
 
+  /// Puts one of the user's own messages in the composer to edit. Null
+  /// hides "Edit".
+  final ValueChanged<Event>? onEdit;
+
   const MessageListScope({
     required this.timeline,
     required this.onReply,
@@ -54,7 +59,11 @@ class MessageListScope {
     required this.onJumpTo,
     this.onMention,
     this.onOpenRoom,
+    this.onEdit,
   });
+
+  /// Whether "Edit" is offered for [event].
+  bool canEdit(Event event) => onEdit != null && canEditMessage(event);
 
   /// Opens the profile sheet of a message's sender.
   void showSender(BuildContext context, Event event) => showUserSheet(
@@ -339,12 +348,15 @@ class _MessageRowState extends State<MessageRow> {
           message: 'Pinned',
           child: Icon(Icons.push_pin, size: 13, color: c.muted),
         ),
-      if (event.hasAggregatedEvents(timeline, RelationshipTypes.edit))
-        Padding(
-          padding: const EdgeInsets.only(left: 4, top: 3),
-          child: Text(
-            '(edited)',
-            style: TextStyle(color: c.muted, fontSize: 11),
+      if (latestEdit(event, timeline) case final edit?)
+        Tooltip(
+          message: 'Edited ${_editedTime(context, edit.originServerTs)}',
+          child: Padding(
+            padding: const EdgeInsets.only(left: 4, top: 3),
+            child: Text(
+              '(edited)',
+              style: TextStyle(color: c.muted, fontSize: 11),
+            ),
           ),
         ),
       if (event.status.isError)
@@ -681,6 +693,15 @@ class _MessageCard extends StatelessWidget {
   }
 }
 
+/// When a message was edited, e.g. "today at 14:05" or "3 Dec at 09:12".
+String _editedTime(BuildContext context, DateTime time) {
+  final local = MaterialLocalizations.of(context);
+  final t = local.formatTimeOfDay(TimeOfDay.fromDateTime(time));
+  final now = DateTime.now();
+  if (sameDay(time, now)) return 'today at $t';
+  return '${local.formatShortMonthDay(time)} at $t';
+}
+
 /// Quick actions floating over the top right of a hovered message.
 class _HoverToolbar extends StatelessWidget {
   final Event event;
@@ -721,6 +742,8 @@ class _HoverToolbar extends StatelessWidget {
             ),
           if (room.canSendDefaultMessages)
             button('Reply', Icons.reply, () => scope.onReply(event)),
+          if (scope.canEdit(event))
+            button('Edit', Icons.edit_outlined, () => scope.onEdit!(event)),
           if (scope.onOpenThread != null &&
               canStartThread(event) &&
               room.canSendDefaultMessages)

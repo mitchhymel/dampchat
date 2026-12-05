@@ -9,6 +9,7 @@ import '../formatting/markdown_editing.dart';
 import '../formatting/send_formatted.dart';
 import '../media/attachment_sender.dart';
 import '../media/gif_picker.dart';
+import '../messages/message_editing.dart';
 import '../messages/message_list.dart';
 import '../messages/message_row.dart';
 import '../messages/user_sheet.dart';
@@ -114,6 +115,9 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
 
   /// The message being replied to, shown above the composer.
   Event? _replyTo;
+
+  /// The message being edited in the composer, if any.
+  late final _edit = ComposerEdit(_input);
 
   /// Tinted for a moment after jumping to it.
   String? _highlighted;
@@ -441,9 +445,24 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
   }
 
   void _reply(Event event) {
-    setState(() => _replyTo = event);
+    setState(() {
+      if (_edit.active) _edit.end();
+      _replyTo = event;
+    });
     _focus.requestFocus();
   }
+
+  void _startEdit(Event event) {
+    final timeline = _timeline;
+    if (timeline == null) return;
+    setState(() {
+      _replyTo = null;
+      _edit.start(event, timeline);
+    });
+    _focus.requestFocus();
+  }
+
+  void _cancelEdit() => setState(_edit.end);
 
   void _mention(User user) {
     insertMention(_input, user);
@@ -453,6 +472,11 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
   void _send() {
     // Trim blank lines, but keep the first line's indentation (code).
     final text = _input.text.trimRight().replaceFirst(RegExp(r'^(\s*\n)+'), '');
+    final timeline = _timeline;
+    if (_edit.active && timeline != null) {
+      if (_edit.save(text, timeline)) setState(() {});
+      return;
+    }
     if (text.trim().isEmpty) return;
     sendMarkdownMessage(room, text, target: MessageTarget(replyTo: _replyTo));
     _input.clear();
@@ -535,7 +559,9 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
             onJumpTo: _jumpTo,
             onMention: _mention,
             onOpenRoom: widget.onOpenRoom,
+            onEdit: _startEdit,
           );
+    final editing = _edit.event;
 
     return ColoredBox(
       color: c.chat,
@@ -609,40 +635,59 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
               focusNode: _focus,
               room: room,
               onSend: _send,
-              hint: 'Message $name',
-              header: _replyTo == null
+              hint: editing != null ? 'Edit message' : 'Message $name',
+              editing: editing != null,
+              onEditLast: () {
+                final last = lastEditable(events);
+                if (last != null) _startEdit(last);
+              },
+              header: editing != null && timeline != null
+                  ? EditBar(
+                      event: editing,
+                      timeline: timeline,
+                      onCancel: _cancelEdit,
+                    )
+                  : _replyTo == null
                   ? null
                   : ReplyBar(
                       event: _replyTo!,
                       onCancel: () => setState(() => _replyTo = null),
                     ),
-              onEscape: _replyTo == null
+              onEscape: editing != null
+                  ? _cancelEdit
+                  : _replyTo == null
                   ? null
                   : () => setState(() => _replyTo = null),
-              onAttach: (kind) => pickAndSendAttachments(
-                context,
-                room,
-                kind,
-                target: MessageTarget(replyTo: _replyTo),
-              ),
-              onGif: (gif) async {
-                await sendGifLink(
-                  context,
-                  room,
-                  gif,
-                  target: MessageTarget(replyTo: _replyTo),
-                );
-                if (_replyTo != null && mounted) {
-                  setState(() => _replyTo = null);
-                }
-              },
-              onImage: (bytes, name) => sendInsertedImage(
-                context,
-                room,
-                bytes,
-                name,
-                target: MessageTarget(replyTo: _replyTo),
-              ),
+              onAttach: editing != null
+                  ? null
+                  : (kind) => pickAndSendAttachments(
+                      context,
+                      room,
+                      kind,
+                      target: MessageTarget(replyTo: _replyTo),
+                    ),
+              onGif: editing != null
+                  ? null
+                  : (gif) async {
+                      await sendGifLink(
+                        context,
+                        room,
+                        gif,
+                        target: MessageTarget(replyTo: _replyTo),
+                      );
+                      if (_replyTo != null && mounted) {
+                        setState(() => _replyTo = null);
+                      }
+                    },
+              onImage: editing != null
+                  ? null
+                  : (bytes, name) => sendInsertedImage(
+                      context,
+                      room,
+                      bytes,
+                      name,
+                      target: MessageTarget(replyTo: _replyTo),
+                    ),
             ),
         ],
       ),

@@ -50,6 +50,13 @@ class MessageInput extends StatefulWidget {
   /// in the emoji button and in the suggestions while typing `:name`.
   final Room? room;
 
+  /// Up arrow in an empty composer (desktop), e.g. to edit the user's last
+  /// message. Null turns it off.
+  final VoidCallback? onEditLast;
+
+  /// Editing a sent message: the send button saves instead.
+  final bool editing;
+
   const MessageInput({
     required this.controller,
     required this.onSend,
@@ -61,6 +68,8 @@ class MessageInput extends StatefulWidget {
     this.focusNode,
     this.onEscape,
     this.room,
+    this.onEditLast,
+    this.editing = false,
     super.key,
   });
 
@@ -92,7 +101,16 @@ class _MessageInputState extends State<MessageInput> {
   void initState() {
     super.initState();
     _controller.addListener(_updateSuggestions);
+    _controller.addListener(_updateEmpty);
     _focus.addListener(_onFocusChange);
+  }
+
+  /// Whether the text is empty, which turns Up arrow into "edit last".
+  late bool _empty = _controller.text.isEmpty;
+
+  void _updateEmpty() {
+    final empty = _controller.text.isEmpty;
+    if (empty != _empty) setState(() => _empty = empty);
   }
 
   void _onFocusChange() {
@@ -188,7 +206,9 @@ class _MessageInputState extends State<MessageInput> {
     super.didUpdateWidget(old);
     if (old.controller != widget.controller) {
       old.controller.removeListener(_updateSuggestions);
+      old.controller.removeListener(_updateEmpty);
       widget.controller.addListener(_updateSuggestions);
+      widget.controller.addListener(_updateEmpty);
     }
   }
 
@@ -312,6 +332,7 @@ class _MessageInputState extends State<MessageInput> {
   @override
   void dispose() {
     _controller.removeListener(_updateSuggestions);
+    _controller.removeListener(_updateEmpty);
     _focus.removeListener(_onFocusChange);
     _ownFocus?.dispose();
     super.dispose();
@@ -382,6 +403,8 @@ class _MessageInputState extends State<MessageInput> {
       },
     } else if (widget.onEscape != null)
       const SingleActivator(LogicalKeyboardKey.escape): widget.onEscape!,
+    if (!_touchFirst && _empty && widget.onEditLast != null)
+      const SingleActivator(LogicalKeyboardKey.arrowUp): widget.onEditLast!,
     if (!_touchFirst && _suggestions.isEmpty) ...{
       const SingleActivator(LogicalKeyboardKey.enter): widget.onSend,
       const SingleActivator(LogicalKeyboardKey.numpadEnter): widget.onSend,
@@ -390,13 +413,15 @@ class _MessageInputState extends State<MessageInput> {
   };
 
   /// Ctrl/Cmd+V sends an image on the clipboard instead of pasting text.
-  Widget _withImagePaste(Widget field) {
-    if (widget.onImage == null || !ClipboardImages.supported) return field;
-    return Actions(
-      actions: {PasteTextIntent: _ImagePasteAction(_pasteImage)},
-      child: field,
-    );
-  }
+  /// Always wrapped (with no actions when off), so turning image paste off
+  /// while editing a message doesn't rebuild the field and drop its focus.
+  Widget _withImagePaste(Widget field) => Actions(
+    actions: {
+      if (widget.onImage != null && ClipboardImages.supported)
+        PasteTextIntent: _ImagePasteAction(_pasteImage),
+    },
+    child: field,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -449,7 +474,10 @@ class _MessageInputState extends State<MessageInput> {
                   children: [
                     if (widget.onAttach != null)
                       _AttachButton(onAttach: widget.onAttach!),
+                    // Keyed, so the field (and its focus) survives the
+                    // buttons around it coming and going while editing.
                     Expanded(
+                      key: const ValueKey('composer-text'),
                       child: CallbackShortcuts(
                         bindings: _shortcuts,
                         child: _withImagePaste(
@@ -519,8 +547,11 @@ class _MessageInputState extends State<MessageInput> {
                     ),
                     TextFieldTapRegion(
                       child: IconButton(
-                        tooltip: 'Send',
-                        icon: Icon(Icons.send_rounded, color: c.muted),
+                        tooltip: widget.editing ? 'Save edit' : 'Send',
+                        icon: Icon(
+                          widget.editing ? Icons.check : Icons.send_rounded,
+                          color: widget.editing ? c.accent : c.muted,
+                        ),
                         onPressed: widget.onSend,
                       ),
                     ),
