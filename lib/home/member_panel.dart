@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../messages/user_sheet.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 
@@ -9,7 +10,10 @@ import '../widgets/mxc_avatar.dart';
 class MemberPanel extends StatefulWidget {
   final Room room;
 
-  const MemberPanel({required this.room, super.key});
+  /// Opens a room, e.g. a direct chat from a member's profile sheet.
+  final ValueChanged<String>? onOpenRoom;
+
+  const MemberPanel({required this.room, this.onOpenRoom, super.key});
 
   @override
   State<MemberPanel> createState() => _MemberPanelState();
@@ -78,7 +82,8 @@ class _MemberPanelState extends State<MemberPanel> {
                       ),
                     ),
                   ),
-                  for (final u in users) _MemberTile(user: u),
+                  for (final u in users)
+                    _MemberTile(user: u, onOpenRoom: widget.onOpenRoom),
                 ],
             ],
           );
@@ -90,8 +95,9 @@ class _MemberPanelState extends State<MemberPanel> {
 
 class _MemberTile extends StatelessWidget {
   final User user;
+  final ValueChanged<String>? onOpenRoom;
 
-  const _MemberTile({required this.user});
+  const _MemberTile({required this.user, this.onOpenRoom});
 
   @override
   Widget build(BuildContext context) {
@@ -103,7 +109,12 @@ class _MemberTile extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(6),
         hoverColor: c.hover,
-        onTap: () {},
+        onTap: () => showUserSheet(
+          context,
+          room: user.room,
+          userId: user.id,
+          onOpenRoom: onOpenRoom,
+        ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           child: Row(

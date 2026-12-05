@@ -14,6 +14,7 @@ import '../widgets/message_input.dart';
 import '../widgets/mxc_avatar.dart';
 import 'message_list.dart';
 import 'message_row.dart';
+import 'user_sheet.dart';
 import 'message_text.dart';
 import 'reply_bar.dart';
 import 'typing.dart';
@@ -463,11 +464,15 @@ class ThreadPage extends StatefulWidget {
   /// Fires whenever the room's timeline changes.
   final Listenable updates;
 
+  /// Opens another room (a direct chat from someone's profile sheet).
+  final ValueChanged<String>? onOpenRoom;
+
   const ThreadPage({
     required this.room,
     required this.root,
     required this.timeline,
     required this.updates,
+    this.onOpenRoom,
     super.key,
   });
 
@@ -596,6 +601,11 @@ class _ThreadPageState extends State<ThreadPage> {
       },
       onOpenThread: null,
       onJumpTo: _jumpTo,
+      onMention: (user) {
+        insertMention(_input, user);
+        _focus.requestFocus();
+      },
+      onOpenRoom: widget.onOpenRoom,
     );
     final count = threadInfo(root, timeline).count;
 

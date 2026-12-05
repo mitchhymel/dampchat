@@ -11,6 +11,7 @@ import '../media/attachment_sender.dart';
 import '../media/gif_picker.dart';
 import '../messages/message_list.dart';
 import '../messages/message_row.dart';
+import '../messages/user_sheet.dart';
 import '../messages/pinned_messages.dart';
 import '../messages/read_receipts.dart';
 import '../messages/reply_bar.dart';
@@ -72,9 +73,14 @@ class RoomView extends StatefulWidget {
   /// A message to scroll to, e.g. a search result.
   final JumpRequest? jumpTo;
 
+  /// Opens another room, e.g. a direct chat started from someone's
+  /// profile sheet.
+  final ValueChanged<String>? onOpenRoom;
+
   const RoomView({
     required this.room,
     required this.onLeft,
+    this.onOpenRoom,
     this.onSearch,
     this.jumpTo,
     this.leading,
@@ -400,8 +406,13 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     setState(() => _serverHasThreads = true);
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) =>
-            ThreadPage(room: room, root: root, timeline: t, updates: _updates),
+        builder: (_) => ThreadPage(
+          room: room,
+          root: root,
+          timeline: t,
+          updates: _updates,
+          onOpenRoom: widget.onOpenRoom,
+        ),
       ),
     );
   }
@@ -431,6 +442,11 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
 
   void _reply(Event event) {
     setState(() => _replyTo = event);
+    _focus.requestFocus();
+  }
+
+  void _mention(User user) {
+    insertMention(_input, user);
     _focus.requestFocus();
   }
 
@@ -517,6 +533,8 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
             onReply: _reply,
             onOpenThread: _openThread,
             onJumpTo: _jumpTo,
+            onMention: _mention,
+            onOpenRoom: widget.onOpenRoom,
           );
 
     return ColoredBox(

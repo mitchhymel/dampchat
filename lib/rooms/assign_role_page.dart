@@ -96,7 +96,7 @@ class _AssignRolePageState extends State<AssignRolePage> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _RoleSheet(
+      builder: (_) => RoleSheet(
         room: room,
         user: user,
         current: _levelOf(user.id),
@@ -296,26 +296,27 @@ class _RoleChip extends StatelessWidget {
 }
 
 /// Bottom sheet with the roles you can give [user]. Pops with the level.
-class _RoleSheet extends StatefulWidget {
+class RoleSheet extends StatefulWidget {
   final Room room;
   final User user;
   final int current;
   final int own;
   final bool isMe;
 
-  const _RoleSheet({
+  const RoleSheet({
     required this.room,
     required this.user,
     required this.current,
     required this.own,
     required this.isMe,
+    super.key,
   });
 
   @override
-  State<_RoleSheet> createState() => _RoleSheetState();
+  State<RoleSheet> createState() => _RoleSheetState();
 }
 
-class _RoleSheetState extends State<_RoleSheet> {
+class _RoleSheetState extends State<RoleSheet> {
   static const _presets = [
     (0, 'Member', 'Can do what everyone can do'),
     (50, 'Moderator', 'Usually can remove, ban and delete messages'),

@@ -141,6 +141,7 @@ class _HomePageState extends State<HomePage> {
       }
     });
     _scaffoldKey.currentState?.closeDrawer();
+    _scaffoldKey.currentState?.closeEndDrawer();
   }
 
   /// The pending jump for [room], if any.
@@ -271,7 +272,10 @@ class _HomePageState extends State<HomePage> {
       // Members open from the room header's overflow menu, not a swipe.
       endDrawerEnableOpenDragGesture: false,
       endDrawer: room != null && !inlineMembers
-          ? Drawer(width: 240, child: MemberPanel(room: room))
+          ? Drawer(
+              width: 240,
+              child: MemberPanel(room: room, onOpenRoom: _openRoomById),
+            )
           : null,
       body: Row(
         children: [
@@ -283,6 +287,7 @@ class _HomePageState extends State<HomePage> {
                     key: ValueKey(room.id),
                     room: room,
                     onLeft: _closeRoom,
+                    onOpenRoom: _openRoomById,
                     onSearch: () => _openSearch(room: room),
                     jumpTo: _jumpFor(room),
                     membersShown: inlineMembers && _membersOpen,
@@ -293,7 +298,7 @@ class _HomePageState extends State<HomePage> {
           ),
           if (room != null && inlineMembers && _membersOpen) ...[
             VerticalDivider(width: 1, color: c.divider),
-            MemberPanel(room: room),
+            MemberPanel(room: room, onOpenRoom: _openRoomById),
           ],
         ],
       ),
@@ -320,11 +325,15 @@ class _HomePageState extends State<HomePage> {
       child: Scaffold(
         key: _scaffoldKey,
         endDrawerEnableOpenDragGesture: false,
-        endDrawer: Drawer(width: 260, child: MemberPanel(room: room)),
+        endDrawer: Drawer(
+          width: 260,
+          child: MemberPanel(room: room, onOpenRoom: _openRoomById),
+        ),
         body: RoomView(
           key: ValueKey(room.id),
           room: room,
           onLeft: _closeRoom,
+          onOpenRoom: _openRoomById,
           onSearch: () => _openSearch(room: room),
           jumpTo: _jumpFor(room),
           leading: IconButton(
