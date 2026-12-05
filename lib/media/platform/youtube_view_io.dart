@@ -157,7 +157,7 @@ Future<String>? _windowsSetup;
 
 /// WebView2 needs a real https page for YouTube to accept the embed, so
 /// the player page is written to a folder that WebView2 serves as
-/// https://<playerHost>/. Also lets videos start without a click inside
+/// `https://<playerHost>/`. Also lets videos start without a click inside
 /// the webview (the click was on our play button) and keeps WebView2's
 /// data in the app's own folder.
 Future<String> _setUpWindows() => _windowsSetup ??= () async {

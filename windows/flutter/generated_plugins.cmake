@@ -10,6 +10,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   livekit_client
   url_launcher_windows
   video_player_win
+  webview_flutter_windows
   window_to_front
 )
 
