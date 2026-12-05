@@ -200,7 +200,8 @@ secret):
 
 ```bash
 mkdir -p ~/dampchat-signing && cd ~/dampchat-signing
-openssl req -new -newkey rsa:2048 -nodes -keyout distribution.key \
+# MSYS_NO_PATHCONV stops Git Bash turning "/CN=..." into a Windows path.
+MSYS_NO_PATHCONV=1 openssl req -new -newkey rsa:2048 -nodes -keyout distribution.key \
   -out distribution.csr -subj "/CN=dampchat distribution/C=US"
 ```
 
