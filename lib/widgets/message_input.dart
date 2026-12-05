@@ -9,6 +9,7 @@ import '../formatting/links.dart';
 import '../formatting/markdown_editing.dart';
 
 import '../media/attachment_sender.dart';
+import '../media/clipboard_files.dart';
 import '../media/clipboard_image.dart';
 import '../media/gif_picker.dart';
 import '../messages/emoji_picker.dart';
@@ -31,6 +32,11 @@ class MessageInput extends StatefulWidget {
   /// Sends an image the keyboard inserted (Android GIF and sticker
   /// keyboards) or that was pasted (iOS, Windows). Null turns both off.
   final Future<void> Function(Uint8List bytes, String name)? onImage;
+
+  /// Sends files pasted into the composer (copied in Explorer on Windows,
+  /// or any file or screenshot pasted in the browser). Null turns file
+  /// paste off.
+  final Future<void> Function(List<AttachmentSource> files)? onFiles;
 
   /// Sends a GIF picked from the GIF button's search. Null hides the
   /// button.
@@ -63,6 +69,7 @@ class MessageInput extends StatefulWidget {
     this.hint = 'Message',
     this.onAttach,
     this.onImage,
+    this.onFiles,
     this.onGif,
     this.header,
     this.focusNode,
@@ -97,9 +104,16 @@ class _MessageInputState extends State<MessageInput> {
   /// offer "Paste image". Checked when the field is focused or tapped.
   bool _clipboardHasImage = false;
 
+  /// Whether the clipboard holds copied files, for "Paste files".
+  bool _clipboardHasFiles = false;
+
+  /// Stops the browser paste listener (web).
+  late final VoidCallback _stopPasteListener;
+
   @override
   void initState() {
     super.initState();
+    _stopPasteListener = listenForPastedFiles(_onBrowserPaste);
     _controller.addListener(_updateSuggestions);
     _controller.addListener(_updateEmpty);
     _focus.addListener(_onFocusChange);
@@ -118,11 +132,26 @@ class _MessageInputState extends State<MessageInput> {
   }
 
   Future<void> _checkClipboard() async {
-    if (widget.onImage == null || !ClipboardImages.supported) return;
-    final has = await ClipboardImages.hasImage();
-    if (mounted && has != _clipboardHasImage) {
-      setState(() => _clipboardHasImage = has);
+    final files = widget.onFiles != null && await clipboardHasFiles();
+    final image =
+        widget.onImage != null &&
+        ClipboardImages.supported &&
+        await ClipboardImages.hasImage();
+    if (mounted &&
+        (image != _clipboardHasImage || files != _clipboardHasFiles)) {
+      setState(() {
+        _clipboardHasImage = image;
+        _clipboardHasFiles = files;
+      });
     }
+  }
+
+  /// Files pasted in the browser: sent if this composer has focus.
+  bool _onBrowserPaste(List<AttachmentSource> files) {
+    final onFiles = widget.onFiles;
+    if (onFiles == null || !_focus.hasFocus) return false;
+    onFiles(files);
+    return true;
   }
 
   /// A GIF or sticker from the keyboard (Android).
@@ -143,9 +172,17 @@ class _MessageInputState extends State<MessageInput> {
     onImage(data, '$kind-${DateTime.now().millisecondsSinceEpoch}.$ext');
   }
 
-  /// Sends the clipboard's image, or pastes a GIF link as text. False when
-  /// the clipboard has no image, so ordinary text paste should run.
+  /// Sends the clipboard's files or image, or pastes a GIF link as text.
+  /// False when the clipboard has neither, so ordinary text paste runs.
   Future<bool> _pasteImage({bool evenWithText = false}) async {
+    final onFiles = widget.onFiles;
+    if (onFiles != null) {
+      final files = await readClipboardFiles();
+      if (files.isNotEmpty) {
+        await onFiles(files);
+        return true;
+      }
+    }
     final onImage = widget.onImage;
     if (onImage == null) return false;
     final pasted = await ClipboardImages.read(evenWithText: evenWithText);
@@ -173,7 +210,9 @@ class _MessageInputState extends State<MessageInput> {
   }
 
   Widget _contextMenu(BuildContext context, EditableTextState state) {
-    if (!_clipboardHasImage || widget.onImage == null) {
+    final files = _clipboardHasFiles && widget.onFiles != null;
+    final image = _clipboardHasImage && widget.onImage != null;
+    if (!files && !image) {
       return AdaptiveTextSelectionToolbar.editableText(
         editableTextState: state,
       );
@@ -183,15 +222,24 @@ class _MessageInputState extends State<MessageInput> {
       buttonItems: [
         ...state.contextMenuButtonItems,
         ContextMenuButtonItem(
-          label: 'Paste image',
+          label: files ? 'Paste files' : 'Paste image',
           onPressed: () {
             state.hideToolbar();
             final messenger = ScaffoldMessenger.maybeOf(this.context);
             _pasteImage(evenWithText: true).then((ok) {
               if (!ok && mounted) {
-                setState(() => _clipboardHasImage = false);
+                setState(() {
+                  _clipboardHasImage = false;
+                  _clipboardHasFiles = false;
+                });
                 messenger?.showSnackBar(
-                  const SnackBar(content: Text('No image on the clipboard')),
+                  SnackBar(
+                    content: Text(
+                      files
+                          ? 'No files on the clipboard'
+                          : 'No image on the clipboard',
+                    ),
+                  ),
                 );
               }
             });
@@ -334,6 +382,7 @@ class _MessageInputState extends State<MessageInput> {
     _controller.removeListener(_updateSuggestions);
     _controller.removeListener(_updateEmpty);
     _focus.removeListener(_onFocusChange);
+    _stopPasteListener();
     _ownFocus?.dispose();
     super.dispose();
   }
@@ -412,12 +461,14 @@ class _MessageInputState extends State<MessageInput> {
     },
   };
 
-  /// Ctrl/Cmd+V sends an image on the clipboard instead of pasting text.
+  /// Ctrl/Cmd+V sends copied files or an image on the clipboard instead of
+  /// pasting text.
   /// Always wrapped (with no actions when off), so turning image paste off
   /// while editing a message doesn't rebuild the field and drop its focus.
   Widget _withImagePaste(Widget field) => Actions(
     actions: {
-      if (widget.onImage != null && ClipboardImages.supported)
+      if ((widget.onImage != null && ClipboardImages.supported) ||
+          (widget.onFiles != null && clipboardFilesSupported))
         PasteTextIntent: _ImagePasteAction(_pasteImage),
     },
     child: field,

@@ -9,6 +9,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart' as sqflite_ffi;
 
 import '../calls/rtc_membership.dart';
 import '../emotes/image_packs.dart';
+import '../media/upload_progress.dart';
 
 const _clientName = 'dampchat';
 
@@ -36,6 +37,8 @@ Future<Client> createMatrixClient() async {
     nativeImplementations: kIsWeb
         ? NativeImplementations.dummy
         : NativeImplementationsIsolate(compute, vodozemacInit: vod.init),
+    // Reports how far attachment uploads have got, for the progress bar.
+    httpClient: ProgressHttpClient(),
     // Retry with a refresh token when the server soft-logs us out.
     onSoftLogout: (client) => client.refreshAccessToken(),
     // Image packs are needed outside the open room: a space's packs work
