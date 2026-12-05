@@ -53,6 +53,10 @@ rooms.
 - **Media**: send photos, videos and files (or paste an image); images, GIFs
   and videos show inline, with a zoomable image viewer and a video player.
   GIF links show as GIFs, with tap to play or pause.
+- **Copy image** from the message menu (right-click or long press) or the
+  image viewer's copy button puts the picture on the system clipboard. GIFs
+  stay animated where the platform allows (Windows, Android, iOS); web and
+  Linux copy a still image.
 - **GIF search** in the composer through KLIPY.
 - **Reactions** with an emoji picker and recent emoji, **replies**,
   **pinned messages**, and **threads** (create, reply and view).
