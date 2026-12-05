@@ -716,60 +716,68 @@ class _RoomHeader extends StatelessWidget {
                 radius: room.isDirectChat ? null : 8,
               ),
               const SizedBox(width: 10),
-              Flexible(
-                child: Text(
-                  room.getLocalizedDisplayname(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: c.text,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                  ),
+              // The name, icons and topic share one Expanded so the
+              // action buttons always sit at the right edge, however short
+              // the name is.
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        room.getLocalizedDisplayname(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.text,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Tooltip(
+                      message: room.encrypted
+                          ? 'End-to-end encrypted'
+                          : 'Not encrypted',
+                      child: Icon(
+                        room.encrypted ? Icons.lock : Icons.lock_open,
+                        size: 15,
+                        color: room.encrypted ? c.accent : c.muted,
+                      ),
+                    ),
+                    if (room.pushRuleState != PushRuleState.notify) ...[
+                      const SizedBox(width: 6),
+                      Tooltip(
+                        message:
+                            'Notifications: '
+                            '${pushRuleStateLabel(room.pushRuleState)}',
+                        child: Icon(
+                          pushRuleStateIcon(room.pushRuleState),
+                          size: 15,
+                          color: c.muted,
+                        ),
+                      ),
+                    ],
+                    if (topic.isNotEmpty) ...[
+                      Container(
+                        width: 1,
+                        height: 22,
+                        margin: const EdgeInsets.symmetric(horizontal: 12),
+                        color: c.selected,
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          topic,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: c.muted, fontSize: 13),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              const SizedBox(width: 6),
-              Tooltip(
-                message: room.encrypted
-                    ? 'End-to-end encrypted'
-                    : 'Not encrypted',
-                child: Icon(
-                  room.encrypted ? Icons.lock : Icons.lock_open,
-                  size: 15,
-                  color: room.encrypted ? c.accent : c.muted,
-                ),
-              ),
-              if (room.pushRuleState != PushRuleState.notify) ...[
-                const SizedBox(width: 6),
-                Tooltip(
-                  message:
-                      'Notifications: '
-                      '${pushRuleStateLabel(room.pushRuleState)}',
-                  child: Icon(
-                    pushRuleStateIcon(room.pushRuleState),
-                    size: 15,
-                    color: c.muted,
-                  ),
-                ),
-              ],
-              if (topic.isNotEmpty) ...[
-                Container(
-                  width: 1,
-                  height: 22,
-                  margin: const EdgeInsets.symmetric(horizontal: 12),
-                  color: c.selected,
-                ),
-                Expanded(
-                  flex: 2,
-                  child: Text(
-                    topic,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: c.muted, fontSize: 13),
-                  ),
-                ),
-              ] else
-                const Spacer(),
               if (room.membership == Membership.join) CallButton(room: room),
               if (onOpenPinned != null)
                 IconButton(
