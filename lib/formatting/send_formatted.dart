@@ -66,6 +66,20 @@ Future<String?> sendMarkdownMessage(
   }
   if (text.startsWith('//')) text = text.substring(1);
 
+  final content = formattedContent(room, text, replyTo: target.replyTo);
+  final relatesTo = target.relatesTo;
+  return room.sendEvent({...content, 'm.relates_to': ?relatesTo});
+}
+
+/// The content of a text message from Markdown [text]: the typed text as
+/// `body`, its Matrix HTML as `formatted_body` when there's something to
+/// format, and `m.mentions`.
+Map<String, Object?> formattedContent(
+  Room room,
+  String text, {
+  String msgtype = MessageTypes.Text,
+  Event? replyTo,
+}) {
   final html = markdownToMatrixHtml(
     text,
     // The room's, its spaces' and the user's own custom emoji.
@@ -75,17 +89,65 @@ Future<String?> sendMarkdownMessage(
   final rendered = html_parser
       .parseFragment(html.replaceAll(RegExp(r'<br ?/?>\n?'), '\n'))
       .text;
-  final relatesTo = target.relatesTo;
-  return room.sendEvent({
-    'msgtype': MessageTypes.Text,
+  return {
+    'msgtype': msgtype,
     'body': text,
     // Only when there's something to format.
     if (rendered != text) ...{
       'format': 'org.matrix.custom.html',
       'formatted_body': html,
     },
-    ...?_mentions(room, text, replyTo: target.replyTo),
-    'm.relates_to': ?relatesTo,
+    ...?_mentions(room, text, replyTo: replyTo),
+  };
+}
+
+/// Sends an edit of [original] (one of the user's own text messages) so it
+/// reads [text], per the spec's "Event replacements": the new content goes
+/// in `m.new_content`, and the outer content is a `* ` fallback for clients
+/// that don't show edits. [previous] is what the message showed before
+/// (its latest edit), so only people newly mentioned get pinged. Replies
+/// and threads stay as they were: an edit can't change relations.
+Future<String?> sendMarkdownEdit(
+  Room room,
+  Event original,
+  String text, {
+  Event? previous,
+}) {
+  final msgtype = original.messageType == MessageTypes.Emote
+      ? MessageTypes.Emote
+      : original.messageType == MessageTypes.Notice
+      ? MessageTypes.Notice
+      : MessageTypes.Text;
+  final newContent = formattedContent(room, text, msgtype: msgtype);
+  final mentions = newContent['m.mentions'] as Map<String, Object>?;
+  final before = (previous ?? original).content.tryGetMap<String, Object?>(
+    'm.mentions',
+  );
+  final hadUsers = before?.tryGetList<String>('user_ids') ?? const [];
+  final newUsers = [
+    for (final u in (mentions?['user_ids'] as List<String>?) ?? const [])
+      if (!hadUsers.contains(u)) u,
+  ];
+  final newRoom = mentions?['room'] == true && before?['room'] != true;
+  final html = newContent['formatted_body'] as String?;
+  return room.sendEvent({
+    'msgtype': msgtype,
+    'body': '* $text',
+    if (html != null) ...{
+      'format': 'org.matrix.custom.html',
+      'formatted_body': '* $html',
+    },
+    // Always present (even empty), so servers don't fall back to matching
+    // names in the body and ping everyone mentioned again.
+    'm.mentions': {
+      if (newRoom) 'room': true,
+      if (newUsers.isNotEmpty) 'user_ids': newUsers,
+    },
+    'm.new_content': newContent,
+    'm.relates_to': {
+      'rel_type': RelationshipTypes.edit,
+      'event_id': original.eventId,
+    },
   });
 }
 

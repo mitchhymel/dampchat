@@ -176,7 +176,9 @@ class _ThreadTileState extends State<ThreadTile> {
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              TextSpan(text: eventSnippet(latest)),
+                              TextSpan(
+                                text: eventSnippet(thread.info.shown ?? latest),
+                              ),
                             ],
                           ),
                           maxLines: 1,

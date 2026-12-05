@@ -12,6 +12,7 @@ import '../settings/appearance_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/message_input.dart';
 import '../widgets/mxc_avatar.dart';
+import 'message_editing.dart';
 import 'message_list.dart';
 import 'message_row.dart';
 import 'user_sheet.dart';
@@ -30,7 +31,11 @@ class ThreadInfo {
   final Event? latest;
   final bool participated;
 
-  const ThreadInfo(this.count, this.latest, this.participated);
+  /// [latest] as it reads now: its newest edit's content when it was
+  /// edited and the edit has loaded.
+  final Event? shown;
+
+  const ThreadInfo(this.count, this.latest, this.participated, [this.shown]);
 }
 
 /// Replies to [root] the timeline has loaded, newest first.
@@ -74,6 +79,9 @@ ThreadInfo threadInfo(Event root, Timeline? timeline) {
     local.length > serverCount ? local.length : serverCount,
     latest,
     participated,
+    timeline != null && latest != null && local.contains(latest)
+        ? latest.getDisplayEvent(timeline)
+        : latest,
   );
 }
 
@@ -145,7 +153,9 @@ class ThreadSummary extends StatelessWidget {
                               ),
                             ),
                             if (latest.type != EventTypes.Encrypted)
-                              TextSpan(text: eventSnippet(latest)),
+                              TextSpan(
+                                text: eventSnippet(info.shown ?? latest),
+                              ),
                           ],
                         ),
                         maxLines: 1,
@@ -486,6 +496,7 @@ class _ThreadPageState extends State<ThreadPage> {
   final _scroll = ScrollController();
   final _jumper = MessageJumper();
   Event? _replyTo;
+  late final _edit = ComposerEdit(_input);
   String? _highlighted;
   Timer? _highlightTimer;
   bool _loading = true;
@@ -545,12 +556,26 @@ class _ThreadPageState extends State<ThreadPage> {
 
   void _send() {
     final text = _input.text.trimRight().replaceFirst(RegExp(r'^(\s*\n)+'), '');
+    if (_edit.active) {
+      if (_edit.save(text, timeline)) setState(() {});
+      return;
+    }
     if (text.trim().isEmpty) return;
     sendMarkdownMessage(room, text, target: _target());
     _input.clear();
     setState(() => _replyTo = null);
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
+
+  void _startEdit(Event event) {
+    setState(() {
+      _replyTo = null;
+      _edit.start(event, timeline);
+    });
+    _focus.requestFocus();
+  }
+
+  void _cancelEdit() => setState(_edit.end);
 
   MessageTarget _target() => MessageTarget(
     replyTo: _replyTo,
@@ -596,9 +621,13 @@ class _ThreadPageState extends State<ThreadPage> {
     final scope = MessageListScope(
       timeline: timeline,
       onReply: (e) {
-        setState(() => _replyTo = e);
+        setState(() {
+          if (_edit.active) _edit.end();
+          _replyTo = e;
+        });
         _focus.requestFocus();
       },
+      onEdit: _startEdit,
       onOpenThread: null,
       onJumpTo: _jumpTo,
       onMention: (user) {
@@ -608,6 +637,7 @@ class _ThreadPageState extends State<ThreadPage> {
       onOpenRoom: widget.onOpenRoom,
     );
     final count = threadInfo(root, timeline).count;
+    final editing = _edit.event;
 
     return Scaffold(
       backgroundColor: c.chat,
@@ -679,35 +709,54 @@ class _ThreadPageState extends State<ThreadPage> {
               focusNode: _focus,
               room: room,
               onSend: _send,
-              hint: 'Reply in thread',
-              header: _replyTo == null
+              hint: editing != null ? 'Edit message' : 'Reply in thread',
+              editing: editing != null,
+              onEditLast: () {
+                final last = lastEditable([...replies, root]);
+                if (last != null) _startEdit(last);
+              },
+              header: editing != null
+                  ? EditBar(
+                      event: editing,
+                      timeline: timeline,
+                      onCancel: _cancelEdit,
+                    )
+                  : _replyTo == null
                   ? null
                   : ReplyBar(
                       event: _replyTo!,
                       onCancel: () => setState(() => _replyTo = null),
                     ),
-              onEscape: _replyTo == null
+              onEscape: editing != null
+                  ? _cancelEdit
+                  : _replyTo == null
                   ? null
                   : () => setState(() => _replyTo = null),
-              onAttach: (kind) => pickAndSendAttachments(
-                context,
-                room,
-                kind,
-                target: _target(),
-              ),
-              onGif: (gif) async {
-                await sendGifLink(context, room, gif, target: _target());
-                if (_replyTo != null && mounted) {
-                  setState(() => _replyTo = null);
-                }
-              },
-              onImage: (bytes, name) => sendInsertedImage(
-                context,
-                room,
-                bytes,
-                name,
-                target: _target(),
-              ),
+              onAttach: editing != null
+                  ? null
+                  : (kind) => pickAndSendAttachments(
+                      context,
+                      room,
+                      kind,
+                      target: _target(),
+                    ),
+              onGif: editing != null
+                  ? null
+                  : (gif) async {
+                      await sendGifLink(context, room, gif, target: _target());
+                      if (_replyTo != null && mounted) {
+                        setState(() => _replyTo = null);
+                      }
+                    },
+              onImage: editing != null
+                  ? null
+                  : (bytes, name) => sendInsertedImage(
+                      context,
+                      room,
+                      bytes,
+                      name,
+                      target: _target(),
+                    ),
             ),
         ],
       ),

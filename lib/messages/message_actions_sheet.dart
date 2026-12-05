@@ -12,7 +12,7 @@ import 'reactions.dart';
 import 'recent_emoji.dart';
 
 /// The sheet a long press (or right-click) on a message opens: the user's
-/// most used emoji to react with, then reply, reply in thread, copy text,
+/// most used emoji to react with, then reply, edit, reply in thread, copy text,
 /// pin and remove.
 Future<void> showMessageActions(
   BuildContext context,
@@ -180,6 +180,12 @@ class _MessageActionsSheet extends StatelessWidget {
                 Icons.reply,
                 'Reply',
                 () => _closeThen(context, (_) => scope.onReply(event)),
+              ),
+            if (scope.canEdit(event))
+              tile(
+                Icons.edit_outlined,
+                'Edit',
+                () => _closeThen(context, (_) => scope.onEdit!(event)),
               ),
             if (canSend && scope.onOpenThread != null && canStartThread(event))
               tile(
