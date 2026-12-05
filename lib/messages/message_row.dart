@@ -209,7 +209,10 @@ class _MessageRowState extends State<MessageRow> {
       highlighted: widget.highlighted,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [Expanded(child: text), ...trailing],
+        children: [
+          Expanded(child: text),
+          ...trailing,
+        ],
       ),
     );
     final textInCard = card && !media;
