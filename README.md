@@ -53,6 +53,10 @@ rooms.
 - **Media**: send photos, videos and files (or paste an image); images, GIFs
   and videos show inline, with a zoomable image viewer and a video player.
   GIF links show as GIFs, with tap to play or pause.
+- **Audio player**: audio files and voice messages, encrypted or not, play
+  inline with play / pause, seeking, elapsed and total time, 1× / 1.5× / 2×
+  speed and download. Voice messages from Element and FluffyChat show their
+  waveform (MSC3245/MSC3246), and only one clip plays at a time.
 - **GIF search** in the composer through KLIPY.
 - **Reactions** with an emoji picker and recent emoji, **replies**,
   **pinned messages**, and **threads** (create, reply and view).

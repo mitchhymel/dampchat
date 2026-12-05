@@ -12,7 +12,9 @@ String eventSnippet(Event event) {
     case MessageTypes.Video:
       return 'Video';
     case MessageTypes.Audio:
-      return 'Audio';
+      return event.content.containsKey('org.matrix.msc3245.voice')
+          ? 'Voice message'
+          : 'Audio';
     case MessageTypes.File:
       return 'File: ${event.body}';
   }
