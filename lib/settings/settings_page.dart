@@ -51,7 +51,7 @@ final settingsSections = <SettingsSection>[
   SettingsSection(
     id: 'media',
     title: 'Media',
-    icon: Icons.gif_box_outlined,
+    icon: Icons.perm_media_outlined,
     builder: (client) => MediaSettings(client: client),
   ),
   SettingsSection(
