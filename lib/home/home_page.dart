@@ -221,6 +221,7 @@ class _HomePageState extends State<HomePage> {
     onSearch: _openSearch,
     onSelectSpace: _selectSpace,
     onLeft: _leftRoom,
+    banner: EncryptionBanner(client: client, onTap: _openEncryption),
   );
 
   @override
@@ -259,11 +260,7 @@ class _HomePageState extends State<HomePage> {
       endDrawer: room != null && !inlineMembers
           ? Drawer(width: 240, child: MemberPanel(room: room))
           : null,
-      body: Column(
-        children: [
-          EncryptionBanner(client: client, onTap: _openEncryption),
-          Expanded(
-            child: Row(
+      body: Row(
               children: [
                 SizedBox(width: _listWidth, child: _roomList()),
                 Expanded(
@@ -289,9 +286,6 @@ class _HomePageState extends State<HomePage> {
                 ],
               ],
             ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -299,12 +293,7 @@ class _HomePageState extends State<HomePage> {
     if (room == null) {
       return Scaffold(
         key: _scaffoldKey,
-        body: Column(
-          children: [
-            EncryptionBanner(client: client, onTap: _openEncryption),
-            Expanded(child: _roomList()),
-          ],
-        ),
+        body: _roomList(),
       );
     }
     // Back (Android button or gesture) returns to the room list.
@@ -324,11 +313,7 @@ class _HomePageState extends State<HomePage> {
         key: _scaffoldKey,
         endDrawerEnableOpenDragGesture: false,
         endDrawer: Drawer(width: 260, child: MemberPanel(room: room)),
-        body: Column(
-          children: [
-            EncryptionBanner(client: client, onTap: _openEncryption),
-            Expanded(
-              child: RoomView(
+        body: RoomView(
                 key: ValueKey(room.id),
                 room: room,
                 onLeft: _closeRoom,
@@ -342,9 +327,6 @@ class _HomePageState extends State<HomePage> {
                 onToggleMembers: () =>
                     _scaffoldKey.currentState?.openEndDrawer(),
               ),
-            ),
-          ],
-        ),
       ),
     );
   }

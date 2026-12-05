@@ -29,6 +29,11 @@ class RoomListPanel extends StatelessWidget {
   /// Called after the user leaves a room from the actions sheet.
   final ValueChanged<Room> onLeft;
 
+  /// Shown between the space header and the rooms, e.g. the
+  /// verify-this-session nudge. Sits below the header so it never ends up
+  /// under the phone's status bar.
+  final Widget? banner;
+
   const RoomListPanel({
     required this.client,
     required this.spaceId,
@@ -39,6 +44,7 @@ class RoomListPanel extends StatelessWidget {
     required this.onSearch,
     required this.onSelectSpace,
     required this.onLeft,
+    this.banner,
     super.key,
   });
 
@@ -105,6 +111,7 @@ class RoomListPanel extends StatelessWidget {
                   _openSpaceSettings(context, space),
             ),
           ),
+          ?banner,
           Expanded(
             child: loading
                 ? const Center(child: CircularProgressIndicator())
