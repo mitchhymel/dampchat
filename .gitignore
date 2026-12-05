@@ -50,3 +50,8 @@ app.*.map.json
 # Firebase client configs stay local (the repo is meant to go public).
 android/app/google-services.json
 ios/Runner/GoogleService-Info.plist
+
+# Android release signing (CI writes these from secrets; see docs/releases.md).
+android/key.properties
+*.jks
+*.keystore

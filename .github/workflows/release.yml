@@ -1,0 +1,264 @@
+# Builds release versions of dampchat for Android, Windows, Linux and iOS and
+# publishes them as a GitHub Release. Runs only when started by hand
+# (Actions > Release builds > Run workflow), to save Actions minutes.
+#
+# Keys and config files come from the "Release" environment's secrets and
+# variables, never from the repo. See docs/releases.md for the list.
+name: Release builds
+
+on:
+  workflow_dispatch:
+
+# One release run at a time; a newer push waits rather than cancelling.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+  KLIPY_API_KEY: ${{ secrets.KLIPY_API_KEY }}
+  PUSH_GATEWAY_URL: ${{ vars.PUSH_GATEWAY_URL }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    name: Work out version
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.v.outputs.name }}
+      number: ${{ steps.v.outputs.number }}
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        # Version name from pubspec.yaml; the build number is the run number
+        # so Android version codes keep going up with every release.
+        run: |
+          name=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)
+          number=${{ github.run_number }}
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "tag=v$name-build.$number" >> "$GITHUB_OUTPUT"
+
+  android:
+    name: Android
+    needs: version
+    # Secrets and variables live in this environment.
+    environment: Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          # Android lint (run by release builds) needs Java 21.
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - name: Write Firebase config
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+          else
+            echo "::warning::GOOGLE_SERVICES_JSON_BASE64 not set: Android build has no Firebase push."
+          fi
+      - name: Write signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::warning::ANDROID_KEYSTORE_BASE64 not set: APK is signed with a throwaway debug key and won't update over earlier installs."
+            exit 0
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          {
+            echo "storeFile=app/upload-keystore.jks"
+            echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
+            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "keyPassword=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+          } > android/key.properties
+      - name: Build APK
+        run: |
+          flutter build apk --release \
+            --build-name=${{ needs.version.outputs.name }} \
+            --build-number=${{ needs.version.outputs.number }} \
+            --dart-define=KLIPY_API_KEY="$KLIPY_API_KEY" \
+            --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL"
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/dampchat-${{ needs.version.outputs.tag }}-android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*
+          if-no-files-found: error
+
+  windows:
+    name: Windows
+    needs: version
+    # Secrets and variables live in this environment.
+    environment: Release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: |
+          flutter build windows --release \
+            --build-name=${{ needs.version.outputs.name }} \
+            --build-number=${{ needs.version.outputs.number }} \
+            --dart-define=KLIPY_API_KEY="$KLIPY_API_KEY" \
+            --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL"
+      - name: Zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path build/windows/x64/runner/Release/* `
+            -DestinationPath "dist/dampchat-${{ needs.version.outputs.tag }}-windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+          if-no-files-found: error
+
+  linux:
+    name: Linux
+    needs: version
+    # Secrets and variables live in this environment.
+    environment: Release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # desktop_webview_window (used for single sign-on) asks pkg-config for
+      # webkit2gtk-4.0, which Ubuntu 24.04 replaced with the API-compatible
+      # 4.1. Point the old name at 4.1 so the plugin builds.
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libwebkit2gtk-4.1-dev
+          pc=/usr/lib/x86_64-linux-gnu/pkgconfig
+          sed 's/^Name:.*/Name: webkit2gtk-4.0/' $pc/webkit2gtk-4.1.pc | sudo tee $pc/webkit2gtk-4.0.pc > /dev/null
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: |
+          flutter build linux --release \
+            --build-name=${{ needs.version.outputs.name }} \
+            --build-number=${{ needs.version.outputs.number }} \
+            --dart-define=KLIPY_API_KEY="$KLIPY_API_KEY" \
+            --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL"
+          mkdir -p dist
+          tar -czf "dist/dampchat-${{ needs.version.outputs.tag }}-linux-x64.tar.gz" \
+            -C build/linux/x64/release/bundle .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
+          if-no-files-found: error
+
+  ios:
+    name: iOS (unsigned)
+    needs: version
+    # Secrets and variables live in this environment.
+    environment: Release
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - name: Write Firebase config
+        env:
+          GOOGLE_SERVICE_INFO_PLIST_BASE64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICE_INFO_PLIST_BASE64" ]; then
+            echo "$GOOGLE_SERVICE_INFO_PLIST_BASE64" | base64 --decode > ios/Runner/GoogleService-Info.plist
+          else
+            echo "::warning::GOOGLE_SERVICE_INFO_PLIST_BASE64 not set: iOS build has no Firebase push."
+          fi
+      # No Apple signing yet: the .ipa must be signed (e.g. with AltStore,
+      # Sideloadly or Xcode) before it installs. See docs/releases.md.
+      - name: Build
+        run: |
+          flutter build ios --release --no-codesign \
+            --build-name=${{ needs.version.outputs.name }} \
+            --build-number=${{ needs.version.outputs.number }} \
+            --dart-define=KLIPY_API_KEY="$KLIPY_API_KEY" \
+            --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL"
+          mkdir -p dist Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr "dist/dampchat-${{ needs.version.outputs.tag }}-ios-unsigned.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [version, android, windows, linux, ios]
+    # Publish whatever built, so one broken platform doesn't hold back the rest.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          shopt -s nullglob
+          files=(dist/*)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::No platform built, nothing to release."
+            exit 1
+          fi
+          notes="Built from ${GITHUB_SHA::7} by run #${{ github.run_number }}.
+
+          | Platform | Build |
+          |---|---|
+          | Android | ${{ needs.android.result }} |
+          | Windows | ${{ needs.windows.result }} |
+          | Linux | ${{ needs.linux.result }} |
+          | iOS (unsigned) | ${{ needs.ios.result }} |"
+          gh release create "$TAG" "${files[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "dampchat ${{ needs.version.outputs.name }} (build ${{ needs.version.outputs.number }})" \
+            --notes "$notes"
