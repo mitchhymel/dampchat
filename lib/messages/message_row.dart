@@ -161,6 +161,125 @@ class _MessageRowState extends State<MessageRow> {
     showMessageActions(context, widget.event, widget.scope);
   }
 
+  bool _isGifOnly(Event display) {
+    if (!MediaPrefs.of(display.room.client).inlineGifs) return false;
+    final plain = copyableText(display);
+    if (plain == null) return false;
+    return gifLinksIn(plain).length == 1 &&
+        plain.replaceFirst(bareUrlPattern, '').trim().isEmpty;
+  }
+
+  static const _cardAvatar = 36.0;
+
+  /// The space the name line takes in Cards style. A text card starts a
+  /// few pixels above the avatar's bottom, so the avatar overlaps its top
+  /// left corner, but the card's own top padding keeps the text clear of
+  /// it. Media and lone GIFs start below the avatar instead.
+  static const _cardOverlap = 5.0;
+
+  /// Width of the chat-coloured ring around the avatar in Cards style.
+  static const _cardRing = 2.0;
+
+  /// Cards style: no avatar column. Name and time sit next to the avatar,
+  /// and the message spans the full width underneath, the avatar
+  /// overlapping the top left corner of its card.
+  Widget _cardContent(
+    BuildContext context, {
+    required Event event,
+    required String name,
+    required Uri? avatarUrl,
+    required String? replyId,
+    required Widget header,
+    required Widget body,
+    required List<Widget> trailing,
+    required bool overlapCard,
+    required ThreadInfo? thread,
+  }) {
+    final c = DampColors.of(context);
+    final scope = widget.scope;
+    final showHeader = widget.showHeader;
+    // Card text sits 7px below the card's top (its padding), which is more
+    // than the avatar plus its ring reach into the card.
+    final headerHeight = overlapCard
+        ? _cardAvatar - _cardOverlap
+        : _cardAvatar + _cardRing + 4;
+    final column = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (showHeader)
+          SizedBox(
+            height: headerHeight,
+            child: Padding(
+              padding: const EdgeInsets.only(left: _cardAvatar + 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: header,
+                ),
+              ),
+            ),
+          ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: body),
+            ...trailing,
+          ],
+        ),
+        ReactionRow(event: event, timeline: scope.timeline),
+        if (thread != null && thread.count > 0)
+          ThreadSummary(
+            root: event,
+            info: thread,
+            onTap: () => scope.onOpenThread?.call(event),
+          ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (replyId != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 20, bottom: 4),
+            child: ReplyQuote(
+              replyId: replyId,
+              timeline: scope.timeline,
+              onTap: scope.onJumpTo,
+            ),
+          ),
+        if (!showHeader)
+          column
+        else
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              column,
+              // Painted after the card so it sits on top, ringed in the
+              // chat background so the overlap reads cleanly.
+              Positioned(
+                left: -_cardRing,
+                top: -_cardRing,
+                child: Container(
+                  padding: const EdgeInsets.all(_cardRing),
+                  decoration: BoxDecoration(
+                    color: c.chat,
+                    shape: BoxShape.circle,
+                  ),
+                  child: MxcAvatar(
+                    client: event.room.client,
+                    mxc: avatarUrl,
+                    name: name,
+                    size: _cardAvatar,
+                  ),
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
@@ -203,19 +322,39 @@ class _MessageRowState extends State<MessageRow> {
     ];
 
     // Cards style: only the text goes in the card. Avatar, name, media,
-    // GIFs, link previews, reactions and threads stay outside it.
+    // GIFs, link previews, reactions and threads stay outside it. Cards
+    // span the full width; follow-up messages show their time at the
+    // bottom right of the card on hover, as there's no avatar column.
+    final hoverTime = card && !widget.showHeader && _hover;
     Widget inCard(Widget text) => _MessageCard(
       hover: _hover,
       highlighted: widget.highlighted,
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Expanded(child: text),
-          ...trailing,
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: text),
+                ...trailing,
+              ],
+            ),
+          ),
+          if (hoverTime)
+            Padding(
+              padding: const EdgeInsets.only(left: 8, bottom: 1),
+              child: Text(
+                TimeOfDay.fromDateTime(ts).format(context),
+                style: TextStyle(color: c.muted, fontSize: 10.5),
+              ),
+            ),
         ],
       ),
     );
     final textInCard = card && !media;
+    // A message that's just a GIF link shows the GIF alone, with no card.
+    final gifOnly = textInCard && _isGifOnly(display);
 
     final body = display.type == EventTypes.Encrypted
         ? (card
@@ -245,106 +384,117 @@ class _MessageRowState extends State<MessageRow> {
         ? EdgeInsets.fromLTRB(16, startsGroup ? 12 : 2, 16, 2)
         : EdgeInsets.fromLTRB(16, startsGroup ? 12 : 1, 16, 1);
 
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final header = Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
       children: [
-        if (replyId != null)
-          Padding(
-            padding: const EdgeInsets.only(left: 20, bottom: 2),
-            child: ReplyQuote(
-              replyId: replyId,
-              timeline: timeline,
-              onTap: scope.onJumpTo,
+        Flexible(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: DampColors.avatarColor(name),
+              fontWeight: FontWeight.w600,
+              fontSize: 15,
             ),
           ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: 56,
-              child: widget.showHeader
-                  ? Align(
-                      alignment: Alignment.topLeft,
-                      child: MxcAvatar(
-                        client: event.room.client,
-                        mxc: sender.avatarUrl,
-                        name: name,
-                        size: 40,
-                      ),
-                    )
-                  : _hover
-                  ? Padding(
-                      padding: EdgeInsets.only(top: textInCard ? 10 : 3),
-                      child: Text(
-                        TimeOfDay.fromDateTime(ts).format(context),
-                        style: TextStyle(color: c.muted, fontSize: 10.5),
-                      ),
-                    )
-                  : null,
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (widget.showHeader)
-                    Padding(
-                      padding: EdgeInsets.only(bottom: card ? 4 : 2),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: DampColors.avatarColor(name),
-                                fontWeight: FontWeight.w600,
-                                fontSize: 15,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            _headerTime(context, ts),
-                            style: TextStyle(color: c.muted, fontSize: 12),
-                          ),
-                          if (pinned) ...[
-                            const SizedBox(width: 6),
-                            Tooltip(
-                              message: 'Pinned',
-                              child: Icon(
-                                Icons.push_pin,
-                                size: 13,
-                                color: c.muted,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: body),
-                      if (!textInCard) ...trailing,
-                    ],
-                  ),
-                  ReactionRow(event: event, timeline: timeline),
-                  if (thread != null && thread.count > 0)
-                    ThreadSummary(
-                      root: event,
-                      info: thread,
-                      onTap: () => scope.onOpenThread?.call(event),
-                    ),
-                ],
-              ),
-            ),
-          ],
         ),
+        const SizedBox(width: 8),
+        Text(
+          _headerTime(context, ts),
+          style: TextStyle(color: c.muted, fontSize: 12),
+        ),
+        if (pinned) ...[
+          const SizedBox(width: 6),
+          Tooltip(
+            message: 'Pinned',
+            child: Icon(Icons.push_pin, size: 13, color: c.muted),
+          ),
+        ],
       ],
     );
+
+    final content = card
+        ? _cardContent(
+            context,
+            event: event,
+            name: name,
+            avatarUrl: sender.avatarUrl,
+            replyId: replyId,
+            header: header,
+            body: body,
+            trailing: textInCard ? const [] : trailing,
+            overlapCard: textInCard && !gifOnly,
+            thread: thread,
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (replyId != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 20, bottom: 2),
+                  child: ReplyQuote(
+                    replyId: replyId,
+                    timeline: timeline,
+                    onTap: scope.onJumpTo,
+                  ),
+                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 56,
+                    child: widget.showHeader
+                        ? Align(
+                            alignment: Alignment.topLeft,
+                            child: MxcAvatar(
+                              client: event.room.client,
+                              mxc: sender.avatarUrl,
+                              name: name,
+                              size: 40,
+                            ),
+                          )
+                        : _hover
+                        ? Padding(
+                            padding: const EdgeInsets.only(top: 3),
+                            child: Text(
+                              TimeOfDay.fromDateTime(ts).format(context),
+                              style: TextStyle(color: c.muted, fontSize: 10.5),
+                            ),
+                          )
+                        : null,
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (widget.showHeader)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 2),
+                            child: header,
+                          ),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: body),
+                            if (!textInCard) ...trailing,
+                          ],
+                        ),
+                        ReactionRow(event: event, timeline: timeline),
+                        if (thread != null && thread.count > 0)
+                          ThreadSummary(
+                            root: event,
+                            info: thread,
+                            onTap: () => scope.onOpenThread?.call(event),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
