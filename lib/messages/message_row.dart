@@ -125,6 +125,13 @@ class MessageRow extends StatefulWidget {
 class _MessageRowState extends State<MessageRow> {
   bool _hover = false;
 
+  /// The pointer is over the hover toolbar. The toolbar is drawn in the
+  /// overlay, so the message above can't paint over it; that puts it
+  /// outside this row's MouseRegion, so moving onto it keeps it up.
+  bool _toolbarHover = false;
+  final _toolbarLink = LayerLink();
+  final _toolbarPortal = OverlayPortalController();
+
   String _headerTime(BuildContext context, DateTime ts) {
     final time = TimeOfDay.fromDateTime(ts).format(context);
     final now = DateTime.now();
@@ -321,6 +328,28 @@ class _MessageRowState extends State<MessageRow> {
       ],
     );
   }
+
+  /// The hover toolbar at the row's top right (a little above it for a
+  /// follow-up message), above everything else in the list.
+  Widget _toolbarOverlay(bool startsGroup) => Positioned(
+    left: 0,
+    top: 0,
+    child: CompositedTransformFollower(
+      link: _toolbarLink,
+      targetAnchor: Alignment.topRight,
+      followerAnchor: Alignment.topRight,
+      offset: Offset(-16, startsGroup ? 0 : -14),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _toolbarHover = true),
+        onExit: (_) => setState(() => _toolbarHover = false),
+        child: _HoverToolbar(
+          event: widget.event,
+          scope: widget.scope,
+          onMore: _openActions,
+        ),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -545,6 +574,20 @@ class _MessageRowState extends State<MessageRow> {
             ],
           );
 
+    final showToolbar =
+        (_hover || _toolbarHover) && !touchFirst && event.status.isSent;
+    if (showToolbar != _toolbarPortal.isShowing) {
+      // Can't change the overlay mid-build.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final show =
+            (_hover || _toolbarHover) &&
+            !touchFirst &&
+            widget.event.status.isSent;
+        show ? _toolbarPortal.show() : _toolbarPortal.hide();
+      });
+    }
+
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -563,26 +606,18 @@ class _MessageRowState extends State<MessageRow> {
           onLongPress: _openActions,
           child: Opacity(
             opacity: event.status.isSent ? 1 : 0.5,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                AnimatedContainer(
+            child: CompositedTransformTarget(
+              link: _toolbarLink,
+              child: OverlayPortal(
+                controller: _toolbarPortal,
+                overlayChildBuilder: (_) => _toolbarOverlay(startsGroup),
+                child: AnimatedContainer(
                   duration: const Duration(milliseconds: 150),
                   color: background,
                   padding: padding,
                   child: content,
                 ),
-                if (_hover && !touchFirst && event.status.isSent)
-                  Positioned(
-                    top: startsGroup ? 0 : -14,
-                    right: 16,
-                    child: _HoverToolbar(
-                      event: event,
-                      scope: scope,
-                      onMore: _openActions,
-                    ),
-                  ),
-              ],
+              ),
             ),
           ),
         ),
