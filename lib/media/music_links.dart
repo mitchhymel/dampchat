@@ -259,9 +259,13 @@ class MusicPreviewCache {
     MusicService.youtubeMusic => _youtube(link),
   };
 
-  static Future<String> _get(Uri uri) async {
+  /// Spotify only puts song details in a page's tags for link-preview
+  /// crawlers, which is what this is.
+  static const _previewAgent = 'facebookexternalhit/1.1';
+
+  static Future<String> _get(Uri uri, {String userAgent = _userAgent}) async {
     final res = await _client
-        .get(uri, headers: kIsWeb ? null : {'User-Agent': _userAgent})
+        .get(uri, headers: kIsWeb ? null : {'User-Agent': userAgent})
         .timeout(const Duration(seconds: 15));
     if (res.statusCode != 200) {
       throw http.ClientException('HTTP ${res.statusCode}', uri);
@@ -361,7 +365,10 @@ class MusicPreviewCache {
   /// The track embed doesn't name the album, but the track page's
   /// description does: "Artist · Album · Song · 1987".
   static Future<String?> _spotifyAlbumOf(MusicLink link) async {
-    final html = await _get(Uri.https('open.spotify.com', '/track/${link.id}'));
+    final html = await _get(
+      Uri.https('open.spotify.com', '/track/${link.id}'),
+      userAgent: _previewAgent,
+    );
     final tag = _ogDescription.firstMatch(html)?.group(0);
     final desc = tag == null ? null : _content.firstMatch(tag)?.group(1);
     if (desc == null) return null;
