@@ -9,6 +9,8 @@ import '../widgets/mxc_avatar.dart';
 import 'room_actions_sheet.dart';
 import 'room_preview.dart';
 import 'space_picker.dart';
+import 'space_threads.dart';
+import 'thread_tile.dart';
 import 'spaces.dart';
 
 /// The room list for the selected space (or Home): one row per room with
@@ -19,6 +21,9 @@ class RoomListPanel extends StatelessWidget {
   final String? spaceId;
   final String? selectedRoomId;
   final ValueChanged<Room> onOpen;
+
+  /// Opens a thread row: its room, with the thread on top.
+  final void Function(Room room, Event root) onOpenThread;
   final VoidCallback onNewChat;
   final VoidCallback onOpenSettings;
   final VoidCallback onSearch;
@@ -39,6 +44,7 @@ class RoomListPanel extends StatelessWidget {
     required this.spaceId,
     required this.selectedRoomId,
     required this.onOpen,
+    required this.onOpenThread,
     required this.onNewChat,
     required this.onOpenSettings,
     required this.onSearch,
@@ -61,16 +67,19 @@ class RoomListPanel extends StatelessWidget {
     return client.roomsInSpaceTree(space);
   }
 
-  static int _compare(Room a, Room b) {
-    // Invites first, then favourites, then by latest activity.
-    int rank(Room r) => r.membership == Membership.invite
-        ? 0
-        : r.isFavourite
-        ? 1
-        : 2;
+  /// Invites first, then favourites, then rooms and threads by latest
+  /// activity.
+  static int _compare(Object a, Object b) {
+    int rank(Object e) => switch (e) {
+      Room r when r.membership == Membership.invite => 0,
+      Room r when r.isFavourite => 1,
+      _ => 2,
+    };
+    DateTime time(Object e) =>
+        e is ListedThread ? e.activity : roomActivityTime(e as Room);
     final byRank = rank(a).compareTo(rank(b));
     if (byRank != 0) return byRank;
-    return roomActivityTime(b).compareTo(roomActivityTime(a));
+    return time(b).compareTo(time(a));
   }
 
   void _openSpaceSettings(BuildContext context, Room space) {
@@ -86,10 +95,17 @@ class RoomListPanel extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: AppearancePrefs.showSpaceThreads,
+    builder: (context, showThreads, _) => _build(context, showThreads),
+  );
+
+  Widget _build(BuildContext context, bool showThreads) {
     final c = DampColors.of(context);
     final space = spaceId == null ? null : client.getRoomById(spaceId!);
-    final rooms = _rooms(space)..sort(_compare);
+    final rooms = _rooms(space);
+    final threads = SpaceThreads.of(client);
+    if (space != null && showThreads) threads.ensure(rooms);
     final loading = client.rooms.isEmpty && client.prevBatch == null;
 
     return Container(
@@ -105,6 +121,9 @@ class RoomListPanel extends StatelessWidget {
               spaceId: space?.id,
               onSelect: onSelectSpace,
               subtitle: space == null ? null : '${rooms.length} rooms',
+              threadsShown: showThreads,
+              onToggleThreads: () =>
+                  AppearancePrefs.setShowSpaceThreads(!showThreads),
               onNewChat: onNewChat,
               onSearch: onSearch,
               onOpenSpaceSettings: (space) =>
@@ -121,31 +140,52 @@ class RoomListPanel extends StatelessWidget {
                         ? 'No chats yet. Start one from the Home menu above.'
                         : "You haven't joined any rooms in this space yet.",
                   )
-                // Rebuilds the rows when the density changes in Settings.
-                : ValueListenableBuilder<RoomListDensity>(
-                    valueListenable: AppearancePrefs.roomListDensity,
-                    builder: (context, density, _) => ListView.builder(
-                      // A fresh list per space, so it opens at the top.
-                      key: PageStorageKey('rooms:${space?.id ?? 'home'}'),
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      itemCount: rooms.length,
-                      itemBuilder: (context, i) {
-                        final room = rooms[i];
-                        return RoomTile(
-                          key: ValueKey(room.id),
-                          room: room,
-                          compact: density == RoomListDensity.compact,
-                          selected: room.id == selectedRoomId,
-                          onTap: () => onOpen(room),
-                          onLongPress: () => showRoomActionsSheet(
-                            context,
-                            room,
-                            onOpen: () => onOpen(room),
-                            onLeft: () => onLeft(room),
-                          ),
-                        );
-                      },
-                    ),
+                // Rebuilds the rows when the density changes in Settings,
+                // or a thread arrives.
+                : ListenableBuilder(
+                    listenable: Listenable.merge([
+                      AppearancePrefs.roomListDensity,
+                      threads,
+                    ]),
+                    builder: (context, _) {
+                      final density = AppearancePrefs.roomListDensity.value;
+                      final entries = <Object>[
+                        ...rooms,
+                        if (space != null && showThreads)
+                          ...threads.threadsOf(rooms),
+                      ]..sort(_compare);
+                      return ListView.builder(
+                        // A fresh list per space, so it opens at the top.
+                        key: PageStorageKey('rooms:${space?.id ?? 'home'}'),
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        itemCount: entries.length,
+                        itemBuilder: (context, i) {
+                          final entry = entries[i];
+                          if (entry is ListedThread) {
+                            return ThreadTile(
+                              key: ValueKey('thread:${entry.root.eventId}'),
+                              thread: entry,
+                              compact: density == RoomListDensity.compact,
+                              onTap: () => onOpenThread(entry.room, entry.root),
+                            );
+                          }
+                          final room = entry as Room;
+                          return RoomTile(
+                            key: ValueKey(room.id),
+                            room: room,
+                            compact: density == RoomListDensity.compact,
+                            selected: room.id == selectedRoomId,
+                            onTap: () => onOpen(room),
+                            onLongPress: () => showRoomActionsSheet(
+                              context,
+                              room,
+                              onOpen: () => onOpen(room),
+                              onLeft: () => onLeft(room),
+                            ),
+                          );
+                        },
+                      );
+                    },
                   ),
           ),
           _UserCard(client: client, onOpenSettings: onOpenSettings),

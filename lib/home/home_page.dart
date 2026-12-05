@@ -174,6 +174,18 @@ class _HomePageState extends State<HomePage> {
     _scaffoldKey.currentState?.closeDrawer();
   }
 
+  /// Opens [room] with the thread at [root] on top (a thread row in the
+  /// room list). Back from the thread lands in the room.
+  void _openThread(Room room, Event root) {
+    setState(() {
+      _roomId = room.id;
+      _lastRoom[_spaceId] = room.id;
+      _jump = JumpRequest.thread(root);
+      _jumpRoomId = room.id;
+    });
+    _scaffoldKey.currentState?.closeDrawer();
+  }
+
   /// The user left [room] from the room list or its settings.
   void _leftRoom(Room room) {
     if (room.id == _roomId) _closeRoom();
@@ -216,6 +228,7 @@ class _HomePageState extends State<HomePage> {
     spaceId: _spaceId,
     selectedRoomId: _roomId,
     onOpen: _openRoom,
+    onOpenThread: _openThread,
     onNewChat: _newChat,
     onOpenSettings: _openSettings,
     onSearch: _openSearch,
