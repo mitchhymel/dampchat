@@ -7,7 +7,7 @@ name: Release builds
 
 on:
   push:
-    branches: [main, claude/project-thread-bsy66z]  # TEMP: test run, remove before merge
+    branches: [main]
     # Doc-only changes don't need new builds.
     paths-ignore:
       - '**.md'
