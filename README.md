@@ -71,6 +71,12 @@ Platform notes:
   rm -rf web/pkg && unzip -q vodozemac-web.zip -d web/pkg && rm vodozemac-web.zip
   ```
 
+## Release builds
+
+Every push to `main` builds Android, Windows, Linux and iOS (unsigned) and
+publishes them on the Releases page. Keys come from GitHub secrets; see
+[docs/releases.md](docs/releases.md) for setup.
+
 ## License note
 
 The Matrix Dart SDK (`matrix` package) is AGPL-3.0.
