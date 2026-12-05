@@ -1,7 +1,7 @@
 # Release builds (GitHub Actions)
 
-Every push to `main` runs `.github/workflows/release.yml`. It builds release
-versions of the app and publishes them on the repo's
+`.github/workflows/release.yml` builds release versions of the app and
+publishes them on the repo's
 [Releases page](https://github.com/mitchhymel/dampchat/releases):
 
 | File | Platform |
@@ -15,13 +15,14 @@ The tag is `v<version>-build.<run number>`, for example `v1.0.0-build.12`.
 The version comes from `version:` in `pubspec.yaml`, and the run number is
 used as the build number, so Android version codes always go up.
 
-Pushes that only change Markdown, `docs/` or `deploy/` don't start a build.
-You can also start one by hand: **Actions > Release builds > Run workflow**.
-If one platform fails, the release still goes out with the others, and its
+It only runs when you start it, to save Actions minutes: go to
+**Actions > Release builds > Run workflow**, pick `main`, and press
+**Run workflow**. If one platform fails, the release still goes out with the others, and its
 notes list which platforms built.
 
-No keys live in the repo. The workflow reads them from GitHub **secrets**
-(hidden, for keys) and **variables** (visible, for plain settings). Every one
+No keys live in the repo. The workflow reads them from the **Release**
+environment's **secrets** (hidden, for keys) and **variables** (visible, for
+plain settings). Every one
 is optional: without it the build still works, with that feature off.
 
 | Name | Kind | What it's for | Without it |
@@ -42,16 +43,21 @@ your PC.
 
 ### 1. Open the settings page
 
-1. Go to <https://github.com/mitchhymel/dampchat/settings/secrets/actions>
-   (repo **Settings > Secrets and variables > Actions**).
-2. The page has two tabs: **Secrets** and **Variables**. Secrets are hidden
-   once saved (you can replace them but not read them back). Variables are
-   visible.
+1. Go to <https://github.com/mitchhymel/dampchat/settings/environments>
+   (repo **Settings > Environments**) and open **Release** (create it with
+   **New environment** if it isn't there; the name must be exactly
+   `Release`).
+2. The page has an **Environment secrets** section and an **Environment
+   variables** section. Secrets are hidden once saved (you can replace them
+   but not read them back). Variables are visible.
 
-To add a secret: on the **Secrets** tab press **New repository secret**,
-type the **Name** exactly as written below, paste the value into **Secret**,
-and press **Add secret**. Variables work the same way on the **Variables**
-tab with **New repository variable**.
+To add a secret: under **Environment secrets** press **Add environment
+secret**, type the **Name** exactly as written below, paste the value, and
+save. Variables work the same way under **Environment variables**.
+
+Repository-level secrets (Settings > Secrets and variables > Actions) also
+work, but keeping them in the environment means only this workflow's build
+jobs can read them.
 
 ### 2. GIF search key
 
@@ -59,7 +65,7 @@ Add a **secret** named `KLIPY_API_KEY` with your KLIPY API key as the value.
 
 ### 3. Push gateway URL
 
-On the **Variables** tab, add a **variable** named `PUSH_GATEWAY_URL` with
+Under **Environment variables**, add a **variable** named `PUSH_GATEWAY_URL` with
 the value:
 
 ```
@@ -176,6 +182,7 @@ When the developer account is active, signed builds need these extra secrets
 The repo is private, so these runs use GitHub Actions minutes from your
 account's monthly free allowance (2,000 minutes on GitHub Free). macOS
 minutes count 10 times and Windows minutes 2 times, so one full release
-uses roughly 150 to 250 of those minutes, mostly for iOS. Check usage at
+uses roughly 150 to 250 of those minutes, mostly for iOS. That's why the
+workflow only runs when started by hand. Check usage at
 **GitHub Settings > Billing and licensing > Usage**. Public repos have no
 limit.

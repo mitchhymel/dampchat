@@ -1,18 +1,12 @@
-# Builds release versions of dampchat for Android, Windows, Linux and iOS on
-# every push to main and publishes them as a GitHub Release.
+# Builds release versions of dampchat for Android, Windows, Linux and iOS and
+# publishes them as a GitHub Release. Runs only when started by hand
+# (Actions > Release builds > Run workflow), to save Actions minutes.
 #
-# Keys and config files come from repository secrets and variables, never from
-# the repo. See docs/releases.md for the list and how to add them.
+# Keys and config files come from the "Release" environment's secrets and
+# variables, never from the repo. See docs/releases.md for the list.
 name: Release builds
 
 on:
-  push:
-    branches: [main]
-    # Doc-only changes don't need new builds.
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'deploy/**'
   workflow_dispatch:
 
 # One release run at a time; a newer push waits rather than cancelling.
@@ -55,6 +49,8 @@ jobs:
   android:
     name: Android
     needs: version
+    # Secrets and variables live in this environment.
+    environment: Release
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -116,6 +112,8 @@ jobs:
   windows:
     name: Windows
     needs: version
+    # Secrets and variables live in this environment.
+    environment: Release
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -147,6 +145,8 @@ jobs:
   linux:
     name: Linux
     needs: version
+    # Secrets and variables live in this environment.
+    environment: Release
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -185,6 +185,8 @@ jobs:
   ios:
     name: iOS (unsigned)
     needs: version
+    # Secrets and variables live in this environment.
+    environment: Release
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4

@@ -73,8 +73,9 @@ Platform notes:
 
 ## Release builds
 
-Every push to `main` builds Android, Windows, Linux and iOS (unsigned) and
-publishes them on the Releases page. Keys come from GitHub secrets; see
+**Actions > Release builds > Run workflow** builds Android, Windows, Linux
+and iOS (unsigned) and publishes them on the Releases page. Keys come from
+the "Release" environment's secrets; see
 [docs/releases.md](docs/releases.md) for setup.
 
 ## License note
