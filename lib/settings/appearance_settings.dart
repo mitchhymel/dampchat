@@ -16,6 +16,19 @@ enum RoomListDensity {
       .firstWhere((d) => d.name == name, orElse: () => comfortable);
 }
 
+/// How messages in a room or thread are laid out.
+enum MessageListStyle {
+  /// Flat rows straight on the chat background, Discord style. The default.
+  flat,
+
+  /// The same rows, each message wrapped in its own rounded card so
+  /// neighbouring messages are easy to tell apart.
+  cards;
+
+  static MessageListStyle parse(String? name) => MessageListStyle.values
+      .firstWhere((s) => s.name == name, orElse: () => flat);
+}
+
 /// Appearance choices kept on this device (a phone and a desktop often
 /// want different density), in shared preferences.
 class AppearancePrefs {
@@ -48,6 +61,34 @@ class AppearancePrefs {
     _density!.value = value;
     await _store.setString(_densityKey, value.name);
   }
+
+  static const _messageStyleKey = 'appearance.message_list_style';
+  static ValueNotifier<MessageListStyle>? _messageStyle;
+
+  /// The message list style, updated when it changes in Settings. Starts at
+  /// the default and switches to the saved choice once it's read.
+  static ValueListenable<MessageListStyle> get messageListStyle {
+    var n = _messageStyle;
+    if (n == null) {
+      final created = n = _messageStyle = ValueNotifier(MessageListStyle.flat);
+      () async {
+        try {
+          created.value = MessageListStyle.parse(
+            await _store.getString(_messageStyleKey),
+          );
+        } catch (_) {
+          // Keep the default.
+        }
+      }();
+    }
+    return n;
+  }
+
+  static Future<void> setMessageListStyle(MessageListStyle value) async {
+    messageListStyle;
+    _messageStyle!.value = value;
+    await _store.setString(_messageStyleKey, value.name);
+  }
 }
 
 /// Settings › Appearance: how the app looks on this device.
@@ -63,49 +104,97 @@ class AppearanceSettings extends StatelessWidget {
         backgroundColor: c.sidebar,
         title: const Text('Appearance'),
       ),
-      body: ValueListenableBuilder<RoomListDensity>(
-        valueListenable: AppearancePrefs.roomListDensity,
-        builder: (context, density, _) => RadioGroup<RoomListDensity>(
-          groupValue: density,
-          onChanged: (v) {
-            if (v != null) AppearancePrefs.setRoomListDensity(v);
-          },
-          child: ListView(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: Text(
-                  'Room list',
-                  style: TextStyle(
-                    color: c.accent,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+      body: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        children: [
+          _Heading('Room list'),
+          ValueListenableBuilder<RoomListDensity>(
+            valueListenable: AppearancePrefs.roomListDensity,
+            builder: (context, density, _) => RadioGroup<RoomListDensity>(
+              groupValue: density,
+              onChanged: (v) {
+                if (v != null) AppearancePrefs.setRoomListDensity(v);
+              },
+              child: const Column(
+                children: [
+                  RadioListTile<RoomListDensity>(
+                    value: RoomListDensity.comfortable,
+                    title: Text('Comfortable'),
+                    subtitle: Text(
+                      'More space around each room’s picture, name and '
+                      'latest message.',
+                    ),
                   ),
-                ),
+                  RadioListTile<RoomListDensity>(
+                    value: RoomListDensity.compact,
+                    title: Text('Compact'),
+                    subtitle: Text(
+                      'Tighter rows, so more rooms fit on screen.',
+                    ),
+                  ),
+                ],
               ),
-              const RadioListTile<RoomListDensity>(
-                value: RoomListDensity.comfortable,
-                title: Text('Comfortable'),
-                subtitle: Text(
-                  'More space around each room’s picture, name and latest '
-                  'message.',
-                ),
-              ),
-              const RadioListTile<RoomListDensity>(
-                value: RoomListDensity.compact,
-                title: Text('Compact'),
-                subtitle: Text('Tighter rows, so more rooms fit on screen.'),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: Text(
-                  'Saved on this device only.',
-                  style: TextStyle(color: c.muted, fontSize: 13),
-                ),
-              ),
-            ],
+            ),
           ),
+          const SizedBox(height: 8),
+          _Heading('Messages'),
+          ValueListenableBuilder<MessageListStyle>(
+            valueListenable: AppearancePrefs.messageListStyle,
+            builder: (context, style, _) => RadioGroup<MessageListStyle>(
+              groupValue: style,
+              onChanged: (v) {
+                if (v != null) AppearancePrefs.setMessageListStyle(v);
+              },
+              child: const Column(
+                children: [
+                  RadioListTile<MessageListStyle>(
+                    value: MessageListStyle.flat,
+                    title: Text('Flat'),
+                    subtitle: Text(
+                      'Messages sit straight on the background, grouped '
+                      'under each sender’s name.',
+                    ),
+                  ),
+                  RadioListTile<MessageListStyle>(
+                    value: MessageListStyle.cards,
+                    title: Text('Cards'),
+                    subtitle: Text(
+                      'Each message gets its own card, so it’s easy to see '
+                      'where one ends and the next begins.',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: Text(
+              'Saved on this device only.',
+              style: TextStyle(color: c.muted, fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Heading extends StatelessWidget {
+  final String text;
+
+  const _Heading(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: DampColors.of(context).accent,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
