@@ -54,8 +54,13 @@ class RoomListPanel extends StatelessWidget {
     super.key,
   });
 
-  /// Rooms that belong on this list, unsorted.
-  List<Room> _rooms(Room? space) {
+  /// The rooms on the list for [space] (null = Home), in the order shown,
+  /// without thread rows. Keyboard room navigation walks this.
+  static List<Room> sortedRooms(Client client, Room? space) =>
+      roomsFor(client, space)..sort(_compare);
+
+  /// Rooms that belong on the list for [space] (null = Home), unsorted.
+  static List<Room> roomsFor(Client client, Room? space) {
     if (space == null) {
       // Home: direct chats, invites, and rooms that sit in no space.
       final inSpaces = client.roomIdsInSpaces;
@@ -103,7 +108,7 @@ class RoomListPanel extends StatelessWidget {
   Widget _build(BuildContext context, bool showThreads) {
     final c = DampColors.of(context);
     final space = spaceId == null ? null : client.getRoomById(spaceId!);
-    final rooms = _rooms(space);
+    final rooms = roomsFor(client, space);
     final threads = SpaceThreads.of(client);
     if (space != null && showThreads) threads.ensure(rooms);
     final loading = client.rooms.isEmpty && client.prevBatch == null;

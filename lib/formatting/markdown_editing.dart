@@ -232,7 +232,11 @@ enum MdFormat {
   String? shortcutLabel(bool apple) {
     final k = key?.keyLabel.toUpperCase();
     if (k == null) return null;
-    return apple ? '⌘${shift ? '⇧' : ''}$k' : 'Ctrl+${shift ? 'Shift+' : ''}$k';
+    final keys = apple
+        ? '⌘${shift ? '⇧' : ''}$k'
+        : 'Ctrl+${shift ? 'Shift+' : ''}$k';
+    // Without a selection, Ctrl/⌘+K opens the quick switcher.
+    return this == link ? '$keys with text selected' : keys;
   }
 }
 

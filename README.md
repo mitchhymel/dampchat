@@ -94,6 +94,20 @@ rooms.
   (searched on the device), with `in:` and `from:` filters, and jumping to
   the matching message in its room.
 
+### Keyboard shortcuts (desktop and web)
+
+- **Ctrl+K** (⌘K on Mac) opens a quick switcher to jump to any room,
+  person or space; start with `#`, `@` or `*` to narrow it down.
+- **Alt+↑/↓** moves to the previous or next room, **Alt+Shift+↑/↓** to the
+  previous or next unread room (in other spaces too).
+- **Esc** marks the room read and jumps to the newest message;
+  **Shift+Esc** marks every room in the space read.
+- **Ctrl+F** searches the room, **Ctrl+Shift+F** all chats, **Ctrl+,**
+  opens Settings, **Ctrl+Shift+U** uploads a file, and typing anywhere
+  starts a message.
+- **Ctrl+/** (or Settings > Keyboard shortcuts) lists them all, along with
+  the composer's formatting keys.
+
 ### Notifications
 
 - Notifications follow your account's **Matrix push rules**, which
@@ -148,6 +162,7 @@ lib/
   notifications/        local notifications and push
   calls/                MatrixRTC calls
   settings/             Settings screens
+  shortcuts/            keyboard shortcuts, quick switcher, help dialog
   widgets/              composer and shared widgets
 docs/                   calls, push notifications, release builds
 deploy/sygnal/          push gateway config
