@@ -78,7 +78,25 @@ class NotificationService with WidgetsBindingObserver {
         ..add(client.onSync.stream.listen(_onSync))
         ..add(
           client.onLoginStateChanged.stream.listen((state) {
-            if (state == LoginState.loggedOut) notifier.clearAll();
+            switch (state) {
+              case LoginState.loggedIn:
+                // Push can only be registered once there is a homeserver
+                // and an access token, so (re)register after every login.
+                if (prefs.showOnDevice) {
+                  unawaited(
+                    remotePush.enable().catchError((Object e, StackTrace s) {
+                      Logs().w('Push registration after login failed', e, s);
+                    }),
+                  );
+                }
+              case LoginState.loggedOut:
+                notifier.clearAll();
+                // The homeserver dropped this device's pusher with the
+                // device; forget it so the next login registers afresh.
+                unawaited(prefs.setPushTarget());
+              case LoginState.softLoggedOut:
+                break;
+            }
           }),
         );
       // Android 13+ asks at runtime; it's a no-op once answered.
