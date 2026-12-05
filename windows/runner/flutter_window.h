@@ -31,8 +31,8 @@ class FlutterWindow : public Win32Window {
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
 
-  // dampchat/clipboard: reads images (GIFs first) from the clipboard, which
-  // Flutter's own clipboard API can't.
+  // dampchat/clipboard: reads images (GIFs first) from the clipboard and
+  // copies images to it, which Flutter's own clipboard API can't.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       clipboard_channel_;
 };
