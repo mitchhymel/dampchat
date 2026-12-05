@@ -1,0 +1,76 @@
+# Builds a release of dampchat for Windows (x64), zipped.
+#
+# Runs only when started by hand (Actions > Windows build > Run workflow), or as part
+# of "Release builds", which builds every platform and publishes a GitHub
+# Release. A run started here only uploads the file as a run artifact
+# (on the run's summary page); it doesn't publish a release.
+#
+# Keys and config files come from the "Release" environment's secrets and
+# variables, never from the repo. See docs/releases.md for the list.
+name: Windows build
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      # Set by "Release builds" so every platform shares one version.
+      # Empty when run on its own: tool/ci/version.sh works them out.
+      build_name:
+        type: string
+        default: ''
+      build_number:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+  KLIPY_API_KEY: ${{ secrets.KLIPY_API_KEY }}
+  PUSH_GATEWAY_URL: ${{ vars.PUSH_GATEWAY_URL }}
+  LIVEKIT_SERVICE_URL: ${{ vars.LIVEKIT_SERVICE_URL }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  windows:
+    name: Windows
+    # Secrets and variables live in this environment.
+    environment: Release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Work out version
+        id: version
+        env:
+          BUILD_NAME: ${{ inputs.build_name }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: bash tool/ci/version.sh
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: |
+          flutter build windows --release \
+            --build-name=${{ steps.version.outputs.name }} \
+            --build-number=${{ steps.version.outputs.number }} \
+            --dart-define=KLIPY_API_KEY="$KLIPY_API_KEY" \
+            --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL" \
+            --dart-define=LIVEKIT_SERVICE_URL="$LIVEKIT_SERVICE_URL"
+      - name: Zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path build/windows/x64/runner/Release/* `
+            -DestinationPath "dist/dampchat-${{ steps.version.outputs.tag }}-windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+          if-no-files-found: error

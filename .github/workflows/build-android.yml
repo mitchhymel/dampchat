@@ -1,0 +1,106 @@
+# Builds a release APK of dampchat for Android.
+#
+# Runs only when started by hand (Actions > Android build > Run workflow), or as part
+# of "Release builds", which builds every platform and publishes a GitHub
+# Release. A run started here only uploads the file as a run artifact
+# (on the run's summary page); it doesn't publish a release.
+#
+# Keys and config files come from the "Release" environment's secrets and
+# variables, never from the repo. See docs/releases.md for the list.
+name: Android build
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      # Set by "Release builds" so every platform shares one version.
+      # Empty when run on its own: tool/ci/version.sh works them out.
+      build_name:
+        type: string
+        default: ''
+      build_number:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+  KLIPY_API_KEY: ${{ secrets.KLIPY_API_KEY }}
+  PUSH_GATEWAY_URL: ${{ vars.PUSH_GATEWAY_URL }}
+  LIVEKIT_SERVICE_URL: ${{ vars.LIVEKIT_SERVICE_URL }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  android:
+    name: Android
+    # Secrets and variables live in this environment.
+    environment: Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Work out version
+        id: version
+        env:
+          BUILD_NAME: ${{ inputs.build_name }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: bash tool/ci/version.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          # Android lint (run by release builds) needs Java 21.
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - name: Write Firebase config
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+          else
+            echo "::warning::GOOGLE_SERVICES_JSON_BASE64 not set: Android build has no Firebase push."
+          fi
+      - name: Write signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::warning::ANDROID_KEYSTORE_BASE64 not set: APK is signed with a throwaway debug key and won't update over earlier installs."
+            exit 0
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          {
+            echo "storeFile=app/upload-keystore.jks"
+            echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
+            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "keyPassword=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+          } > android/key.properties
+      - name: Build APK
+        run: |
+          flutter build apk --release \
+            --build-name=${{ steps.version.outputs.name }} \
+            --build-number=${{ steps.version.outputs.number }} \
+            --dart-define=KLIPY_API_KEY="$KLIPY_API_KEY" \
+            --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL" \
+            --dart-define=LIVEKIT_SERVICE_URL="$LIVEKIT_SERVICE_URL"
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/dampchat-${{ steps.version.outputs.tag }}-android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*
+          if-no-files-found: error

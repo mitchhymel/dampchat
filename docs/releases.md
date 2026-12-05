@@ -1,25 +1,46 @@
 # Release builds (GitHub Actions)
 
-`.github/workflows/release.yml` builds release versions of the app and
-publishes them on the repo's
-[Releases page](https://github.com/mitchhymel/dampchat/releases):
+There is one workflow per platform, plus one that builds them all and
+publishes a GitHub Release. All of them only run when you start them, to
+save Actions minutes: go to **Actions**, pick the workflow on the left, press
+**Run workflow**, pick `main`, and press **Run workflow** again.
+
+| Workflow | File | What it does |
+|---|---|---|
+| **Release builds** | `release.yml` | Every platform below (iOS signed, uploaded to TestFlight, plus the unsigned `.ipa`), then publishes them on the [Releases page](https://github.com/mitchhymel/dampchat/releases) |
+| **Android build** | `build-android.yml` | Android APK only |
+| **Windows build** | `build-windows.yml` | Windows zip only |
+| **Linux build** | `build-linux.yml` | Linux tar.gz only |
+| **iOS unsigned build** | `build-ios-unsigned.yml` | Unsigned iOS `.ipa` only, to sign yourself. Doesn't touch TestFlight and needs no Apple secrets |
+| **iOS TestFlight build** | `build-ios-testflight.yml` | Signed iOS `.ipa` with push, uploaded to TestFlight. Tick **Also build the unsigned .ipa** to get that one from the same run |
+
+A single-platform run doesn't publish a release. Its file is on the run's
+summary page under **Artifacts** (a zip containing the file), kept for 90
+days. The per-platform workflows are reusable workflows that **Release
+builds** calls, so a fix to one platform's build is made in one place.
+
+**Release builds** produces:
 
 | File | Platform |
 |---|---|
 | `dampchat-<tag>-android.apk` | Android (one APK for all phones) |
 | `dampchat-<tag>-windows-x64.zip` | Windows 10/11, unzip and run `dampchat.exe` |
 | `dampchat-<tag>-linux-x64.tar.gz` | Linux x64, unpack and run `./dampchat` |
-| `dampchat-<tag>-ios.ipa` | iOS, signed for TestFlight, with push (only when the signing secrets are set, see [iOS](#ios)) |
+| `dampchat-<tag>-ios.ipa` | iOS, signed for TestFlight, with push (see [iOS](#ios)) |
 | `dampchat-<tag>-ios-unsigned.ipa` | iOS, unsigned, to sign yourself (no push) |
 
-The tag is `v<version>-build.<run number>`, for example `v1.0.0-build.12`.
-The version comes from `version:` in `pubspec.yaml`, and the run number is
-used as the build number, so Android version codes always go up.
+The tag is `v<version>-build.<build number>`, for example
+`v1.13.0-build.488000`. The version comes from `version:` in `pubspec.yaml`.
+The build number is the number of minutes since 1 January 2026 (UTC) when
+the run started, worked out by `tool/ci/version.sh`. It keeps going up
+across all the workflows, so Android version codes and TestFlight build
+numbers never go backwards whichever workflow made the build. (Release
+builds before this change used the run number, 1 to 5 or so, which is
+lower, so updates still install.)
 
-It only runs when you start it, to save Actions minutes: go to
-**Actions > Release builds > Run workflow**, pick `main`, and press
-**Run workflow**. If one platform fails, the release still goes out with the others, and its
-notes list which platforms built.
+If one platform fails in **Release builds**, the release still goes out
+with the others, and its notes list which platforms built. If iOS signing
+or the TestFlight upload fails, the unsigned `.ipa` is still released.
 
 No keys live in the repo. The workflow reads them from the **Release**
 environment's **secrets** (hidden, for keys) and **variables** (visible, for
@@ -58,8 +79,8 @@ secret**, type the **Name** exactly as written below, paste the value, and
 save. Variables work the same way under **Environment variables**.
 
 Repository-level secrets (Settings > Secrets and variables > Actions) also
-work, but keeping them in the environment means only this workflow's build
-jobs can read them.
+work, but keeping them in the environment means only the build jobs can
+read them.
 
 ### 2. GIF search key
 
@@ -154,10 +175,13 @@ page shows a yellow warning for each secret that was missing.
 
 ## iOS
 
-With the iOS signing secrets set, the workflow builds a signed `.ipa` with
-push notifications and uploads it to **TestFlight**, where you install it
-on your iPhone with Apple's TestFlight app. Every release also has the
-unsigned `.ipa` for people who sign it themselves (Sideloadly, AltStore).
+**iOS TestFlight build** (and **Release builds**) builds a signed `.ipa`
+with push notifications and uploads it to **TestFlight**, where you install
+it on your iPhone with Apple's TestFlight app. It needs all the secrets
+below and stops with an error if one is missing. **iOS unsigned build**
+needs none of them (only `GOOGLE_SERVICE_INFO_PLIST_BASE64`, optional).
+Every release also has the unsigned `.ipa` for people who sign it
+themselves (Sideloadly, AltStore).
 Push doesn't work in that one: a free Apple ID can't have the push
 entitlement, and a build re-signed under someone else's team or bundle ID
 can't receive dampchat's APNs pushes.
@@ -261,8 +285,9 @@ Save it as `APP_STORE_CONNECT_KEY_BASE64`.
 
 ### 7. Build and install
 
-1. Run the workflow (**Actions > Release builds > Run workflow**). The iOS
-   job log shows `aps-environment` at the end of **Build signed .ipa**.
+1. Run **Actions > iOS TestFlight build > Run workflow** (or **Release
+   builds** for every platform). The iOS job log shows `aps-environment`
+   at the end of **Build signed .ipa**.
 2. After 5 to 30 minutes the build appears in App Store Connect > your app
    > **TestFlight**. The first time, answer the export compliance question
    (dampchat uses standard encryption).
@@ -292,6 +317,8 @@ The repo is private, so these runs use GitHub Actions minutes from your
 account's monthly free allowance (2,000 minutes on GitHub Free). macOS
 minutes count 10 times and Windows minutes 2 times, so one full release
 uses roughly 150 to 250 of those minutes, mostly for iOS. That's why the
-workflow only runs when started by hand. Check usage at
+workflows only run when started by hand, and why running just the platform
+you need saves minutes: roughly 15 for Android, 30 for Windows, 5 for
+Linux, and 40 to 80 for each iOS workflow. Check usage at
 **GitHub Settings > Billing and licensing > Usage**. Public repos have no
 limit.
