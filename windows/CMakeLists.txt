@@ -53,6 +53,24 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 add_subdirectory("runner")
 
 
+# video_player_win and webview_flutter_windows each download a different
+# nuget.exe to the same path when nuget isn't installed, and the second one
+# then fails its hash check. Give them both one nuget (the version
+# webview_flutter_windows pins) so the build works on any machine.
+find_program(NUGET nuget)
+if(NOT NUGET)
+  set(DAMPCHAT_NUGET "${CMAKE_BINARY_DIR}/nuget-tool/nuget.exe")
+  set(DAMPCHAT_NUGET_SHA256
+      751ee5e79481626a428c1241dc7f94bca2739b32588e669715bc5fb54d8fb8a2)
+  if(NOT EXISTS "${DAMPCHAT_NUGET}")
+    file(DOWNLOAD https://dist.nuget.org/win-x86-commandline/v7.6.0/nuget.exe
+         "${DAMPCHAT_NUGET}"
+         EXPECTED_HASH SHA256=${DAMPCHAT_NUGET_SHA256}
+         TLS_VERIFY ON)
+  endif()
+  set(NUGET "${DAMPCHAT_NUGET}" CACHE FILEPATH "nuget.exe for plugins" FORCE)
+endif()
+
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)
