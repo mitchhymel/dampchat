@@ -85,6 +85,8 @@ Map<String, Object?> formattedContent(
     // The room's, its spaces' and the user's own custom emoji.
     getEmotePacks: () => flatEmotePacks(availablePacks(room)),
     getMention: room.getMention,
+    getDisplayName: (id) =>
+        room.unsafeGetUserFromMemoryOrFallback(id).calcDisplayname(),
   );
   final rendered = html_parser
       .parseFragment(html.replaceAll(RegExp(r'<br ?/?>\n?'), '\n'))
@@ -154,14 +156,18 @@ Future<String?> sendMarkdownEdit(
 /// `m.mentions` for [text], the way the SDK's sendTextEvent builds it. A
 /// reply also mentions the replied-to message's sender.
 Map<String, Object>? _mentions(Room room, String text, {Event? replyTo}) {
-  final candidates = text
-      .split('@')
-      .skip(1)
-      .map(
-        (t) => t.startsWith('[')
-            ? '@${t.split(']').first}]'
-            : '@${t.split(RegExp(r'\s+')).first}',
-      );
+  final candidates = text.split('@').skip(1).expand((t) {
+    if (t.startsWith('[')) {
+      // `@[Display Name]`, or `@[Display Name]#1234` when two members
+      // share the name (the composer's @ list inserts these).
+      final m = RegExp(r'^\[[^\]]*\](?:#\d+)?').firstMatch(t);
+      return [if (m != null) '@${m[0]}'];
+    }
+    final word = '@${t.split(RegExp(r'\s+')).first}';
+    // Also without trailing punctuation: "thanks @Mitch!".
+    final trimmed = word.replaceFirst(RegExp(r'[.,!?;:)]+$'), '');
+    return [word, if (trimmed != word && trimmed.length > 1) trimmed];
+  });
   var roomMention = false;
   final users = <String>{
     if (replyTo != null && replyTo.senderId != room.client.userID)

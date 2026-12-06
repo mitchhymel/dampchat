@@ -101,11 +101,14 @@ class PillSyntax extends InlineSyntax {
   }
 }
 
-/// `@name` becomes a pill when it matches a room member.
+/// `@name` becomes a pill when it matches a room member. The pill reads
+/// `@Display Name` when [getDisplayName] knows the member.
 class MentionSyntax extends InlineSyntax {
   final String? Function(String)? getMention;
+  final String? Function(String userId)? getDisplayName;
 
-  MentionSyntax(this.getMention) : super(r'(@(?:\[[^\]:]+\]|\w+)(?:#\w+)?)');
+  MentionSyntax(this.getMention, {this.getDisplayName})
+    : super(r'(@(?:\[[^\]:]+\]|\w+)(?:#\w+)?)');
 
   @override
   bool onMatch(InlineParser parser, Match match) {
@@ -116,7 +119,11 @@ class MentionSyntax extends InlineSyntax {
       parser.addNode(Text(match[0]!));
       return true;
     }
-    final element = Element.text('a', htmlEscape.convert(match[1]!));
+    final name = getDisplayName?.call(mention);
+    final element = Element.text(
+      'a',
+      htmlEscape.convert(name == null ? match[1]! : '@$name'),
+    );
     element.attributes['href'] = _attr.convert('https://matrix.to/#/$mention');
     parser.addNode(element);
     return true;
@@ -145,6 +152,7 @@ String markdownToMatrixHtml(
   String text, {
   Map<String, Map<String, String>> Function()? getEmotePacks,
   String? Function(String)? getMention,
+  String? Function(String userId)? getDisplayName,
 }) {
   var html = markdownToHtml(
     text
@@ -164,7 +172,7 @@ String markdownToMatrixHtml(
       SpoilerSyntax(),
       EmoteSyntax(getEmotePacks),
       PillSyntax(),
-      MentionSyntax(getMention),
+      MentionSyntax(getMention, getDisplayName: getDisplayName),
     ],
   );
 

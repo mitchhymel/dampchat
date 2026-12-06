@@ -58,6 +58,11 @@ rooms.
   narrow windows the emoji, GIF and formatting buttons sit in a row above
   the text that shows only while you're typing, so the text gets the full
   width.
+- **@mentions**: typing `@` in the composer lists the room's members
+  (and @everyone, if you're allowed to notify the whole room), narrowing
+  as you type by name or user ID. Tap one, or use Up/Down and Enter or Tab
+  on a keyboard, to insert a mention that pings that person (a pill plus
+  `m.mentions`; @everyone sends an `@room` mention).
 - **Media**: send photos, videos and files from the attach button, by
   dragging files onto a room or thread (Windows, web, Android), or by
   pasting them (an image, or files copied in Explorer on Windows; any file

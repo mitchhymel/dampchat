@@ -14,6 +14,7 @@ import '../media/clipboard_image.dart';
 import '../media/gif_picker.dart';
 import '../messages/emoji_picker.dart';
 import '../theme/dampchat_theme.dart';
+import 'mention_suggestions.dart';
 
 /// Composer at the bottom of a room. Text is Markdown, previewed live by
 /// [MarkdownEditingController]; the "Aa" button shows a formatting toolbar,
@@ -100,7 +101,19 @@ class _MessageInputState extends State<MessageInput> {
   /// Emoji matching the `:name` being typed, shown above the text.
   List<PickerItem> _suggestions = const [];
 
-  /// Where the `:name` being completed starts in the text.
+  /// Room members matching the `@name` being typed, shown above the text.
+  List<MentionOption> _mentions = const [];
+
+  /// The mention row picked by Up/Down (Enter and Tab insert it).
+  int _mentionIndex = 0;
+
+  /// The `@name` the mention list was last built for.
+  String? _mentionQuery;
+
+  /// The room whose full member list was requested, so it's asked once.
+  Room? _membersRequested;
+
+  /// Where the `:name` or `@name` being completed starts in the text.
   int _queryStart = 0;
 
   /// The query the user dismissed with Escape, so it stays dismissed.
@@ -272,25 +285,74 @@ class _MessageInputState extends State<MessageInput> {
   }
 
   static final _queryPattern = RegExp(r'(?:^|\s)(:[-\w]{2,})$');
+  static final _mentionPattern = RegExp(r'(?:^|\s)(@[^\s@]*)$');
 
   void _updateSuggestions() {
     final value = _controller.value;
     final sel = value.selection;
     var next = const <PickerItem>[];
+    var mentions = const <MentionOption>[];
+    String? mentionQuery;
     final room = widget.room;
     if (sel.isValid && sel.isCollapsed) {
       final before = value.text.substring(0, sel.baseOffset);
-      final m = _queryPattern.firstMatch(before);
-      final query = m?.group(1);
+      final query =
+          _queryPattern.firstMatch(before)?.group(1) ??
+          (room == null ? null : _mentionPattern.firstMatch(before)?.group(1));
       if (query != null && query != _dismissed) {
         _queryStart = sel.baseOffset - query.length;
-        next = _match(query.substring(1).toLowerCase(), room);
+        if (query.startsWith('@')) {
+          _loadMembers(room!);
+          mentionQuery = query;
+          mentions = matchMentions(room, query.substring(1));
+        } else {
+          next = _match(query.substring(1).toLowerCase(), room);
+        }
       } else if (query == null) {
         _dismissed = null;
       }
     }
-    if (next.isEmpty && _suggestions.isEmpty) return;
-    setState(() => _suggestions = next);
+    if (next.isEmpty &&
+        _suggestions.isEmpty &&
+        mentions.isEmpty &&
+        _mentions.isEmpty) {
+      return;
+    }
+    setState(() {
+      _suggestions = next;
+      // A new query starts again from the best match.
+      if (mentionQuery != _mentionQuery) _mentionIndex = 0;
+      _mentionQuery = mentionQuery;
+      _mentions = mentions;
+      if (_mentionIndex >= mentions.length) _mentionIndex = 0;
+    });
+  }
+
+  /// Big rooms load members lazily, so fetch them all the first time `@`
+  /// is typed, then refresh the list.
+  void _loadMembers(Room room) {
+    if (_membersRequested == room || room.participantListComplete) return;
+    _membersRequested = room;
+    room.requestParticipants().then((_) {
+      if (mounted) _updateSuggestions();
+    }, onError: (Object e) => Logs().w('Could not load room members', e));
+  }
+
+  /// Replaces the `@name` being typed with [option]'s mention text.
+  void _completeMention(MentionOption option) {
+    final value = _controller.value;
+    final end = value.selection.baseOffset;
+    final text = '${option.insert} ';
+    _controller.value = TextEditingValue(
+      text: value.text.replaceRange(_queryStart, end, text),
+      selection: TextSelection.collapsed(offset: _queryStart + text.length),
+    );
+    _focus.requestFocus();
+  }
+
+  void _moveMention(int delta) {
+    if (_mentions.isEmpty) return;
+    setState(() => _mentionIndex = (_mentionIndex + delta) % _mentions.length);
   }
 
   /// Custom emoji first, then Unicode emoji, whose shortcode starts with
@@ -391,7 +453,10 @@ class _MessageInputState extends State<MessageInput> {
   void _dismissSuggestions() {
     final value = _controller.value;
     _dismissed = value.text.substring(_queryStart, value.selection.baseOffset);
-    setState(() => _suggestions = const []);
+    setState(() {
+      _suggestions = const [];
+      _mentions = const [];
+    });
   }
 
   static bool get _apple =>
@@ -464,7 +529,22 @@ class _MessageInputState extends State<MessageInput> {
           shift: f.shift,
         ): () =>
             _format(f),
-    if (_suggestions.isNotEmpty) ...{
+    if (_mentions.isNotEmpty) ...{
+      // Up/Down pick a person, Tab (and Enter on desktop) inserts them,
+      // Escape closes the list.
+      const SingleActivator(LogicalKeyboardKey.arrowUp): () => _moveMention(-1),
+      const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+          _moveMention(1),
+      const SingleActivator(LogicalKeyboardKey.tab): () =>
+          _completeMention(_mentions[_mentionIndex]),
+      const SingleActivator(LogicalKeyboardKey.escape): _dismissSuggestions,
+      if (!_touchFirst) ...{
+        const SingleActivator(LogicalKeyboardKey.enter): () =>
+            _completeMention(_mentions[_mentionIndex]),
+        const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
+            _completeMention(_mentions[_mentionIndex]),
+      },
+    } else if (_suggestions.isNotEmpty) ...{
       // Tab (and Enter on desktop) completes, Escape closes the list.
       const SingleActivator(LogicalKeyboardKey.tab): () =>
           _complete(_suggestions.first),
@@ -485,9 +565,12 @@ class _MessageInputState extends State<MessageInput> {
         shift: true,
       ): () =>
           widget.onAttach!(AttachmentKind.file),
-    if (!_touchFirst && _empty && widget.onEditLast != null)
+    if (!_touchFirst &&
+        _empty &&
+        _mentions.isEmpty &&
+        widget.onEditLast != null)
       const SingleActivator(LogicalKeyboardKey.arrowUp): widget.onEditLast!,
-    if (!_touchFirst && _suggestions.isEmpty) ...{
+    if (!_touchFirst && _suggestions.isEmpty && _mentions.isEmpty) ...{
       const SingleActivator(LogicalKeyboardKey.enter): widget.onSend,
       const SingleActivator(LogicalKeyboardKey.numpadEnter): widget.onSend,
       const SingleActivator(LogicalKeyboardKey.enter, shift: true): _newline,
@@ -556,10 +639,7 @@ class _MessageInputState extends State<MessageInput> {
         child: IconButton(
           tooltip: _toolbar ? 'Hide formatting' : 'Formatting',
           isSelected: _toolbar,
-          icon: Icon(
-            Icons.text_format,
-            color: _toolbar ? c.accent : c.muted,
-          ),
+          icon: Icon(Icons.text_format, color: _toolbar ? c.accent : c.muted),
           onPressed: () {
             setState(() => _toolbar = !_toolbar);
             _focus.requestFocus();
@@ -581,6 +661,17 @@ class _MessageInputState extends State<MessageInput> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ?widget.header,
+              if (_mentions.isNotEmpty && widget.room != null)
+                TextFieldTapRegion(
+                  child: ExcludeFocus(
+                    child: MentionSuggestions(
+                      items: _mentions,
+                      selected: _mentionIndex,
+                      client: widget.room!.client,
+                      onPick: _completeMention,
+                    ),
+                  ),
+                ),
               if (_suggestions.isNotEmpty)
                 TextFieldTapRegion(
                   child: ExcludeFocus(
