@@ -49,7 +49,10 @@ rooms.
 ### Messages
 
 - **Rich text**: Markdown in the composer with a formatting toolbar and
-  links, sent as Matrix HTML and rendered in the timeline.
+  links, sent as Matrix HTML and rendered in the timeline. On phones and
+  narrow windows the emoji, GIF and formatting buttons sit in a row above
+  the text that shows only while you're typing, so the text gets the full
+  width.
 - **Media**: send photos, videos and files from the attach button, by
   dragging files onto a room or thread (Windows, web, Android), or by
   pasting them (an image, or files copied in Explorer on Windows; any file
