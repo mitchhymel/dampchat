@@ -283,12 +283,16 @@ class _MessageRowState extends State<MessageRow> {
               ),
             ),
           ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: body),
-            ...trailing,
-          ],
+        // The hover toolbar hangs off this row's top corner, next to the card.
+        CompositedTransformTarget(
+          link: _toolbarLink,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: body),
+              ...trailing,
+            ],
+          ),
         ),
         toSide(ReactionRow(event: event, timeline: scope.timeline)),
         if (thread != null && thread.count > 0)
@@ -348,24 +352,62 @@ class _MessageRowState extends State<MessageRow> {
           ),
       ],
     );
-    return Align(
-      alignment: side,
-      child: FractionallySizedBox(widthFactor: _cardWidth, child: message),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Room beside the card for the hover toolbar? Read when the toolbar
+        // is shown, which is always after this layout.
+        _toolbarBesideCard =
+            constraints.maxWidth * (1 - _cardWidth) >= _toolbarRoom;
+        return Align(
+          alignment: side,
+          child: FractionallySizedBox(widthFactor: _cardWidth, child: message),
+        );
+      },
     );
   }
 
-  /// The hover toolbar at the row's top right (a little above it for a
-  /// follow-up message), above everything else in the list.
-  /// In Cards style the user's own messages sit on the right, so it goes
-  /// to the top left there instead ([onLeft]), clear of the avatar.
-  Widget _toolbarOverlay(bool startsGroup, {bool onLeft = false}) => Positioned(
+  /// Width the hover toolbar needs beside a card, with a small gap.
+  static const _toolbarRoom = 200.0;
+
+  /// Set while laying out a card: whether the space beside it fits the
+  /// hover toolbar.
+  bool _toolbarBesideCard = true;
+
+  /// The hover toolbar, above everything else in the list.
+  ///
+  /// Flat style: at the row's top right (a little above it for a follow-up
+  /// message).
+  ///
+  /// Cards style: right next to the card, level with its top, in the space
+  /// the card leaves free: after the card for other people's messages
+  /// (left-aligned), before it for the user's own ([own], right-aligned).
+  /// If the window is too narrow for that, it sits just above the card's
+  /// top corner on that side instead, clear of the text.
+  Widget _toolbarOverlay(bool startsGroup, {bool card = false, bool own = false}) {
+    final Alignment target;
+    final Alignment follower;
+    final Offset offset;
+    if (!card) {
+      target = Alignment.topRight;
+      follower = Alignment.topRight;
+      offset = Offset(-16, startsGroup ? 0 : -14);
+    } else if (_toolbarBesideCard) {
+      target = own ? Alignment.topLeft : Alignment.topRight;
+      follower = own ? Alignment.topRight : Alignment.topLeft;
+      offset = Offset(own ? -6 : 6, 0);
+    } else {
+      target = own ? Alignment.topLeft : Alignment.topRight;
+      follower = own ? Alignment.bottomLeft : Alignment.bottomRight;
+      offset = Offset(own ? 8 : -8, 6);
+    }
+    return Positioned(
     left: 0,
     top: 0,
     child: CompositedTransformFollower(
       link: _toolbarLink,
-      targetAnchor: onLeft ? Alignment.topLeft : Alignment.topRight,
-      followerAnchor: onLeft ? Alignment.topLeft : Alignment.topRight,
-      offset: Offset(onLeft ? 16 : -16, startsGroup ? 0 : -14),
+      targetAnchor: target,
+      followerAnchor: follower,
+      offset: offset,
       child: MouseRegion(
         onEnter: (_) => setState(() => _toolbarHover = true),
         onExit: (_) => setState(() => _toolbarHover = false),
@@ -377,6 +419,7 @@ class _MessageRowState extends State<MessageRow> {
       ),
     ),
   );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -645,18 +688,21 @@ class _MessageRowState extends State<MessageRow> {
           onLongPress: _openActions,
           child: Opacity(
             opacity: event.status.isSent ? 1 : 0.5,
-            child: CompositedTransformTarget(
-              link: _toolbarLink,
-              child: OverlayPortal(
-                controller: _toolbarPortal,
-                overlayChildBuilder: (_) =>
-                    _toolbarOverlay(startsGroup, onLeft: own),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  color: background,
-                  padding: padding,
-                  child: content,
-                ),
+            child: OverlayPortal(
+              controller: _toolbarPortal,
+              overlayChildBuilder: (_) =>
+                  _toolbarOverlay(startsGroup, card: card, own: own),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                color: background,
+                padding: padding,
+                // Cards place the toolbar's anchor on the card itself.
+                child: card
+                    ? content
+                    : CompositedTransformTarget(
+                        link: _toolbarLink,
+                        child: content,
+                      ),
               ),
             ),
           ),
@@ -804,7 +850,7 @@ String _editedTime(BuildContext context, DateTime time) {
   return '${local.formatShortMonthDay(time)} at $t';
 }
 
-/// Quick actions floating over the top right of a hovered message.
+/// Quick actions shown beside a hovered message (see _toolbarOverlay).
 class _HoverToolbar extends StatelessWidget {
   final Event event;
   final MessageListScope scope;
