@@ -7,6 +7,7 @@ import '../emotes/image_packs.dart';
 import '../messages/emoji_picker.dart';
 import '../messages/quick_reaction.dart';
 import '../theme/dampchat_theme.dart';
+import 'emoji_picker_prefs.dart';
 
 /// Settings › Reactions: what double-tapping a message does. Saved in
 /// account data, so it's the same on every device.
@@ -133,6 +134,25 @@ class _ReactionSettingsState extends State<ReactionSettings> {
                 style: TextStyle(color: c.muted, fontSize: 13),
               ),
             ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            child: Text(
+              'Emoji picker',
+              style: TextStyle(
+                color: c.accent,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          EmojiPickerSizeSettings(client: client),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              'Picker sizes are saved on this device only.',
+              style: TextStyle(color: c.muted, fontSize: 13),
+            ),
+          ),
         ],
       ),
     );

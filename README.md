@@ -100,8 +100,9 @@ rooms.
   and the picker (Settings > Media > Play animated emoji turns that off).
 - **Big emoji**: a message of only emoji (up to 10, Unicode or custom) shows
   them large, like a sticker, with no card around them.
-- **Emoji picker size**: Settings > Appearance > Emoji per row (3 to 12)
-  makes picker cells bigger or smaller; they stay square.
+- **Emoji picker size**: Settings > Reactions sets how many custom emoji and
+  how many system emoji fit in a row of the picker (3 to 12 each), so
+  detailed custom emoji can be bigger. Cells stay square.
 - **Read receipts** ("seen by" avatars) and **typing indicators**, each of
   which you can turn off in Settings > Privacy.
 - **Link previews** that play in the app: Spotify, Apple Music and YouTube

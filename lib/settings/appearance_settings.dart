@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../messages/emoji_picker.dart' show emojiFontSize;
 import '../theme/dampchat_theme.dart';
 
 /// How much room each row of the room list gets.
@@ -142,38 +141,6 @@ class AppearancePrefs {
     _spaceThreads!.value = value;
     await _store.setBool(_spaceThreadsKey, value);
   }
-
-  static const _pickerColumnsKey = 'appearance.emoji_picker_columns';
-  static const minPickerColumns = 3;
-  static const maxPickerColumns = 12;
-  static const defaultPickerColumns = 8;
-  static ValueNotifier<int>? _pickerColumns;
-
-  /// How many emoji fit in a row of the emoji picker. Fewer per row makes
-  /// each one bigger; cells stay square.
-  static ValueListenable<int> get emojiPickerColumns {
-    var n = _pickerColumns;
-    if (n == null) {
-      final created = n = _pickerColumns = ValueNotifier(defaultPickerColumns);
-      () async {
-        try {
-          final saved = await _store.getInt(_pickerColumnsKey);
-          if (saved != null) {
-            created.value = saved.clamp(minPickerColumns, maxPickerColumns);
-          }
-        } catch (_) {
-          // Keep the default.
-        }
-      }();
-    }
-    return n;
-  }
-
-  static Future<void> setEmojiPickerColumns(int value) async {
-    emojiPickerColumns;
-    _pickerColumns!.value = value;
-    await _store.setInt(_pickerColumnsKey, value);
-  }
 }
 
 /// Settings › Appearance: how the app looks on this device.
@@ -269,42 +236,6 @@ class AppearanceSettings extends StatelessWidget {
               ),
             ),
           ),
-          _Heading('Emoji picker'),
-          ValueListenableBuilder<int>(
-            valueListenable: AppearancePrefs.emojiPickerColumns,
-            builder: (context, columns, _) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ListTile(
-                  title: const Text('Emoji per row'),
-                  subtitle: const Text(
-                    'Fewer per row makes each emoji bigger and easier to '
-                    'pick, custom emoji included.',
-                  ),
-                  trailing: Text(
-                    '$columns',
-                    style: TextStyle(
-                      color: c.text,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                Slider(
-                  value: columns.toDouble(),
-                  min: AppearancePrefs.minPickerColumns.toDouble(),
-                  max: AppearancePrefs.maxPickerColumns.toDouble(),
-                  divisions:
-                      AppearancePrefs.maxPickerColumns -
-                      AppearancePrefs.minPickerColumns,
-                  label: '$columns per row',
-                  onChanged: (v) =>
-                      AppearancePrefs.setEmojiPickerColumns(v.round()),
-                ),
-                _PickerPreview(columns: columns),
-              ],
-            ),
-          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Text(
@@ -333,68 +264,6 @@ class _Heading extends StatelessWidget {
           color: DampColors.of(context).accent,
           fontSize: 13,
           fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-}
-
-/// One row of the emoji picker at [columns] per row, as wide as the
-/// picker is on a wide window.
-class _PickerPreview extends StatelessWidget {
-  final int columns;
-
-  const _PickerPreview({required this.columns});
-
-  static const _samples = [
-    '😀',
-    '😂',
-    '🥰',
-    '😎',
-    '🤔',
-    '👍',
-    '🎉',
-    '🔥',
-    '❤️',
-    '🐶',
-    '🍕',
-    '⚽',
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final c = DampColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth.clamp(0.0, 400.0);
-            final cell = (width - 16) / columns;
-            return Container(
-              width: width,
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: c.sidebar,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                children: [
-                  for (var i = 0; i < columns; i++)
-                    SizedBox.square(
-                      dimension: cell,
-                      child: Center(
-                        child: Text(
-                          _samples[i % _samples.length],
-                          style: TextStyle(fontSize: emojiFontSize(cell)),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            );
-          },
         ),
       ),
     );

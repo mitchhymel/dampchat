@@ -5,7 +5,7 @@ import 'package:unicode_emojis/unicode_emojis.dart' as ue;
 
 import '../emotes/image_packs.dart';
 import '../formatting/formatted_body.dart';
-import '../settings/appearance_settings.dart';
+import '../settings/emoji_picker_prefs.dart';
 import '../theme/dampchat_theme.dart';
 import 'recent_emoji.dart';
 
@@ -173,7 +173,7 @@ class _EmojiPickerState extends State<EmojiPicker> {
     final recent = recentEmoji(widget.client);
     if (recent.isEmpty) return null;
     final byKey = {
-      for (final s in unicodeSections())
+      for (final s in [...widget.extraSections, ...unicodeSections()])
         for (final i in s.items) i.key: i,
     };
     return PickerSection(
@@ -181,7 +181,15 @@ class _EmojiPickerState extends State<EmojiPicker> {
       icon: Icons.schedule,
       items: [
         for (final (key, _) in recent.take(40))
-          byKey[key] ?? PickerItem(key: key, label: key),
+          byKey[key] ??
+              (key.startsWith('mxc://')
+                  // A custom emoji from a pack this room doesn't have.
+                  ? PickerItem(
+                      key: key,
+                      label: 'Custom emoji',
+                      image: Uri.parse(key),
+                    )
+                  : PickerItem(key: key, label: key)),
       ],
     );
   }
@@ -298,27 +306,54 @@ class _EmojiPickerState extends State<EmojiPicker> {
           ),
         ),
         Expanded(
-          // Settings › Appearance › Emoji per row. Cells are square, so
-          // fewer per row makes them bigger.
+          // Settings › Reactions › emoji per row, set separately for custom
+          // and system emoji. Cells are square, so fewer per row makes them
+          // bigger. A list with both kinds (search results, recently used)
+          // shows the custom ones first.
           child: ValueListenableBuilder<int>(
-            valueListenable: AppearancePrefs.emojiPickerColumns,
-            builder: (context, columns, _) => LayoutBuilder(
-              builder: (context, constraints) {
-                final cell = (constraints.maxWidth - 16) / columns;
-                return GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: columns,
-                  ),
-                  itemCount: items.length,
-                  itemBuilder: (context, i) => _EmojiCell(
-                    item: items[i],
-                    client: widget.client,
-                    size: cell,
-                    onTap: () => widget.onPicked(items[i]),
-                  ),
-                );
-              },
+            valueListenable: EmojiPickerPrefs.customColumns,
+            builder: (context, customColumns, _) => ValueListenableBuilder<int>(
+              valueListenable: EmojiPickerPrefs.systemColumns,
+              builder: (context, systemColumns, _) => LayoutBuilder(
+                builder: (context, constraints) {
+                  final custom = [
+                    for (final i in items)
+                      if (i.image != null) i,
+                  ];
+                  final system = [
+                    for (final i in items)
+                      if (i.image == null) i,
+                  ];
+                  Widget grid(List<PickerItem> list, int columns, bool last) {
+                    final cell = (constraints.maxWidth - 16) / columns;
+                    return SliverPadding(
+                      padding: EdgeInsets.fromLTRB(8, 0, 8, last ? 8 : 4),
+                      sliver: SliverGrid.builder(
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: columns,
+                        ),
+                        itemCount: list.length,
+                        itemBuilder: (context, i) => _EmojiCell(
+                          item: list[i],
+                          client: widget.client,
+                          size: cell,
+                          onTap: () => widget.onPicked(list[i]),
+                        ),
+                      ),
+                    );
+                  }
+
+                  return CustomScrollView(
+                    // Start at the top when switching tabs.
+                    key: ValueKey((searching, _selected)),
+                    slivers: [
+                      if (custom.isNotEmpty)
+                        grid(custom, customColumns, system.isEmpty),
+                      if (system.isNotEmpty) grid(system, systemColumns, true),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -326,9 +361,6 @@ class _EmojiPickerState extends State<EmojiPicker> {
     );
   }
 }
-
-/// Font size of a Unicode emoji in a picker cell [cell] pixels wide.
-double emojiFontSize(double cell) => (cell * 0.58).clamp(12.0, 96.0);
 
 class _EmojiCell extends StatelessWidget {
   final PickerItem item;
@@ -361,7 +393,7 @@ class _EmojiCell extends StatelessWidget {
                 ? InlineMxcImage(
                     client: client,
                     mxc: image,
-                    height: (size * 0.68).clamp(14.0, 112.0),
+                    height: emoteImageSize(size),
                     alt: item.label,
                   )
                 : Text(
