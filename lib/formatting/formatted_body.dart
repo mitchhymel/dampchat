@@ -407,9 +407,15 @@ class _Renderer {
           : colors.accent.withValues(alpha: 0.18);
     }
     if (f.code) background ??= colors.rail;
-    if (hidden) {
-      color = colors.selected;
-      background = colors.selected;
+    if (f.spoiler != null) {
+      if (hidden) {
+        color = spoilerColor;
+        background = spoilerColor;
+      } else {
+        // A faint tint keeps the revealed spoiler's extent visible, so it's
+        // clear where to tap to hide it again.
+        background ??= colors.text.withValues(alpha: 0.08);
+      }
     }
     return TextStyle(
       fontWeight: f.bold || f.mention != null ? FontWeight.w600 : null,
@@ -428,6 +434,12 @@ class _Renderer {
 
   Color get linkColor => const Color(0xFF4EA8F0);
 
+  /// Hidden spoiler block: near-black, so it stands out against the chat
+  /// background and the card tints in both Flat and Cards styles.
+  Color get spoilerColor => Theme.of(context).brightness == Brightness.dark
+      ? const Color(0xFF07090A)
+      : const Color(0xFF2E353B);
+
   GestureRecognizer? recognizerFor(_Fmt f) {
     final spoiler = f.spoiler;
     if (spoiler != null && !revealed.contains(spoiler)) {
@@ -435,6 +447,8 @@ class _Renderer {
     }
     final href = f.href;
     if (href != null) return tap(() => openLink(context, href));
+    // Tapping a revealed spoiler (outside any link in it) hides it again.
+    if (spoiler != null) return tap(() => onToggleSpoiler(spoiler));
     return null;
   }
 
