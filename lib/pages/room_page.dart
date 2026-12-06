@@ -619,8 +619,8 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
 
     final sendFiles = editing != null || room.membership != Membership.join
         ? null
-        : (List<AttachmentSource> files) => sendAttachments(
-            ScaffoldMessenger.of(context),
+        : (List<AttachmentSource> files) => confirmAndSendAttachments(
+            context,
             room,
             files,
             target: MessageTarget(replyTo: _replyTo),

@@ -647,8 +647,8 @@ class _ThreadPageState extends State<ThreadPage> {
     final editing = _edit.event;
     final sendFiles = editing != null || !room.canSendDefaultMessages
         ? null
-        : (List<AttachmentSource> files) => sendAttachments(
-            ScaffoldMessenger.of(context),
+        : (List<AttachmentSource> files) => confirmAndSendAttachments(
+            context,
             room,
             files,
             target: _target(),

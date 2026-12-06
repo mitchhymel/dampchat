@@ -66,8 +66,10 @@ rooms.
 - **Media**: send photos, videos and files from the attach button, by
   dragging files onto a room or thread (Windows, web, Android), or by
   pasting them (an image, or files copied in Explorer on Windows; any file
-  or screenshot on web). Attachments show an upload progress bar while
-  they're sent. Images, GIFs and videos show inline, with a zoomable image
+  or screenshot on web). Before anything is sent, a preview shows each
+  file (image thumbnail, video first frame, name and size) so you can
+  remove some, add more, write a caption, and send or cancel.
+  Attachments show an upload progress bar while they're sent. Images, GIFs and videos show inline, with a zoomable image
   viewer and a video player. GIF links show as GIFs, with tap to play or
   pause.
 - **Room media**: "View media" in a room's ⋮ menu lists every photo,

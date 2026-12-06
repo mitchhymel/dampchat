@@ -60,7 +60,8 @@ class _FileDropTargetState extends State<FileDropTarget> {
     if (onFiles == null) return;
     final files = [
       for (final f in details.files)
-        if (f is! DropItemDirectory) AttachmentSource(f.name, f.readAsBytes),
+        if (f is! DropItemDirectory)
+          AttachmentSource(f.name, f.readAsBytes, length: f.length),
     ];
     if (files.isEmpty) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
