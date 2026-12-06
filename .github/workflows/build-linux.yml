@@ -21,6 +21,11 @@ on:
       build_number:
         type: string
         default: ''
+      # Commit to build. "Release builds" passes its version-bump commit.
+      # Empty: the commit the run started from.
+      ref:
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -43,6 +48,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - name: Work out version
         id: version
         env:

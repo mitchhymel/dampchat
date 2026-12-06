@@ -26,6 +26,11 @@ on:
       build_number:
         type: string
         default: ''
+      # Commit to build. "Release builds" passes its version-bump commit.
+      # Empty: the commit the run started from.
+      ref:
+        type: string
+        default: ''
       # Release builds sets this, so the release has both .ipa files from
       # one macOS job (macOS minutes cost 10x).
       include_unsigned:
@@ -61,6 +66,8 @@ jobs:
       APP_STORE_CONNECT_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_KEY_BASE64 }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - name: Work out version
         id: version
         env:
