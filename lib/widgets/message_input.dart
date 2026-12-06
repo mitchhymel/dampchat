@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../emotes/image_packs.dart';
-import '../formatting/formatted_body.dart';
 import '../formatting/links.dart';
 import '../formatting/markdown_editing.dart';
 
@@ -13,7 +12,9 @@ import '../media/clipboard_files.dart';
 import '../media/clipboard_image.dart';
 import '../media/gif_picker.dart';
 import '../messages/emoji_picker.dart';
+import '../messages/recent_emoji.dart';
 import '../theme/dampchat_theme.dart';
+import 'emoji_suggestions.dart';
 import 'mention_suggestions.dart';
 
 /// Composer at the bottom of a room. Text is Markdown, previewed live by
@@ -100,6 +101,12 @@ class _MessageInputState extends State<MessageInput> {
 
   /// Emoji matching the `:name` being typed, shown above the text.
   List<PickerItem> _suggestions = const [];
+
+  /// The emoji row picked by Up/Down (Enter and Tab insert it).
+  int _emojiIndex = 0;
+
+  /// The `:name` the emoji list was last built for.
+  String? _emojiQuery;
 
   /// Room members matching the `@name` being typed, shown above the text.
   List<MentionOption> _mentions = const [];
@@ -290,13 +297,16 @@ class _MessageInputState extends State<MessageInput> {
     }
   }
 
-  static final _queryPattern = RegExp(r'(?:^|\s)(:[-\w]{2,})$');
+  /// `:` at the start or after a space, then the shortcode typed so far
+  /// (possibly nothing yet, which lists frequently used emoji).
+  static final _queryPattern = RegExp(r'(?:^|\s)(:[-+\w~]*)$');
   static final _mentionPattern = RegExp(r'(?:^|\s)(@[^\s@]*)$');
 
   void _updateSuggestions() {
     final value = _controller.value;
     final sel = value.selection;
     var next = const <PickerItem>[];
+    String? emojiQuery;
     var mentions = const <MentionOption>[];
     String? mentionQuery;
     final room = widget.room;
@@ -312,7 +322,8 @@ class _MessageInputState extends State<MessageInput> {
           mentionQuery = query;
           mentions = matchMentions(room, query.substring(1));
         } else {
-          next = _match(query.substring(1).toLowerCase(), room);
+          emojiQuery = query;
+          next = _match(query.substring(1), room);
         }
       } else if (query == null) {
         _dismissed = null;
@@ -326,6 +337,9 @@ class _MessageInputState extends State<MessageInput> {
     }
     setState(() {
       _suggestions = next;
+      if (emojiQuery != _emojiQuery) _emojiIndex = 0;
+      _emojiQuery = emojiQuery;
+      if (_emojiIndex >= next.length) _emojiIndex = 0;
       // A new query starts again from the best match.
       if (mentionQuery != _mentionQuery) _mentionIndex = 0;
       _mentionQuery = mentionQuery;
@@ -361,28 +375,21 @@ class _MessageInputState extends State<MessageInput> {
     setState(() => _mentionIndex = (_mentionIndex + delta) % _mentions.length);
   }
 
-  /// Custom emoji first, then Unicode emoji, whose shortcode starts with
-  /// [q] (or, failing that, contains it).
-  static List<PickerItem> _match(String q, Room? room) {
-    final custom = room == null
-        ? const <PickerItem>[]
-        : [for (final s in packSections(availablePacks(room))) ...s.items];
-    final unicode = [for (final s in unicodeSections()) ...s.items];
-    String name(PickerItem i) => i.label.replaceAll(':', '').toLowerCase();
-    final seen = <String>{};
-    final starts = [
-      for (final i in [...custom, ...unicode])
-        if (name(i).startsWith(q) && seen.add(i.key)) i,
-    ];
-    // Then by any word of the emoji's name ("thumb" finds 👍 :+1:).
-    final words = q.replaceAll(RegExp(r'[_-]'), ' ');
-    final contains = [
-      for (final i in [...custom, ...unicode])
-        if ((name(i).contains(q) || i.search.contains(words)) &&
-            seen.add(i.key))
-          i,
-    ];
-    return [...starts, ...contains].take(20).toList();
+  /// Emoji for the `:name` being typed: frequently used ones (then the
+  /// room's custom emoji) while it's empty, else matches by shortcode and
+  /// name. See [matchEmoji].
+  static List<PickerItem> _match(String q, Room? room) => matchEmoji(
+    q,
+    custom: room == null
+        ? const []
+        : [for (final s in packSections(availablePacks(room))) ...s.items],
+    unicode: [for (final s in unicodeSections()) ...s.items],
+    frequent: room == null ? const [] : frequentEmoji(room.client, n: 16),
+  );
+
+  void _moveEmoji(int delta) {
+    if (_suggestions.isEmpty) return;
+    setState(() => _emojiIndex = (_emojiIndex + delta) % _suggestions.length);
   }
 
   /// Replaces the `:name` being typed with [item].
@@ -395,6 +402,9 @@ class _MessageInputState extends State<MessageInput> {
       selection: TextSelection.collapsed(offset: _queryStart + text.length),
     );
     _focus.requestFocus();
+    // Counts toward "frequently used", like reacting with it does.
+    final client = widget.room?.client;
+    if (client != null) recordEmojiUse(client, item.key);
   }
 
   /// Inserts [item] at the cursor (from the emoji button).
@@ -551,15 +561,18 @@ class _MessageInputState extends State<MessageInput> {
             _completeMention(_mentions[_mentionIndex]),
       },
     } else if (_suggestions.isNotEmpty) ...{
-      // Tab (and Enter on desktop) completes, Escape closes the list.
+      // Up/Down pick an emoji, Tab (and Enter on desktop) inserts it,
+      // Escape closes the list.
+      const SingleActivator(LogicalKeyboardKey.arrowUp): () => _moveEmoji(-1),
+      const SingleActivator(LogicalKeyboardKey.arrowDown): () => _moveEmoji(1),
       const SingleActivator(LogicalKeyboardKey.tab): () =>
-          _complete(_suggestions.first),
+          _complete(_suggestions[_emojiIndex]),
       const SingleActivator(LogicalKeyboardKey.escape): _dismissSuggestions,
       if (!_touchFirst) ...{
         const SingleActivator(LogicalKeyboardKey.enter): () =>
-            _complete(_suggestions.first),
+            _complete(_suggestions[_emojiIndex]),
         const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
-            _complete(_suggestions.first),
+            _complete(_suggestions[_emojiIndex]),
       },
     } else if (widget.onEscape != null)
       const SingleActivator(LogicalKeyboardKey.escape): widget.onEscape!,
@@ -574,6 +587,7 @@ class _MessageInputState extends State<MessageInput> {
     if (!_touchFirst &&
         _empty &&
         _mentions.isEmpty &&
+        _suggestions.isEmpty &&
         widget.onEditLast != null)
       const SingleActivator(LogicalKeyboardKey.arrowUp): widget.onEditLast!,
     if (!_touchFirst && _suggestions.isEmpty && _mentions.isEmpty) ...{
@@ -681,10 +695,12 @@ class _MessageInputState extends State<MessageInput> {
               if (_suggestions.isNotEmpty)
                 TextFieldTapRegion(
                   child: ExcludeFocus(
-                    child: _EmojiSuggestions(
+                    child: EmojiSuggestions(
                       items: _suggestions,
+                      selected: _emojiIndex,
                       client: widget.room?.client,
                       onPick: _complete,
+                      title: _emojiQuery == ':' ? 'Frequently used' : null,
                     ),
                   ),
                 ),
@@ -776,77 +792,6 @@ class _MessageInputState extends State<MessageInput> {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Emoji matching what's being typed after a colon. Tap one, or press Tab
-/// for the first.
-class _EmojiSuggestions extends StatelessWidget {
-  final List<PickerItem> items;
-  final Client? client;
-  final ValueChanged<PickerItem> onPick;
-
-  const _EmojiSuggestions({
-    required this.items,
-    required this.client,
-    required this.onPick,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = DampColors.of(context);
-    return Container(
-      height: 44,
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: c.selected)),
-      ),
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 2),
-        itemBuilder: (context, i) {
-          final item = items[i];
-          final image = item.image;
-          return Tooltip(
-            message: item.label,
-            waitDuration: const Duration(milliseconds: 400),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(6),
-              onTap: () => onPick(item),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: i == 0
-                    ? BoxDecoration(
-                        color: c.selected,
-                        borderRadius: BorderRadius.circular(6),
-                      )
-                    : null,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (image != null && client != null)
-                      InlineMxcImage(
-                        client: client!,
-                        mxc: image,
-                        height: 22,
-                        alt: item.label,
-                      )
-                    else
-                      Text(item.key, style: const TextStyle(fontSize: 20)),
-                    const SizedBox(width: 6),
-                    Text(
-                      item.label,
-                      style: TextStyle(color: c.muted, fontSize: 13),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
       ),
     );
   }

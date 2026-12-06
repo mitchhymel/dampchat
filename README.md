@@ -64,6 +64,11 @@ rooms.
   as you type by name or user ID. Tap one, or use Up/Down and Enter or Tab
   on a keyboard, to insert a mention that pings that person (a pill plus
   `m.mentions`; @everyone sends an `@room` mention).
+- **Emoji autocomplete**: typing `:` in the composer lists your frequently
+  used emoji (then the room's custom emoji), narrowing as you type by
+  shortcode or name, system and custom emoji together. Tap one, or use
+  Up/Down and Enter or Tab on a keyboard. Emoji picked there count toward
+  frequently used, like reactions do.
 - **Media**: send photos, videos and files from the attach button, by
   dragging files onto a room or thread (Windows, web, Android), or by
   pasting them (an image, or files copied in Explorer on Windows; any file
@@ -95,7 +100,7 @@ rooms.
   follow the spec's `m.replace` and show "(edited)" to everyone.
 - **Custom emoji and stickers** from MSC2545 image packs: upload your own
   packs for a room or space, use them in messages and reactions, with
-  `:shortcode:` autocomplete. Double-tap a message to react with your chosen
+  `:shortcode:` autocomplete (see Emoji autocomplete). Double-tap a message to react with your chosen
   reaction. Emoji uploaded as GIFs play on repeat in messages, reaction chips
   and the picker (Settings > Media > Play animated emoji turns that off).
 - **Big emoji**: a message of only emoji (up to 10, Unicode or custom) shows
