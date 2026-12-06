@@ -601,9 +601,17 @@ class _MessageInputState extends State<MessageInput> {
     final c = DampColors.of(context);
     final controller = _controller;
     if (controller is MarkdownEditingController) {
+      final room = widget.room;
       controller
         ..mutedColor = c.muted
-        ..codeBackground = c.rail;
+        ..codeBackground = c.rail
+        ..emojiColor = Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xFFF0B429)
+            : const Color(0xFFB26A00)
+        // Rebuilt on each keystroke, like the suggestion row's packs.
+        ..emotePacks = room == null
+            ? const {}
+            : flatEmotePacks(availablePacks(room));
     }
     return LayoutBuilder(
       builder: (context, constraints) =>

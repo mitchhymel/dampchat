@@ -2,6 +2,7 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:matrix/matrix.dart';
 
 import '../emotes/image_packs.dart';
+import '../emotes/shortcodes.dart';
 import 'markdown_to_html.dart';
 
 /// Where a new message goes: in reply to a message, into a thread, or both.
@@ -72,18 +73,23 @@ Future<String?> sendMarkdownMessage(
 }
 
 /// The content of a text message from Markdown [text]: the typed text as
-/// `body`, its Matrix HTML as `formatted_body` when there's something to
-/// format, and `m.mentions`.
+/// `body` (with Unicode `:shortcode:`s turned into their emoji), its
+/// Matrix HTML as `formatted_body` when there's something to format, and
+/// `m.mentions`.
 Map<String, Object?> formattedContent(
   Room room,
   String text, {
   String msgtype = MessageTypes.Text,
   Event? replyTo,
 }) {
+  // The room's, its spaces' and the user's own custom emoji.
+  final packs = text.contains(':')
+      ? flatEmotePacks(availablePacks(room))
+      : const <String, Map<String, String>>{};
+  text = replaceUnicodeShortcodes(text, packs);
   final html = markdownToMatrixHtml(
     text,
-    // The room's, its spaces' and the user's own custom emoji.
-    getEmotePacks: () => flatEmotePacks(availablePacks(room)),
+    getEmotePacks: () => packs,
     getMention: room.getMention,
     getDisplayName: (id) =>
         room.unsafeGetUserFromMemoryOrFallback(id).calcDisplayname(),
@@ -134,7 +140,7 @@ Future<String?> sendMarkdownEdit(
   final html = newContent['formatted_body'] as String?;
   return room.sendEvent({
     'msgtype': msgtype,
-    'body': '* $text',
+    'body': '* ${newContent['body']}',
     if (html != null) ...{
       'format': 'org.matrix.custom.html',
       'formatted_body': '* $html',
