@@ -38,7 +38,11 @@ Future<List<AttachmentSource>> readClipboardFiles() async {
   return [
     for (final path in paths)
       if (FileSystemEntity.isFileSync(path))
-        AttachmentSource(p.basename(path), () => File(path).readAsBytes()),
+        AttachmentSource(
+          p.basename(path),
+          () => File(path).readAsBytes(),
+          length: () => File(path).length(),
+        ),
   ];
 }
 

@@ -35,7 +35,7 @@ VoidCallback listenForPastedFiles(
         AttachmentSource(name, () async {
           final buffer = await file.arrayBuffer().toDart;
           return Uint8List.view(buffer.toDart);
-        }),
+        }, length: () async => file.size),
       );
     }
     if (files.isNotEmpty && onFiles(files)) event.preventDefault();

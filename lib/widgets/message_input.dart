@@ -212,7 +212,13 @@ class _MessageInputState extends State<MessageInput> {
     final pasted = await ClipboardImages.read(evenWithText: evenWithText);
     switch (pasted) {
       case PastedImageFile(:final bytes, :final name):
-        await onImage(bytes, name);
+        // A copied image gets the same preview as files when this
+        // composer takes files; keyboard stickers still send right away.
+        if (onFiles != null) {
+          await onFiles([AttachmentSource.bytes(name, bytes)]);
+        } else {
+          await onImage(bytes, name);
+        }
         return true;
       case PastedGifLink(:final url):
         _insertText(url);
