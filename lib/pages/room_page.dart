@@ -1,4 +1,6 @@
 import '../calls/call_banner.dart';
+import '../calls/call_prejoin_page.dart';
+import '../calls/rtc_membership.dart';
 
 import 'dart:async';
 
@@ -10,6 +12,7 @@ import '../formatting/send_formatted.dart';
 import '../media/attachment_sender.dart';
 import '../media/file_drop.dart';
 import '../media/gif_picker.dart';
+import '../media/room_media_page.dart';
 import '../messages/message_editing.dart';
 import '../messages/message_list.dart';
 import '../messages/message_row.dart';
@@ -479,6 +482,14 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     );
   }
 
+  void _openMedia() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => RoomMediaPage(room: room, onJumpTo: _jumpTo),
+      ),
+    );
+  }
+
   void _openPinned() {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -630,6 +641,9 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
               onEnableEncryption: _enableEncryption,
               onLeave: _leave,
               onSearch: widget.onSearch,
+              onOpenMedia: room.membership == Membership.join
+                  ? _openMedia
+                  : null,
               onOpenThreads: hasThreads && timeline != null
                   ? _openThreads
                   : null,
@@ -827,6 +841,7 @@ class _RoomHeader extends StatelessWidget {
   final VoidCallback onLeave;
   final VoidCallback onOpenSettings;
   final VoidCallback? onSearch;
+  final VoidCallback? onOpenMedia;
 
   /// Null hides the button (no threads / nothing pinned).
   final VoidCallback? onOpenThreads;
@@ -843,26 +858,12 @@ class _RoomHeader extends StatelessWidget {
     required this.onEnableEncryption,
     required this.onLeave,
     this.onSearch,
+    this.onOpenMedia,
   });
-
-  Future<void> _setNotifications(
-    BuildContext context,
-    PushRuleState state,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await room.setPushRuleState(state);
-    } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text('Could not change notifications: $e')),
-      );
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
-    final topic = room.topic;
     return Material(
       color: c.chat,
       elevation: 1,
@@ -884,7 +885,7 @@ class _RoomHeader extends StatelessWidget {
                 radius: room.isDirectChat ? null : 8,
               ),
               const SizedBox(width: 10),
-              // The name, icons and topic share one Expanded so the
+              // The name and icons share one Expanded so the
               // action buttons always sit at the right edge, however short
               // the name is.
               Expanded(
@@ -926,27 +927,9 @@ class _RoomHeader extends StatelessWidget {
                         ),
                       ),
                     ],
-                    if (topic.isNotEmpty) ...[
-                      Container(
-                        width: 1,
-                        height: 22,
-                        margin: const EdgeInsets.symmetric(horizontal: 12),
-                        color: c.selected,
-                      ),
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          topic,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: c.muted, fontSize: 13),
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
-              if (room.membership == Membership.join) CallButton(room: room),
               if (onOpenPinned != null)
                 IconButton(
                   tooltip: 'Pinned messages',
@@ -959,73 +942,97 @@ class _RoomHeader extends StatelessWidget {
                   icon: Icon(Icons.forum_outlined, color: c.muted),
                   onPressed: onOpenThreads,
                 ),
-              PopupMenuButton<void>(
-                icon: Icon(Icons.more_vert, color: c.muted),
-                itemBuilder: (_) => [
-                  for (final state in PushRuleState.values)
-                    PopupMenuItem(
-                      onTap: () => _setNotifications(context, state),
-                      child: Row(
-                        children: [
-                          Icon(
-                            pushRuleStateIcon(state),
-                            size: 20,
-                            color: state == room.pushRuleState
-                                ? c.accent
-                                : c.muted,
+              CallStateBuilder(
+                room: room,
+                builder: (context, callMembers, ownCall) =>
+                    PopupMenuButton<void>(
+                      icon: Icon(Icons.more_vert, color: c.muted),
+                      tooltip: 'More options',
+                      itemBuilder: (_) => [
+                        if (room.membership == Membership.join &&
+                            (ownCall != null || canJoinCalls(room)))
+                          _menuItem(
+                            context,
+                            icon: callMembers.isNotEmpty || ownCall != null
+                                ? Icons.videocam
+                                : Icons.videocam_outlined,
+                            iconColor: callMembers.isNotEmpty || ownCall != null
+                                ? const Color(0xFF3BA55C)
+                                : null,
+                            label: ownCall != null
+                                ? 'Return to call'
+                                : callMembers.isNotEmpty
+                                ? 'Join video call'
+                                : 'Start video call',
+                            onTap: () => openCall(context, room),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text('Notify: ${pushRuleStateLabel(state)}'),
+                        if (onSearch != null)
+                          _menuItem(
+                            context,
+                            icon: Icons.search,
+                            label: 'Search this room',
+                            onTap: onSearch!,
                           ),
-                          if (state == room.pushRuleState)
-                            Icon(Icons.check, size: 18, color: c.accent),
-                        ],
-                      ),
+                        if (onOpenMedia != null)
+                          _menuItem(
+                            context,
+                            icon: Icons.photo_library_outlined,
+                            label: 'View media',
+                            onTap: onOpenMedia!,
+                          ),
+                        if (onToggleMembers != null)
+                          _menuItem(
+                            context,
+                            icon: membersShown
+                                ? Icons.people_alt
+                                : Icons.people_alt_outlined,
+                            label: membersShown ? 'Hide members' : 'Members',
+                            onTap: onToggleMembers!,
+                          ),
+                        AppearancePrefs.messageListStyle.value ==
+                                MessageListStyle.cards
+                            ? _menuItem(
+                                context,
+                                icon: Icons.view_agenda_outlined,
+                                label: 'Show flat messages',
+                                onTap: () =>
+                                    AppearancePrefs.setMessageListStyle(
+                                      MessageListStyle.flat,
+                                    ),
+                              )
+                            : _menuItem(
+                                context,
+                                icon: Icons.chat_bubble_outline,
+                                label: 'Show messages as cards',
+                                onTap: () =>
+                                    AppearancePrefs.setMessageListStyle(
+                                      MessageListStyle.cards,
+                                    ),
+                              ),
+                        _menuItem(
+                          context,
+                          icon: Icons.settings_outlined,
+                          label: 'Room settings',
+                          onTap: onOpenSettings,
+                        ),
+                        if (!room.encrypted &&
+                            room.canChangeStateEvent(EventTypes.Encryption))
+                          _menuItem(
+                            context,
+                            icon: Icons.lock_outline,
+                            label: 'Turn on encryption',
+                            onTap: onEnableEncryption,
+                          ),
+                        const PopupMenuDivider(),
+                        _menuItem(
+                          context,
+                          icon: Icons.logout,
+                          label: 'Leave room',
+                          danger: true,
+                          onTap: onLeave,
+                        ),
+                      ],
                     ),
-                  const PopupMenuDivider(),
-                  if (onSearch != null)
-                    PopupMenuItem(
-                      onTap: onSearch,
-                      child: const Text('Search this room'),
-                    ),
-                  if (onToggleMembers != null)
-                    PopupMenuItem(
-                      onTap: onToggleMembers,
-                      child: Text(membersShown ? 'Hide members' : 'Members'),
-                    ),
-                  PopupMenuItem(
-                    onTap: () => AppearancePrefs.setMessageListStyle(
-                      AppearancePrefs.messageListStyle.value ==
-                              MessageListStyle.cards
-                          ? MessageListStyle.flat
-                          : MessageListStyle.cards,
-                    ),
-                    child: Text(
-                      AppearancePrefs.messageListStyle.value ==
-                              MessageListStyle.cards
-                          ? 'Show flat messages'
-                          : 'Show messages as cards',
-                    ),
-                  ),
-                  PopupMenuItem(
-                    onTap: onOpenSettings,
-                    child: const Text('Room settings'),
-                  ),
-                  if (!room.encrypted &&
-                      room.canChangeStateEvent(EventTypes.Encryption))
-                    PopupMenuItem(
-                      onTap: onEnableEncryption,
-                      child: const Text('Turn on encryption'),
-                    ),
-                  PopupMenuItem(
-                    onTap: onLeave,
-                    child: Text(
-                      'Leave room',
-                      style: TextStyle(color: c.danger),
-                    ),
-                  ),
-                ],
               ),
               const SizedBox(width: 4),
             ],
@@ -1034,6 +1041,29 @@ class _RoomHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+PopupMenuItem<void> _menuItem(
+  BuildContext context, {
+  required IconData icon,
+  required String label,
+  required VoidCallback onTap,
+  Color? iconColor,
+  bool danger = false,
+}) {
+  final c = DampColors.of(context);
+  return PopupMenuItem(
+    onTap: onTap,
+    child: Row(
+      children: [
+        Icon(icon, size: 20, color: danger ? c.danger : iconColor ?? c.muted),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(label, style: danger ? TextStyle(color: c.danger) : null),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Shown above the oldest message once there's no more history to load.

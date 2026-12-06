@@ -159,36 +159,3 @@ class CallBanner extends StatelessWidget {
     );
   }
 }
-
-/// The room header's call button: starts or joins the room's call. Hidden
-/// when the user isn't allowed to take part in calls here.
-class CallButton extends StatelessWidget {
-  final Room room;
-  const CallButton({required this.room, super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = DampColors.of(context);
-    return CallStateBuilder(
-      room: room,
-      builder: (context, members, ownCall) {
-        if (!canJoinCalls(room) && ownCall == null) {
-          return const SizedBox.shrink();
-        }
-        final ongoing = members.isNotEmpty || ownCall != null;
-        return IconButton(
-          tooltip: ownCall != null
-              ? 'Return to call'
-              : ongoing
-              ? 'Join video call'
-              : 'Start video call',
-          icon: Icon(
-            ongoing ? Icons.videocam : Icons.videocam_outlined,
-            color: ongoing ? const Color(0xFF3BA55C) : c.muted,
-          ),
-          onPressed: () => openCall(context, room),
-        );
-      },
-    );
-  }
-}
