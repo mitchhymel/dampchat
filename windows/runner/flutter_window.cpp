@@ -93,6 +93,27 @@ std::optional<std::string> CopiedImageUrl() {
   return url;
 }
 
+// Every path in a copied file list (Explorer's Copy), for pasting files
+// as attachments. Folders are filtered out in Dart.
+EncodableValue ReadClipboardFiles() {
+  flutter::EncodableList out;
+  if (!::IsClipboardFormatAvailable(CF_HDROP)) return EncodableValue(out);
+  if (!::OpenClipboard(nullptr)) return EncodableValue(out);
+  auto drop = static_cast<HDROP>(::GetClipboardData(CF_HDROP));
+  if (drop) {
+    const UINT count = ::DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+    for (UINT i = 0; i < count; i++) {
+      const UINT len = ::DragQueryFileW(drop, i, nullptr, 0);
+      std::wstring path(len + 1, L'\0');
+      ::DragQueryFileW(drop, i, path.data(), len + 1);
+      path.resize(len);
+      out.push_back(EncodableValue(Utf8FromUtf16(path.c_str())));
+    }
+  }
+  ::CloseClipboard();
+  return EncodableValue(out);
+}
+
 bool ClipboardHasImage() {
   return ::IsClipboardFormatAvailable(GifFormat()) ||
          ::IsClipboardFormatAvailable(PngFormat()) ||
@@ -254,6 +275,11 @@ bool FlutterWindow::OnCreate() {
             return;
           }
           result->Success(EncodableValue(false));
+        } else if (call.method_name() == "hasFiles") {
+          result->Success(
+              EncodableValue(::IsClipboardFormatAvailable(CF_HDROP) != 0));
+        } else if (call.method_name() == "readFiles") {
+          result->Success(ReadClipboardFiles());
         } else {
           result->NotImplemented();
         }

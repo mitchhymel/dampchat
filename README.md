@@ -50,9 +50,13 @@ rooms.
 
 - **Rich text**: Markdown in the composer with a formatting toolbar and
   links, sent as Matrix HTML and rendered in the timeline.
-- **Media**: send photos, videos and files (or paste an image); images, GIFs
-  and videos show inline, with a zoomable image viewer and a video player.
-  GIF links show as GIFs, with tap to play or pause.
+- **Media**: send photos, videos and files from the attach button, by
+  dragging files onto a room or thread (Windows, web, Android), or by
+  pasting them (an image, or files copied in Explorer on Windows; any file
+  or screenshot on web). Attachments show an upload progress bar while
+  they're sent. Images, GIFs and videos show inline, with a zoomable image
+  viewer and a video player. GIF links show as GIFs, with tap to play or
+  pause.
 - **Audio player**: audio files and voice messages, encrypted or not, play
   inline with play / pause, seeking, elapsed and total time, 1× / 1.5× / 2×
   speed and download. Voice messages from Element and FluffyChat show their
@@ -122,6 +126,8 @@ including the Sygnal push gateway in [deploy/sygnal](deploy/sygnal).
 - QR code verification (emoji verification works).
 - Screen sharing from iOS (it needs a broadcast upload extension) and from
   mobile browsers (they can't capture the screen). iOS can still watch.
+- Pasting copied files (not images) on iOS, Android and Linux, and dropping
+  files on iOS. Uploads can't be cancelled yet.
 
 ## Layout
 

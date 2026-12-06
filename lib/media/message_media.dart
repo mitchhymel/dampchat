@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:video_player/video_player.dart';
@@ -11,6 +12,7 @@ import 'media_cache.dart';
 import 'media_info.dart';
 import 'platform/video_source.dart';
 import 'save_attachment.dart';
+import 'upload_progress.dart';
 import 'video_player_page.dart';
 
 /// Largest box an image or video preview takes up in the message list.
@@ -57,17 +59,79 @@ class MessageMedia extends StatelessWidget {
       MessageTypes.Audio => AudioMessage(event: event),
       _ => _FileCard(event: event),
     };
-    if (caption == null) return media;
+    final upload = event.status.isSending
+        ? UploadProgress.of(event.eventId)
+        : null;
+    if (caption == null && upload == null) return media;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SelectableText(
-          caption,
-          style: TextStyle(color: c.text, fontSize: 15, height: 1.35),
-        ),
-        const SizedBox(height: 4),
+        if (caption != null) ...[
+          SelectableText(
+            caption,
+            style: TextStyle(color: c.text, fontSize: 15, height: 1.35),
+          ),
+          const SizedBox(height: 4),
+        ],
         media,
+        if (upload != null) UploadProgressBar(event: event, progress: upload),
       ],
+    );
+  }
+}
+
+/// Under an attachment that's still being sent: how much of it has been
+/// uploaded, or what the app is doing before the upload starts.
+class UploadProgressBar extends StatelessWidget {
+  final Event event;
+  final ValueListenable<UploadState> progress;
+
+  const UploadProgressBar({
+    required this.event,
+    required this.progress,
+    super.key,
+  });
+
+  String _label(UploadState s) {
+    if (!s.started) {
+      return switch (event.fileSendingStatus) {
+        FileSendingStatus.encrypting => 'Encrypting…',
+        _ => 'Preparing…',
+      };
+    }
+    if (s.sent >= s.total) return 'Sending…';
+    final percent = (s.fraction! * 100).floor();
+    return 'Uploading $percent% · ${formatBytes(s.sent)} of '
+        '${formatBytes(s.total)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: maxPreviewWidth),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: ValueListenableBuilder(
+          valueListenable: progress,
+          builder: (context, s, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(2),
+                child: LinearProgressIndicator(
+                  value: s.fraction,
+                  minHeight: 4,
+                  color: c.accent,
+                  backgroundColor: c.input,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(_label(s), style: TextStyle(color: c.muted, fontSize: 12)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

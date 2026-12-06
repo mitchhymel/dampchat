@@ -7,6 +7,7 @@ import 'package:mime/mime.dart';
 
 import '../formatting/send_formatted.dart';
 import 'media_info.dart';
+import 'upload_progress.dart';
 
 /// Which picker to open.
 enum AttachmentKind {
@@ -39,28 +40,53 @@ Future<void> pickAndSendAttachments(
     );
     return;
   }
-  for (final p in picked) {
+  await sendAttachments(messenger, room, [
+    for (final p in picked) AttachmentSource(p.name, p.readAsBytes),
+  ], target: target);
+}
+
+/// A file to send, read only when its turn comes.
+class AttachmentSource {
+  final String name;
+  final Future<Uint8List> Function() read;
+
+  const AttachmentSource(this.name, this.read);
+
+  AttachmentSource.bytes(this.name, Uint8List bytes)
+    : read = (() async => bytes);
+}
+
+/// Sends [files] to [room] one after another, in order, telling the user
+/// through [messenger] about any that fail. Each shows in the timeline
+/// with an upload progress bar while it goes up.
+Future<void> sendAttachments(
+  ScaffoldMessengerState messenger,
+  Room room,
+  List<AttachmentSource> files, {
+  MessageTarget target = MessageTarget.none,
+}) async {
+  for (final f in files) {
     try {
-      final bytes = await p.readAsBytes();
+      final bytes = await f.read();
       await sendAttachmentBytes(
         room,
         bytes: bytes,
-        name: p.name,
+        name: f.name,
         target: target,
       );
     } on FileTooBigMatrixException catch (e) {
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            '${p.name} is too big for this server (limit '
+            '${f.name} is too big for this server (limit '
             '${formatBytes(e.maxFileSize)}).',
           ),
         ),
       );
     } catch (e, s) {
-      Logs().w('Sending ${p.name} failed', e, s);
+      Logs().w('Sending ${f.name} failed', e, s);
       messenger.showSnackBar(
-        SnackBar(content: Text("Couldn't send ${p.name}: $e")),
+        SnackBar(content: Text("Couldn't send ${f.name}: $e")),
       );
     }
   }
@@ -96,9 +122,16 @@ Future<void> sendAttachmentBytes(
     );
   }
   final relatesTo = target.relatesTo;
-  await room.sendFileEvent(
-    file,
-    extraContent: relatesTo == null ? null : {'m.relates_to': relatesTo},
+  // Our own transaction id, so the placeholder event can find its upload
+  // progress.
+  final txid = room.client.generateUniqueTransactionId();
+  await UploadProgress.track(
+    txid,
+    () => room.sendFileEvent(
+      file,
+      txid: txid,
+      extraContent: relatesTo == null ? null : {'m.relates_to': relatesTo},
+    ),
   );
 }
 

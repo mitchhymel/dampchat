@@ -8,6 +8,7 @@ import 'package:matrix/matrix.dart';
 import '../formatting/markdown_editing.dart';
 import '../formatting/send_formatted.dart';
 import '../media/attachment_sender.dart';
+import '../media/file_drop.dart';
 import '../media/gif_picker.dart';
 import '../messages/message_editing.dart';
 import '../messages/message_list.dart';
@@ -563,133 +564,152 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
           );
     final editing = _edit.event;
 
+    final sendFiles = editing != null || room.membership != Membership.join
+        ? null
+        : (List<AttachmentSource> files) => sendAttachments(
+            ScaffoldMessenger.of(context),
+            room,
+            files,
+            target: MessageTarget(replyTo: _replyTo),
+          );
+
     return ColoredBox(
       color: c.chat,
-      child: Column(
-        children: [
-          _RoomHeader(
-            room: room,
-            leading: widget.leading,
-            membersShown: widget.membersShown,
-            onToggleMembers: widget.onToggleMembers,
-            onEnableEncryption: _enableEncryption,
-            onLeave: _leave,
-            onSearch: widget.onSearch,
-            onOpenThreads: hasThreads && timeline != null ? _openThreads : null,
-            onOpenPinned: room.pinnedEventIds.isNotEmpty ? _openPinned : null,
-            onOpenSettings: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) =>
-                    RoomSettingsPage(room: room, onLeft: widget.onLeft),
+      child: FileDropTarget(
+        onFiles: sendFiles,
+        label: 'Send to $name',
+        child: Column(
+          children: [
+            _RoomHeader(
+              room: room,
+              leading: widget.leading,
+              membersShown: widget.membersShown,
+              onToggleMembers: widget.onToggleMembers,
+              onEnableEncryption: _enableEncryption,
+              onLeave: _leave,
+              onSearch: widget.onSearch,
+              onOpenThreads: hasThreads && timeline != null
+                  ? _openThreads
+                  : null,
+              onOpenPinned: room.pinnedEventIds.isNotEmpty ? _openPinned : null,
+              onOpenSettings: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      RoomSettingsPage(room: room, onLeft: widget.onLeft),
+                ),
               ),
             ),
-          ),
-          if (room.membership == Membership.join) CallBanner(room: room),
-          Expanded(
-            child: room.membership == Membership.invite
-                ? _InviteBanner(room: room, onJoin: _join, onDecline: _leave)
-                : timeline == null || scope == null
-                ? const Center(child: CircularProgressIndicator())
-                : Stack(
-                    children: [
-                      MessageList(
-                        events: events,
-                        scope: scope,
-                        controller: _scroll,
-                        jumper: _jumper,
-                        highlightedId: _highlighted,
-                        firstUnreadId: firstUnread,
-                        receipts: receipts,
-                        top: Builder(
-                          builder: (context) {
-                            if (!timeline.canRequestHistory) {
-                              return _RoomStart(room: room);
-                            }
-                            // The spinner is on screen, so the user has
-                            // reached the top (or the room is short).
-                            WidgetsBinding.instance.addPostFrameCallback(
-                              (_) => _loadHistory(),
-                            );
-                            return const Padding(
-                              padding: EdgeInsets.all(16),
-                              child: Center(child: CircularProgressIndicator()),
-                            );
-                          },
+            if (room.membership == Membership.join) CallBanner(room: room),
+            Expanded(
+              child: room.membership == Membership.invite
+                  ? _InviteBanner(room: room, onJoin: _join, onDecline: _leave)
+                  : timeline == null || scope == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : Stack(
+                      children: [
+                        MessageList(
+                          events: events,
+                          scope: scope,
+                          controller: _scroll,
+                          jumper: _jumper,
+                          highlightedId: _highlighted,
+                          firstUnreadId: firstUnread,
+                          receipts: receipts,
+                          top: Builder(
+                            builder: (context) {
+                              if (!timeline.canRequestHistory) {
+                                return _RoomStart(room: room);
+                              }
+                              // The spinner is on screen, so the user has
+                              // reached the top (or the room is short).
+                              WidgetsBinding.instance.addPostFrameCallback(
+                                (_) => _loadHistory(),
+                              );
+                              return const Padding(
+                                padding: EdgeInsets.all(16),
+                                child: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              );
+                            },
+                          ),
                         ),
-                      ),
-                      Positioned(
-                        right: 16,
-                        bottom: 16,
-                        child: _JumpToLatestButton(
-                          visible: _showJumpToLatest || _isFragment,
-                          onPressed: _jumpToLatest,
+                        Positioned(
+                          right: 16,
+                          bottom: 16,
+                          child: _JumpToLatestButton(
+                            visible: _showJumpToLatest || _isFragment,
+                            onPressed: _jumpToLatest,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-          ),
-          if (room.membership != Membership.invite) TypingIndicator(room: room),
-          if (room.membership != Membership.invite)
-            MessageInput(
-              controller: _input,
-              focusNode: _focus,
-              room: room,
-              onSend: _send,
-              hint: editing != null ? 'Edit message' : 'Message $name',
-              editing: editing != null,
-              onEditLast: () {
-                final last = lastEditable(events);
-                if (last != null) _startEdit(last);
-              },
-              header: editing != null && timeline != null
-                  ? EditBar(
-                      event: editing,
-                      timeline: timeline,
-                      onCancel: _cancelEdit,
-                    )
-                  : _replyTo == null
-                  ? null
-                  : ReplyBar(
-                      event: _replyTo!,
-                      onCancel: () => setState(() => _replyTo = null),
-                    ),
-              onEscape: editing != null
-                  ? _cancelEdit
-                  : _replyTo == null
-                  ? null
-                  : () => setState(() => _replyTo = null),
-              onAttach: editing != null
-                  ? null
-                  : (kind) => pickAndSendAttachments(
-                      context,
-                      room,
-                      kind,
-                      target: MessageTarget(replyTo: _replyTo),
-                    ),
-              onGif: editing != null
-                  ? null
-                  : (gif) async {
-                      await sendGifLink(
-                        context,
-                        room,
-                        gif,
-                        target: MessageTarget(replyTo: _replyTo),
-                      );
-                      if (_replyTo != null && mounted) {
-                        setState(() => _replyTo = null);
-                      }
-                    },
-              onImage: editing != null
-                  ? null
-                  : (bytes, name) => sendInsertedImage(
-                      context,
-                      room,
-                      bytes,
-                      name,
-                      target: MessageTarget(replyTo: _replyTo),
+                      ],
                     ),
             ),
-        ],
+            if (room.membership != Membership.invite)
+              TypingIndicator(room: room),
+            if (room.membership != Membership.invite)
+              MessageInput(
+                controller: _input,
+                focusNode: _focus,
+                room: room,
+                onSend: _send,
+                hint: editing != null ? 'Edit message' : 'Message $name',
+                editing: editing != null,
+                onEditLast: () {
+                  final last = lastEditable(events);
+                  if (last != null) _startEdit(last);
+                },
+                header: editing != null && timeline != null
+                    ? EditBar(
+                        event: editing,
+                        timeline: timeline,
+                        onCancel: _cancelEdit,
+                      )
+                    : _replyTo == null
+                    ? null
+                    : ReplyBar(
+                        event: _replyTo!,
+                        onCancel: () => setState(() => _replyTo = null),
+                      ),
+                onEscape: editing != null
+                    ? _cancelEdit
+                    : _replyTo == null
+                    ? null
+                    : () => setState(() => _replyTo = null),
+                onAttach: editing != null
+                    ? null
+                    : (kind) => pickAndSendAttachments(
+                        context,
+                        room,
+                        kind,
+                        target: MessageTarget(replyTo: _replyTo),
+                      ),
+                onGif: editing != null
+                    ? null
+                    : (gif) async {
+                        await sendGifLink(
+                          context,
+                          room,
+                          gif,
+                          target: MessageTarget(replyTo: _replyTo),
+                        );
+                        if (_replyTo != null && mounted) {
+                          setState(() => _replyTo = null);
+                        }
+                      },
+                onImage: editing != null
+                    ? null
+                    : (bytes, name) => sendInsertedImage(
+                        context,
+                        room,
+                        bytes,
+                        name,
+                        target: MessageTarget(replyTo: _replyTo),
+                      ),
+                onFiles: sendFiles,
+              ),
+          ],
+        ),
       ),
     );
   }

@@ -7,6 +7,7 @@ import '../formatting/markdown_editing.dart';
 import '../formatting/send_formatted.dart';
 import '../home/room_preview.dart';
 import '../media/attachment_sender.dart';
+import '../media/file_drop.dart';
 import '../media/gif_picker.dart';
 import '../settings/appearance_settings.dart';
 import '../theme/dampchat_theme.dart';
@@ -638,6 +639,14 @@ class _ThreadPageState extends State<ThreadPage> {
     );
     final count = threadInfo(root, timeline).count;
     final editing = _edit.event;
+    final sendFiles = editing != null || !room.canSendDefaultMessages
+        ? null
+        : (List<AttachmentSource> files) => sendAttachments(
+            ScaffoldMessenger.of(context),
+            room,
+            files,
+            target: _target(),
+          );
 
     return Scaffold(
       backgroundColor: c.chat,
@@ -654,111 +663,123 @@ class _ThreadPageState extends State<ThreadPage> {
           ],
         ),
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: MessageList(
-              events: replies,
-              scope: scope,
-              controller: _scroll,
-              jumper: _jumper,
-              highlightedId: _highlighted,
-              topTime: root.originServerTs,
-              top: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 8),
-                  MessageRow(
-                    event: root,
-                    showHeader: true,
-                    scope: scope,
-                    highlighted: _highlighted == root.eventId,
-                    card:
-                        AppearancePrefs.messageListStyle.value ==
-                        MessageListStyle.cards,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                    child: Row(
-                      children: [
-                        Text(
-                          _loading && replies.isEmpty
-                              ? 'Loading replies…'
-                              : count == 0
-                              ? 'No replies yet'
-                              : _replies(count),
-                          style: TextStyle(
-                            color: c.muted,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(child: Divider(color: c.selected, height: 1)),
-                      ],
+      body: FileDropTarget(
+        onFiles: sendFiles,
+        label: 'Send to this thread',
+        child: Column(
+          children: [
+            Expanded(
+              child: MessageList(
+                events: replies,
+                scope: scope,
+                controller: _scroll,
+                jumper: _jumper,
+                highlightedId: _highlighted,
+                topTime: root.originServerTs,
+                top: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 8),
+                    MessageRow(
+                      event: root,
+                      showHeader: true,
+                      scope: scope,
+                      highlighted: _highlighted == root.eventId,
+                      card:
+                          AppearancePrefs.messageListStyle.value ==
+                          MessageListStyle.cards,
                     ),
-                  ),
-                ],
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                      child: Row(
+                        children: [
+                          Text(
+                            _loading && replies.isEmpty
+                                ? 'Loading replies…'
+                                : count == 0
+                                ? 'No replies yet'
+                                : _replies(count),
+                            style: TextStyle(
+                              color: c.muted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Divider(color: c.selected, height: 1),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-          TypingIndicator(room: room),
-          if (room.canSendDefaultMessages)
-            MessageInput(
-              controller: _input,
-              focusNode: _focus,
-              room: room,
-              onSend: _send,
-              hint: editing != null ? 'Edit message' : 'Reply in thread',
-              editing: editing != null,
-              onEditLast: () {
-                final last = lastEditable([...replies, root]);
-                if (last != null) _startEdit(last);
-              },
-              header: editing != null
-                  ? EditBar(
-                      event: editing,
-                      timeline: timeline,
-                      onCancel: _cancelEdit,
-                    )
-                  : _replyTo == null
-                  ? null
-                  : ReplyBar(
-                      event: _replyTo!,
-                      onCancel: () => setState(() => _replyTo = null),
-                    ),
-              onEscape: editing != null
-                  ? _cancelEdit
-                  : _replyTo == null
-                  ? null
-                  : () => setState(() => _replyTo = null),
-              onAttach: editing != null
-                  ? null
-                  : (kind) => pickAndSendAttachments(
-                      context,
-                      room,
-                      kind,
-                      target: _target(),
-                    ),
-              onGif: editing != null
-                  ? null
-                  : (gif) async {
-                      await sendGifLink(context, room, gif, target: _target());
-                      if (_replyTo != null && mounted) {
-                        setState(() => _replyTo = null);
-                      }
-                    },
-              onImage: editing != null
-                  ? null
-                  : (bytes, name) => sendInsertedImage(
-                      context,
-                      room,
-                      bytes,
-                      name,
-                      target: _target(),
-                    ),
-            ),
-        ],
+            TypingIndicator(room: room),
+            if (room.canSendDefaultMessages)
+              MessageInput(
+                controller: _input,
+                focusNode: _focus,
+                room: room,
+                onSend: _send,
+                hint: editing != null ? 'Edit message' : 'Reply in thread',
+                editing: editing != null,
+                onEditLast: () {
+                  final last = lastEditable([...replies, root]);
+                  if (last != null) _startEdit(last);
+                },
+                header: editing != null
+                    ? EditBar(
+                        event: editing,
+                        timeline: timeline,
+                        onCancel: _cancelEdit,
+                      )
+                    : _replyTo == null
+                    ? null
+                    : ReplyBar(
+                        event: _replyTo!,
+                        onCancel: () => setState(() => _replyTo = null),
+                      ),
+                onEscape: editing != null
+                    ? _cancelEdit
+                    : _replyTo == null
+                    ? null
+                    : () => setState(() => _replyTo = null),
+                onAttach: editing != null
+                    ? null
+                    : (kind) => pickAndSendAttachments(
+                        context,
+                        room,
+                        kind,
+                        target: _target(),
+                      ),
+                onGif: editing != null
+                    ? null
+                    : (gif) async {
+                        await sendGifLink(
+                          context,
+                          room,
+                          gif,
+                          target: _target(),
+                        );
+                        if (_replyTo != null && mounted) {
+                          setState(() => _replyTo = null);
+                        }
+                      },
+                onImage: editing != null
+                    ? null
+                    : (bytes, name) => sendInsertedImage(
+                        context,
+                        room,
+                        bytes,
+                        name,
+                        target: _target(),
+                      ),
+                onFiles: sendFiles,
+              ),
+          ],
+        ),
       ),
     );
   }
