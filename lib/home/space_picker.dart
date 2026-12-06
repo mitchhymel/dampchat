@@ -11,9 +11,9 @@ const _create = '+create';
 const _join = '+join';
 const _newChat = '+chat';
 
-/// The room list's header: the selected space's name, which opens a menu to
-/// switch to Home or another space, create or join a space, or start a new
-/// chat. Beside it, a button opens the selected space's settings.
+/// The room list's header: the selected space's avatar and name, which open
+/// its settings. Beside them, a chevron button opens a menu to switch to Home
+/// or another space, create or join a space, or start a new chat.
 class SpacePickerHeader extends StatelessWidget {
   final Client client;
 
@@ -23,7 +23,8 @@ class SpacePickerHeader extends StatelessWidget {
   final String? subtitle;
   final VoidCallback onNewChat;
 
-  /// Opens the selected space's settings; the button is hidden on Home.
+  /// Opens the selected space's settings when its name is tapped. On Home the
+  /// name opens the switcher instead.
   final ValueChanged<Room> onOpenSpaceSettings;
 
   /// Opens message search.
@@ -109,22 +110,8 @@ class SpacePickerHeader extends StatelessWidget {
               client.spaceUnread(e.$1).unread,
         );
 
-    return Container(
-      height: 56,
-      padding: const EdgeInsets.only(left: 8, right: 4),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: c.divider)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: PopupMenuButton<String>(
-              tooltip: 'Switch space',
-              position: PopupMenuPosition.under,
-              color: c.sidebar,
-              constraints: const BoxConstraints(minWidth: 280, maxWidth: 340),
-              onSelected: (v) => _onPicked(context, v),
-              itemBuilder: (_) => [
+    const menuConstraints = BoxConstraints(minWidth: 280, maxWidth: 340);
+    List<PopupMenuEntry<String>> items(BuildContext _) => [
                 _item(
                   context,
                   value: _home,
@@ -183,12 +170,13 @@ class SpacePickerHeader extends StatelessWidget {
                     ),
                   ),
                 ),
-              ],
-              child: Padding(
+              ];
+    final Widget name = Padding(
                 // Little vertical padding: a name plus a subtitle at a
                 // phone's larger font size needs most of the 56px header.
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     if (space == null)
                       const _HomeIcon(size: 32)
@@ -231,20 +219,57 @@ class SpacePickerHeader extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(width: 2),
-                    Icon(Icons.keyboard_arrow_down, color: c.muted),
-                    if (elsewhereUnread)
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: c.accent,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
                   ],
                 ),
-              ),
+              );
+
+    return Container(
+      height: 56,
+      padding: const EdgeInsets.only(left: 8, right: 4),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: c.divider)),
+      ),
+      child: Row(
+        children: [
+          // The avatar and name open the space's settings, like a room's
+          // header does. On Home, which has no settings, they open the
+          // switcher instead.
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: space == null
+                  ? PopupMenuButton<String>(
+                      tooltip: 'Switch space',
+                      position: PopupMenuPosition.under,
+                      color: c.sidebar,
+                      constraints: menuConstraints,
+                      onSelected: (v) => _onPicked(context, v),
+                      itemBuilder: items,
+                      child: name,
+                    )
+                  : Tooltip(
+                      message: 'Space settings',
+                      waitDuration: const Duration(milliseconds: 600),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () => onOpenSpaceSettings(space),
+                        child: name,
+                      ),
+                    ),
+            ),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Switch space',
+            position: PopupMenuPosition.under,
+            color: c.sidebar,
+            constraints: menuConstraints,
+            onSelected: (v) => _onPicked(context, v),
+            itemBuilder: items,
+            icon: Badge(
+              isLabelVisible: elsewhereUnread,
+              backgroundColor: c.accent,
+              smallSize: 8,
+              child: Icon(Icons.keyboard_arrow_down, color: c.muted, size: 24),
             ),
           ),
           IconButton(
@@ -261,12 +286,6 @@ class SpacePickerHeader extends StatelessWidget {
               icon: Icon(Icons.forum_outlined, color: c.muted, size: 22),
               selectedIcon: Icon(Icons.forum, color: c.accent, size: 22),
               onPressed: onToggleThreads,
-            ),
-          if (space != null)
-            IconButton(
-              tooltip: 'Space settings',
-              icon: Icon(Icons.settings_outlined, color: c.muted, size: 22),
-              onPressed: () => onOpenSpaceSettings(space),
             ),
         ],
       ),
