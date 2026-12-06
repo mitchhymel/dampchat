@@ -4,6 +4,7 @@ import 'package:video_player/video_player.dart';
 
 import '../settings/media_settings.dart';
 import '../theme/dampchat_theme.dart';
+import 'audio_player.dart';
 import 'gif_player.dart';
 import 'image_viewer_page.dart';
 import 'media_cache.dart';
@@ -35,7 +36,7 @@ bool isMediaEvent(Event event) {
 }
 
 /// The body of an attachment message: an inline image or GIF, a video
-/// preview, or a file card. Encrypted attachments are decrypted by the SDK.
+/// preview, an audio player, or a file card. Encrypted attachments are decrypted by the SDK.
 class MessageMedia extends StatelessWidget {
   final Event event;
 
@@ -53,6 +54,7 @@ class MessageMedia extends StatelessWidget {
       ),
       MessageTypes.Image => _ImagePreview(event: event),
       MessageTypes.Video => _VideoPreview(event: event),
+      MessageTypes.Audio => AudioMessage(event: event),
       _ => _FileCard(event: event),
     };
     if (caption == null) return media;
@@ -438,8 +440,7 @@ class _VideoPreviewState extends State<_VideoPreview> {
   }
 }
 
-/// A non-media attachment (or audio, for now): icon, name, size and a
-/// download button.
+/// A non-media attachment: icon, name, size and a download button.
 class _FileCard extends StatefulWidget {
   final Event event;
 
@@ -466,9 +467,7 @@ class _FileCardState extends State<_FileCard> {
     final c = DampColors.of(context);
     final e = widget.event;
     final size = e.mediaSize;
-    final icon = e.messageType == MessageTypes.Audio
-        ? Icons.audio_file_outlined
-        : Icons.insert_drive_file_outlined;
+    const icon = Icons.insert_drive_file_outlined;
     return Container(
       constraints: const BoxConstraints(maxWidth: maxPreviewWidth),
       padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),

@@ -4,6 +4,7 @@ import 'package:video_player/video_player.dart';
 
 import '../formatting/links.dart';
 import '../theme/dampchat_theme.dart';
+import 'audio_focus.dart';
 import 'music_links.dart';
 import 'platform/music_embed.dart';
 
@@ -254,9 +255,6 @@ class _PreviewPlayer extends StatefulWidget {
 }
 
 class _PreviewPlayerState extends State<_PreviewPlayer> {
-  /// The clip playing now, anywhere in the app.
-  static _PreviewPlayerState? _playing;
-
   VideoPlayerController? _controller;
   bool _loading = false;
   bool _failed = false;
@@ -274,7 +272,7 @@ class _PreviewPlayerState extends State<_PreviewPlayer> {
   }
 
   void _release() {
-    if (identical(_playing, this)) _playing = null;
+    AudioFocus.release(this);
     final ctl = _controller;
     _controller = null;
     ctl?.removeListener(_onTick);
@@ -295,15 +293,13 @@ class _PreviewPlayerState extends State<_PreviewPlayer> {
       // Finished: back to the start, ready to play again.
       ctl.pause();
       ctl.seekTo(Duration.zero);
-      if (identical(_playing, this)) _playing = null;
+      AudioFocus.release(this);
     }
     setState(() {});
   }
 
   Future<void> _play() async {
-    final other = _playing;
-    if (other != null && !identical(other, this)) other._pause();
-    _playing = this;
+    AudioFocus.claim(this, _pause);
     var ctl = _controller;
     if (ctl == null) {
       setState(() {
@@ -329,14 +325,14 @@ class _PreviewPlayerState extends State<_PreviewPlayer> {
       if (!identical(_controller, ctl) || !mounted) return;
       ctl.addListener(_onTick);
       // Another card may have started while this one loaded.
-      if (!identical(_playing, this)) return;
+      if (!AudioFocus.holds(this)) return;
     }
     await ctl.play();
   }
 
   void _pause() {
     _controller?.pause();
-    if (identical(_playing, this)) _playing = null;
+    AudioFocus.release(this);
   }
 
   void _stop() {
@@ -344,7 +340,7 @@ class _PreviewPlayerState extends State<_PreviewPlayer> {
     if (ctl == null) return;
     ctl.pause();
     ctl.seekTo(Duration.zero);
-    if (identical(_playing, this)) _playing = null;
+    AudioFocus.release(this);
   }
 
   static String _time(Duration d) {
