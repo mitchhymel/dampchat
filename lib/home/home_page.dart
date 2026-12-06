@@ -1,19 +1,25 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../encryption/encryption_banner.dart';
 import '../encryption/encryption_page.dart';
+import '../notifications/notification_actions.dart';
 import '../notifications/notification_service.dart';
 import '../pages/room_page.dart';
 import '../search/search_page.dart';
 import '../settings/settings_page.dart';
+import '../shortcuts/key_labels.dart';
+import '../shortcuts/quick_switcher.dart';
+import '../shortcuts/shortcuts_help.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/new_chat_dialog.dart';
 import 'member_panel.dart';
 import 'room_list_panel.dart';
+import 'spaces.dart';
 
 /// Below this width the rail and room list move into a drawer.
 const _narrowWidth = 700.0;
@@ -55,6 +61,9 @@ class _HomePageState extends State<HomePage> {
   /// The last search from the room list, shown again next time.
   String _lastQuery = '';
 
+  /// The open room's actions for keyboard shortcuts.
+  final _roomKeys = RoomShortcutTarget();
+
   Client get client => widget.client;
 
   NotificationService get _notifications => NotificationService.instance;
@@ -66,6 +75,7 @@ class _HomePageState extends State<HomePage> {
     // Tapping a notification opens its room.
     _openRoomSub = _notifications.openRoomRequests.listen(_openRoomById);
     _restoreLastSpace();
+    FocusManager.instance.addEarlyKeyEventHandler(_onKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final pending = _notifications.takePendingRoom();
       if (pending != null) _openRoomById(pending);
@@ -74,6 +84,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_onKey);
     _openRoomSub?.cancel();
     _notifications.activeRoomId = null;
     super.dispose();
@@ -143,6 +154,239 @@ class _HomePageState extends State<HomePage> {
     _scaffoldKey.currentState?.closeDrawer();
     _scaffoldKey.currentState?.closeEndDrawer();
   }
+
+  // ---- Keyboard shortcuts ------------------------------------------------
+
+  /// App-wide shortcuts. Each returns false to let the key through.
+  late final Map<SingleActivator, bool Function()> _bindings = {
+    primaryShortcut(LogicalKeyboardKey.keyK): _quickSwitcherKey,
+    primaryShortcut(LogicalKeyboardKey.slash): () {
+      showShortcutsHelp(context);
+      return true;
+    },
+    primaryShortcut(LogicalKeyboardKey.comma): () {
+      _openSettings();
+      return true;
+    },
+    primaryShortcut(LogicalKeyboardKey.keyF): () {
+      final room = _roomId == null ? null : client.getRoomById(_roomId!);
+      _openSearch(room: room);
+      return true;
+    },
+    primaryShortcut(LogicalKeyboardKey.keyF, shift: true): () {
+      _openSearch();
+      return true;
+    },
+    const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true): () =>
+        _stepRoom(-1),
+    const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true): () =>
+        _stepRoom(1),
+    const SingleActivator(
+      LogicalKeyboardKey.arrowUp,
+      alt: true,
+      shift: true,
+    ): () =>
+        _stepRoom(-1, unreadOnly: true),
+    const SingleActivator(
+      LogicalKeyboardKey.arrowDown,
+      alt: true,
+      shift: true,
+    ): () =>
+        _stepRoom(1, unreadOnly: true),
+    const SingleActivator(LogicalKeyboardKey.escape): _escapeKey,
+    const SingleActivator(LogicalKeyboardKey.escape, shift: true): () {
+      _markListRead();
+      return true;
+    },
+  };
+
+  /// Sees every key press before the focused widget does, so shortcuts
+  /// work wherever focus is (or when nothing has it). Only while this
+  /// screen is on top: dialogs, sheets and pages pushed over it keep their
+  /// own keys.
+  KeyEventResult _onKey(KeyEvent event) {
+    if (event is KeyUpEvent || !mounted) return KeyEventResult.ignored;
+    if (ModalRoute.of(context)?.isCurrent == false) {
+      return KeyEventResult.ignored;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    var handled = false;
+    for (final MapEntry(key: activator, value: action) in _bindings.entries) {
+      if (activator.accepts(event, keyboard)) {
+        handled = action();
+        break;
+      }
+    }
+    handled = handled || _typeToCompose(event, keyboard);
+    return handled ? KeyEventResult.handled : KeyEventResult.ignored;
+  }
+
+  /// The text field that has focus, if any.
+  static EditableTextState? get _focusedField {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null || !ctx.mounted) return null;
+    return ctx.findAncestorStateOfType<EditableTextState>();
+  }
+
+  /// Ctrl/⌘+K with text selected in a field makes a link instead.
+  bool _quickSwitcherKey() {
+    final field = _focusedField;
+    if (field != null && !field.textEditingValue.selection.isCollapsed) {
+      return false;
+    }
+    _openQuickSwitcher();
+    return true;
+  }
+
+  Future<void> _openQuickSwitcher() async {
+    final picked = await showQuickSwitcher(
+      context,
+      client,
+      currentRoomId: _roomId,
+    );
+    if (picked == null || !mounted) return;
+    if (picked.isSpace) {
+      _selectSpace(picked.id);
+    } else {
+      _goToRoom(picked.id);
+    }
+  }
+
+  /// Escape in a text field belongs to the field: the composer cancels a
+  /// reply or edit, or passes it on to [_withRoomShortcutTarget]. Anywhere else it
+  /// marks the open room read.
+  bool _escapeKey() {
+    if (_focusedField != null || !_roomKeys.attached) return false;
+    _roomKeys.escape();
+    return true;
+  }
+
+  /// A letter typed while no text field has focus starts a message in the
+  /// open room, like Discord.
+  bool _typeToCompose(KeyEvent event, HardwareKeyboard keyboard) {
+    final char = event.character;
+    if (char == null || char.isEmpty || !_roomKeys.attached) return false;
+    if (keyboard.isControlPressed ||
+        keyboard.isMetaPressed ||
+        keyboard.isAltPressed) {
+      return false;
+    }
+    final code = char.codeUnitAt(0);
+    if (code < 0x20 || code == 0x7f) return false;
+    if (_focusedField != null) return false;
+    // Space activates a focused button; leave that alone.
+    final focus = FocusManager.instance.primaryFocus;
+    if (char == ' ' && focus != null && focus is! FocusScopeNode) return false;
+    return _roomKeys.type(char);
+  }
+
+  /// Alt+↑/↓: the previous or next room in the list on screen. With
+  /// [unreadOnly], the previous or next unread room, wrapping around and
+  /// falling back to unread rooms in other spaces.
+  bool _stepRoom(int direction, {bool unreadOnly = false}) {
+    final space = _spaceId == null ? null : client.getRoomById(_spaceId!);
+    final rooms = RoomListPanel.sortedRooms(client, space);
+    final current = rooms.indexWhere((r) => r.id == _roomId);
+    final n = rooms.length;
+    if (!unreadOnly) {
+      if (n == 0) return true;
+      final next = current < 0
+          ? (direction > 0 ? 0 : n - 1)
+          : (current + direction).clamp(0, n - 1);
+      if (rooms[next].id != _roomId) _openRoom(rooms[next]);
+      return true;
+    }
+    for (var step = 1; step <= n; step++) {
+      final i = current < 0
+          ? (direction > 0 ? step - 1 : n - step)
+          : (current + direction * step) % n;
+      final room = rooms[i < 0 ? i + n : i];
+      if (room.id != _roomId && room.isUnreadOrInvited) {
+        _openRoom(room);
+        return true;
+      }
+    }
+    // Nothing unread here: try everywhere else, newest first.
+    final elsewhere =
+        client.rooms
+            .where((r) => !r.isSpace && r.id != _roomId && r.isUnreadOrInvited)
+            .toList()
+          ..sort(
+            (a, b) =>
+                b.latestEventReceivedTime.compareTo(a.latestEventReceivedTime),
+          );
+    if (elsewhere.isNotEmpty) {
+      _goToRoom(elsewhere.first.id);
+    } else {
+      _snack('No unread rooms');
+    }
+    return true;
+  }
+
+  /// Opens [roomId] from anywhere, switching to a space it sits in when
+  /// it isn't on the list shown now (Home first, then the spaces).
+  void _goToRoom(String roomId) {
+    if (client.getRoomById(roomId) == null) return;
+    bool listed(Room? space) =>
+        RoomListPanel.roomsFor(client, space).any((r) => r.id == roomId);
+    final shown = _spaceId == null ? null : client.getRoomById(_spaceId!);
+    String? spaceId = _spaceId;
+    if (!listed(shown)) {
+      spaceId = listed(null)
+          ? null
+          : client.topLevelSpaces.where(listed).firstOrNull?.id ??
+                client.joinedSpaces.where(listed).firstOrNull?.id;
+      if (spaceId != _spaceId) _rememberSpace(spaceId);
+    }
+    setState(() {
+      _spaceId = spaceId;
+      _roomId = roomId;
+      _lastRoom[spaceId] = roomId;
+    });
+    _scaffoldKey.currentState?.closeDrawer();
+  }
+
+  /// Shift+Escape: marks every unread room on the list read.
+  Future<void> _markListRead() async {
+    final space = _spaceId == null ? null : client.getRoomById(_spaceId!);
+    final unread = RoomListPanel.roomsFor(client, space)
+        .where((r) => r.membership == Membership.join)
+        .where((r) => r.isUnread || r.markedUnread)
+        .toList();
+    if (unread.isEmpty) {
+      _snack('Everything here is already read');
+      return;
+    }
+    final where = space == null ? 'Home' : space.getLocalizedDisplayname();
+    _snack(
+      'Marked ${unread.length} ${unread.length == 1 ? 'room' : 'rooms'} '
+      'in $where as read',
+    );
+    await Future.wait(
+      unread.map(
+        (r) => markRoomRead(client, r.id, null).catchError(
+          (Object e) => debugPrint('Could not mark ${r.id} read: $e'),
+        ),
+      ),
+    );
+  }
+
+  void _snack(String text) {
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(text), duration: const Duration(seconds: 2)),
+      );
+  }
+
+  /// Escape from the composer, with no reply or edit to cancel, bubbles
+  /// up to here: mark the room read.
+  Widget _withRoomShortcutTarget(Widget roomView) => CallbackShortcuts(
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.escape): _roomKeys.escape,
+    },
+    child: roomView,
+  );
 
   /// The pending jump for [room], if any.
   JumpRequest? _jumpFor(Room room) => _jumpRoomId == room.id ? _jump : null;
@@ -283,17 +527,20 @@ class _HomePageState extends State<HomePage> {
           Expanded(
             child: room == null
                 ? const _NoRoomSelected()
-                : RoomView(
-                    key: ValueKey(room.id),
-                    room: room,
-                    onLeft: _closeRoom,
-                    onOpenRoom: _openRoomById,
-                    onSearch: () => _openSearch(room: room),
-                    jumpTo: _jumpFor(room),
-                    membersShown: inlineMembers && _membersOpen,
-                    onToggleMembers: inlineMembers
-                        ? () => setState(() => _membersOpen = !_membersOpen)
-                        : () => _scaffoldKey.currentState?.openEndDrawer(),
+                : _withRoomShortcutTarget(
+                    RoomView(
+                      key: ValueKey(room.id),
+                      room: room,
+                      keys: _roomKeys,
+                      onLeft: _closeRoom,
+                      onOpenRoom: _openRoomById,
+                      onSearch: () => _openSearch(room: room),
+                      jumpTo: _jumpFor(room),
+                      membersShown: inlineMembers && _membersOpen,
+                      onToggleMembers: inlineMembers
+                          ? () => setState(() => _membersOpen = !_membersOpen)
+                          : () => _scaffoldKey.currentState?.openEndDrawer(),
+                    ),
                   ),
           ),
           if (room != null && inlineMembers && _membersOpen) ...[
@@ -329,19 +576,22 @@ class _HomePageState extends State<HomePage> {
           width: 260,
           child: MemberPanel(room: room, onOpenRoom: _openRoomById),
         ),
-        body: RoomView(
-          key: ValueKey(room.id),
-          room: room,
-          onLeft: _closeRoom,
-          onOpenRoom: _openRoomById,
-          onSearch: () => _openSearch(room: room),
-          jumpTo: _jumpFor(room),
-          leading: IconButton(
-            tooltip: 'Back to rooms',
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => setState(() => _roomId = null),
+        body: _withRoomShortcutTarget(
+          RoomView(
+            key: ValueKey(room.id),
+            room: room,
+            keys: _roomKeys,
+            onLeft: _closeRoom,
+            onOpenRoom: _openRoomById,
+            onSearch: () => _openSearch(room: room),
+            jumpTo: _jumpFor(room),
+            leading: IconButton(
+              tooltip: 'Back to rooms',
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () => setState(() => _roomId = null),
+            ),
+            onToggleMembers: () => _scaffoldKey.currentState?.openEndDrawer(),
           ),
-          onToggleMembers: () => _scaffoldKey.currentState?.openEndDrawer(),
         ),
       ),
     );

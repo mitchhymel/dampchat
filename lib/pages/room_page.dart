@@ -20,6 +20,7 @@ import '../messages/reply_bar.dart';
 import '../messages/threads.dart';
 import '../messages/typing.dart';
 import '../messages/unread_divider.dart';
+import '../notifications/notification_actions.dart';
 import '../rooms/room_settings_page.dart';
 import '../settings/appearance_settings.dart';
 import '../settings/notification_settings.dart';
@@ -79,8 +80,12 @@ class RoomView extends StatefulWidget {
   /// profile sheet.
   final ValueChanged<String>? onOpenRoom;
 
+  /// Lets the home screen's keyboard shortcuts reach this room.
+  final RoomShortcutTarget? keys;
+
   const RoomView({
     required this.room,
+    this.keys,
     required this.onLeft,
     this.onOpenRoom,
     this.onSearch,
@@ -152,6 +157,42 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     _scroll.addListener(_maybeLoadFuture);
     if (room.isUnread || room.hasNewMessages) _unreadMarker = room.fullyRead;
     if (room.membership != Membership.invite) _openTimeline();
+    widget.keys?._attach(this);
+    // On desktop and web, a newly opened room is ready to type in.
+    if (!touchFirst && room.membership == Membership.join) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ModalRoute.of(context)?.isCurrent != false) {
+          _focus.requestFocus();
+        }
+      });
+    }
+  }
+
+  /// Escape with nothing to cancel: mark the room read, jump to the
+  /// newest message and drop the "New" line.
+  void _escapeKey() {
+    if (_showJumpToLatest || _isFragment) _jumpToLatest();
+    setState(() => _unreadMarker = null);
+    markRoomRead(
+      room.client,
+      room.id,
+      null,
+    ).catchError((Object e) => Logs().v('Could not mark read', e));
+  }
+
+  /// A character typed while nothing has focus goes into the composer.
+  bool _typeKey(String text) {
+    if (room.membership != Membership.join) return false;
+    final value = _input.value;
+    final sel = value.selection.isValid
+        ? value.selection
+        : TextSelection.collapsed(offset: value.text.length);
+    _input.value = TextEditingValue(
+      text: value.text.replaceRange(sel.start, sel.end, text),
+      selection: TextSelection.collapsed(offset: sel.start + text.length),
+    );
+    _focus.requestFocus();
+    return true;
   }
 
   @override
@@ -260,6 +301,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    widget.keys?._detach(this);
     WidgetsBinding.instance.removeObserver(this);
     _readTimer?.cancel();
     _typing.dispose();
@@ -713,6 +755,29 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
       ),
     );
   }
+}
+
+/// The open room's keyboard actions, for shortcuts the home screen
+/// catches while nothing in the room has focus.
+class RoomShortcutTarget {
+  _RoomViewState? _view;
+
+  void _attach(_RoomViewState view) => _view = view;
+
+  /// A room that was swapped out may be disposed after its replacement
+  /// attached, so only clear if it's still ours.
+  void _detach(_RoomViewState view) {
+    if (_view == view) _view = null;
+  }
+
+  bool get attached => _view != null;
+
+  /// Marks the room read and jumps to the newest message.
+  void escape() => _view?._escapeKey();
+
+  /// Types [text] into the composer and focuses it. False if the room
+  /// can't take messages (an invite).
+  bool type(String text) => _view?._typeKey(text) ?? false;
 }
 
 class _Updates extends ChangeNotifier {

@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../encryption/encryption_page.dart';
 import '../formatting/links.dart';
+import '../shortcuts/shortcuts_help.dart';
 import '../theme/dampchat_theme.dart';
 import 'account_management.dart';
 import 'app_info_settings.dart';
@@ -216,6 +218,10 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 }
 
+bool get _touchFirst =>
+    defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.iOS;
+
 class _SettingsNav extends StatelessWidget {
   final String? selected;
   final ValueChanged<SettingsSection> onSelect;
@@ -253,6 +259,14 @@ class _SettingsNav extends StatelessWidget {
             title: section.title,
             selected: section.id == selected,
             onTap: () => onSelect(section),
+          ),
+        // Phones and tablets rarely have a keyboard attached.
+        if (!_touchFirst)
+          _NavTile(
+            icon: Icons.keyboard_outlined,
+            title: 'Keyboard shortcuts',
+            selected: false,
+            onTap: () => showShortcutsHelp(context),
           ),
         Divider(color: c.selected, height: 24, indent: 12, endIndent: 12),
         _NavTile(

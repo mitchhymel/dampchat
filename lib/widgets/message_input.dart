@@ -452,6 +452,14 @@ class _MessageInputState extends State<MessageInput> {
       },
     } else if (widget.onEscape != null)
       const SingleActivator(LogicalKeyboardKey.escape): widget.onEscape!,
+    if (widget.onAttach != null)
+      SingleActivator(
+        LogicalKeyboardKey.keyU,
+        control: !_apple,
+        meta: _apple,
+        shift: true,
+      ): () =>
+          widget.onAttach!(AttachmentKind.file),
     if (!_touchFirst && _empty && widget.onEditLast != null)
       const SingleActivator(LogicalKeyboardKey.arrowUp): widget.onEditLast!,
     if (!_touchFirst && _suggestions.isEmpty) ...{
