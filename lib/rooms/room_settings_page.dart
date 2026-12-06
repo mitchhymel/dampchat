@@ -15,6 +15,7 @@ import '../settings/notification_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 import 'assign_role_page.dart';
+import 'member_colors.dart';
 import 'space_children.dart';
 
 /// Settings for one room, from the room state events the Matrix spec
@@ -341,6 +342,7 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
           for (final section in [
             _details(c),
             if (isSpace) _rooms(c),
+            if (isSpace) _memberColors(c),
             _emotes(c),
             _access(c),
             _addresses(c),
@@ -476,6 +478,13 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
       ),
       SpaceChildrenList(space: room, onMessage: _snack),
     ],
+  );
+
+  Widget _memberColors(DampColors c) => MemberColorsSection(
+    space: room,
+    section: (children) => _Section(title: 'Member colors', children: children),
+    hint: _Hint.new,
+    onMessage: _snack,
   );
 
   Widget _access(DampColors c) {
@@ -846,6 +855,8 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
       if (!isSpace)
         ('Turn on encryption', ['events', EventTypes.Encryption], stateDefault),
       ('Manage emoji & stickers', ['events', roomPackType], stateDefault),
+      if (isSpace)
+        ('Give members colors', ['events', memberColorsType], stateDefault),
       (
         'Change permissions',
         ['events', EventTypes.RoomPowerLevels],

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../theme/dampchat_theme.dart';
+import '../rooms/member_colors.dart';
 import 'message_text.dart';
 
 /// Above the composer while replying: who's being replied to, the start of
@@ -33,7 +34,12 @@ class ReplyBar extends StatelessWidget {
                   TextSpan(
                     text: name,
                     style: TextStyle(
-                      color: DampColors.avatarColor(name),
+                      color: nameColor(
+                        context,
+                        event.room,
+                        event.senderId,
+                        name,
+                      ),
                       fontWeight: FontWeight.w600,
                     ),
                   ),

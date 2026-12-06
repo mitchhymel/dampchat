@@ -42,6 +42,11 @@ rooms.
   directory visibility, guest access, history visibility, encryption, the
   rooms in a space, image packs, and roles and permissions, including a
   **Give someone a role** screen with member search.
+- **Member colors**: space admins (anyone allowed to send the space's
+  `com.dampchat.member_colors` state event) give members a color in Space
+  settings. Every member sees those names in that color in the space and
+  every room in it, and in Cards style their message cards can be tinted
+  too (a per-device switch).
 - **User profile sheet** from any avatar or name: send a message, mention,
   copy user ID, verify, ignore, and for moderators change role, ban or
   unban, and remove their recent messages.
@@ -93,7 +98,8 @@ rooms.
   be turned off in Settings > Media, and website previews separately for
   encrypted rooms.
 - **Message styles**: Flat or Cards, from Settings > Appearance or the room
-  menu, and a Comfortable or Compact room list.
+  menu, and a Comfortable or Compact room list. Cards take about 80% of the
+  width: other people's on the left, yours on the right.
 - **Remove** your own messages (or others', as a moderator), copy text, and
   jump to the latest message.
 

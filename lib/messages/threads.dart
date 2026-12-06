@@ -10,6 +10,7 @@ import '../media/attachment_sender.dart';
 import '../media/file_drop.dart';
 import '../media/gif_picker.dart';
 import '../settings/appearance_settings.dart';
+import '../rooms/member_colors.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/message_input.dart';
 import '../widgets/mxc_avatar.dart';
@@ -413,7 +414,12 @@ class _ThreadTile extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: DampColors.avatarColor(name),
+                            color: nameColor(
+                              context,
+                              root.room,
+                              root.senderId,
+                              name,
+                            ),
                             fontWeight: FontWeight.w600,
                           ),
                         ),

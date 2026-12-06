@@ -90,6 +90,32 @@ class AppearancePrefs {
     await _store.setString(_messageStyleKey, value.name);
   }
 
+  static const _tintCardsKey = 'appearance.tint_cards';
+  static ValueNotifier<bool>? _tintCards;
+
+  /// Cards style: whether the cards of members a space gave a color are
+  /// tinted with it (their names always are). On by default.
+  static ValueListenable<bool> get tintCards {
+    var n = _tintCards;
+    if (n == null) {
+      final created = n = _tintCards = ValueNotifier(true);
+      () async {
+        try {
+          created.value = await _store.getBool(_tintCardsKey) ?? true;
+        } catch (_) {
+          // Keep the default.
+        }
+      }();
+    }
+    return n;
+  }
+
+  static Future<void> setTintCards(bool value) async {
+    tintCards;
+    _tintCards!.value = value;
+    await _store.setBool(_tintCardsKey, value);
+  }
+
   static const _spaceThreadsKey = 'appearance.space_threads';
   static ValueNotifier<bool>? _spaceThreads;
 
@@ -190,6 +216,23 @@ class AppearanceSettings extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
+            ),
+          ),
+          ValueListenableBuilder<MessageListStyle>(
+            valueListenable: AppearancePrefs.messageListStyle,
+            builder: (context, style, _) => ValueListenableBuilder<bool>(
+              valueListenable: AppearancePrefs.tintCards,
+              builder: (context, tint, _) => SwitchListTile(
+                title: const Text('Color cards with member colors'),
+                subtitle: const Text(
+                  'Cards of members a space gave a color (Space settings › '
+                  'Member colors) are tinted with it.',
+                ),
+                value: tint,
+                onChanged: style == MessageListStyle.cards
+                    ? AppearancePrefs.setTintCards
+                    : null,
               ),
             ),
           ),

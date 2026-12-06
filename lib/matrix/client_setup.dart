@@ -10,6 +10,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart' as sqflite_ffi;
 import '../calls/rtc_membership.dart';
 import '../emotes/image_packs.dart';
 import '../media/upload_progress.dart';
+import '../rooms/member_colors.dart';
 
 const _clientName = 'dampchat';
 
@@ -45,7 +46,12 @@ Future<Client> createMatrixClient() async {
     // in all its rooms, and the composer and reaction picker list them.
     // Call members too, so the room list can show which rooms have a call
     // going on without opening them.
-    importantStateEvents: {roomPackType, roomPackTypeUnstable, callMemberType},
+    importantStateEvents: {
+      roomPackType,
+      roomPackTypeUnstable,
+      callMemberType,
+      memberColorsType,
+    },
   );
 }
 
