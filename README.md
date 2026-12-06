@@ -107,12 +107,17 @@ including the Sygnal push gateway in [deploy/sygnal](deploy/sygnal).
   with Element Call, Element Web and Element X, with media encrypted in
   encrypted rooms, call reactions, and "end call for everyone" for
   moderators. See [docs/calls.md](docs/calls.md).
+- **Screen sharing** in calls from Windows, Linux, desktop browsers and
+  Android, shown as its own tile; screens shared from Element Call show up
+  the same way.
 
 ## Not done yet
 
 - Background push on Windows and web (they only notify while the app is
   running), and push for unsigned (sideloaded) iOS builds.
 - QR code verification (emoji verification works).
+- Screen sharing from iOS (it needs a broadcast upload extension) and from
+  mobile browsers (they can't capture the screen). iOS can still watch.
 
 ## Layout
 

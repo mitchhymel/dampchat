@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:characters/characters.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'call_keys.dart';
+import 'platform/screen_share_service.dart';
 import 'platform/track_volume.dart';
 import 'rtc_backend.dart';
 import 'rtc_membership.dart';
@@ -21,7 +23,8 @@ class CallReaction {
 }
 
 /// One square in the call grid: a call member and, once connected, their
-/// LiveKit participant.
+/// LiveKit participant. A member who shares their screen gets a second
+/// tile for it ([isScreen]), like Element Call shows it.
 class CallTile {
   final CallMember? member;
   final String key;
@@ -32,6 +35,9 @@ class CallTile {
   /// False while we wait for this member's media key (encrypted rooms).
   final bool hasKey;
 
+  /// This tile shows the member's screen share rather than their camera.
+  final bool isScreen;
+
   const CallTile({
     required this.key,
     required this.userId,
@@ -39,15 +45,21 @@ class CallTile {
     required this.member,
     required this.participant,
     required this.hasKey,
+    this.isScreen = false,
   });
 
-  lk.VideoTrack? get videoTrack {
-    final p = participant;
+  /// The key of a member's screen share tile, from their camera tile's key.
+  static String screenKey(String key) => '$key:screen';
+
+  lk.VideoTrack? get videoTrack => videoTrackOf(
+    participant,
+    isScreen ? lk.TrackSource.screenShareVideo : lk.TrackSource.camera,
+  );
+
+  static lk.VideoTrack? videoTrackOf(lk.Participant? p, lk.TrackSource source) {
     if (p == null) return null;
     for (final pub in p.videoTrackPublications) {
-      if (pub.source == lk.TrackSource.camera &&
-          !pub.muted &&
-          pub.track != null) {
+      if (pub.source == source && !pub.muted && pub.track != null) {
         return pub.track as lk.VideoTrack;
       }
     }
@@ -229,6 +241,12 @@ class RoomCall extends ChangeNotifier {
         }
         _changed();
       })
+      ..on<lk.LocalTrackUnpublishedEvent>((e) {
+        // Also fires when the OS or browser ends the share ("Stop sharing").
+        if (e.publication.source == lk.TrackSource.screenShareVideo) {
+          _onScreenShareStopped();
+        }
+      })
       ..on<lk.RoomDisconnectedEvent>((e) {
         if (identical(lkRoom, _home) && !_leaving) {
           _end('Lost connection to the call');
@@ -366,7 +384,11 @@ class RoomCall extends ChangeNotifier {
     final left = before.difference(after)..remove(ownKey);
     if (left.isNotEmpty) {
       _keys?.membersLeft(left);
-      if (focusedKey != null && left.contains(focusedKey)) focusedKey = null;
+      if (focusedKey != null &&
+          (left.contains(focusedKey) ||
+              left.map(CallTile.screenKey).contains(focusedKey))) {
+        focusedKey = null;
+      }
     }
     _keys?.shareWithNewMembers();
     _keys?.applyPendingKeys();
@@ -425,17 +447,39 @@ class RoomCall extends ChangeNotifier {
       participants.addAll(lkRoom.remoteParticipants);
     }
     final tiles = <CallTile>[];
+    final screens = <CallTile>[];
+    void addScreen(CallTile tile) {
+      if (CallTile.videoTrackOf(
+            tile.participant,
+            lk.TrackSource.screenShareVideo,
+          ) ==
+          null) {
+        return;
+      }
+      screens.add(
+        CallTile(
+          key: CallTile.screenKey(tile.key),
+          userId: tile.userId,
+          isLocal: tile.isLocal,
+          member: tile.member,
+          participant: tile.participant,
+          hasKey: tile.hasKey,
+          isScreen: true,
+        ),
+      );
+    }
+
     final local = _home?.localParticipant;
-    tiles.add(
-      CallTile(
-        key: ownKey,
-        userId: client.userID!,
-        isLocal: true,
-        member: members.where((m) => m.key == ownKey).firstOrNull,
-        participant: local,
-        hasKey: true,
-      ),
+    final own = CallTile(
+      key: ownKey,
+      userId: client.userID!,
+      isLocal: true,
+      member: members.where((m) => m.key == ownKey).firstOrNull,
+      participant: local,
+      hasKey: true,
     );
+    tiles.add(own);
+    addScreen(own);
     for (final member in members) {
       if (member.key == ownKey) continue;
       lk.Participant? participant;
@@ -443,18 +487,37 @@ class RoomCall extends ChangeNotifier {
         participant = participants[identity];
         if (participant != null) break;
       }
-      tiles.add(
-        CallTile(
-          key: member.key,
-          userId: member.userId,
-          isLocal: false,
-          member: member,
-          participant: participant,
-          hasKey: _keys == null || _keys!.hasKeyFrom(member),
-        ),
+      final tile = CallTile(
+        key: member.key,
+        userId: member.userId,
+        isLocal: false,
+        member: member,
+        participant: participant,
+        hasKey: _keys == null || _keys!.hasKeyFrom(member),
       );
+      tiles.add(tile);
+      addScreen(tile);
     }
-    return tiles;
+    // Screens go first: they're usually what everyone wants to see.
+    return [...screens, ...tiles];
+  }
+
+  /// Screen share tiles we've seen, so a new one is focused only once.
+  final _seenScreens = <String>{};
+
+  /// Focuses someone else's screen share when it starts, unless we're
+  /// already looking at someone (Element Call spotlights it too).
+  void _focusNewScreens() {
+    final current = tiles.where((t) => t.isScreen).map((t) => t.key).toSet();
+    final fresh = current.difference(_seenScreens);
+    _seenScreens
+      ..removeWhere((k) => !current.contains(k))
+      ..addAll(fresh);
+    if (focusedKey != null && focusedKey!.endsWith(':screen')) {
+      if (!current.contains(focusedKey)) focusedKey = null;
+    }
+    final remote = fresh.where((k) => !k.startsWith('$ownKey:'));
+    if (focusedKey == null && remote.isNotEmpty) focusedKey = remote.first;
   }
 
   void setFocus(String? key) {
@@ -486,6 +549,72 @@ class RoomCall extends ChangeNotifier {
     final options = track.currentOptions;
     if (options is! lk.CameraCaptureOptions) return;
     await track.setCameraPosition(options.cameraPosition.switched());
+  }
+
+  // ---------------------------------------------------------------------------
+  // Screen sharing
+
+  /// Whether this device can share its screen: desktop apps, desktop
+  /// browsers and Android. iOS needs a broadcast extension we don't ship
+  /// yet; mobile browsers can't capture the screen at all.
+  static bool get canShareScreen {
+    if (kIsWeb) return !lk.lkPlatformIsWebMobile();
+    return switch (defaultTargetPlatform) {
+      TargetPlatform.android ||
+      TargetPlatform.windows ||
+      TargetPlatform.linux ||
+      TargetPlatform.macOS => true,
+      _ => false,
+    };
+  }
+
+  bool get screenSharing =>
+      _home?.localParticipant?.isScreenShareEnabled() ?? false;
+
+  /// Starts sharing our screen as a LiveKit screen share track, which
+  /// Element Call shows as its own tile. On desktop apps, [sourceId] is the
+  /// screen or window picked (see `ScreenSelectDialog`). Returns false if
+  /// the person cancelled.
+  Future<bool> startScreenShare({String? sourceId}) async {
+    final local = _home?.localParticipant;
+    if (local == null) return false;
+    final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    if (android) {
+      // Android asks for consent, then needs a foreground service of type
+      // mediaProjection running before capture starts (Android 14+).
+      if (!await rtc.Helper.requestCapturePermission()) return false;
+      await ScreenShareService.start();
+    }
+    try {
+      await local.setScreenShareEnabled(
+        true,
+        // Browsers can send a tab's or the system's sound with it.
+        captureScreenAudio: kIsWeb,
+        screenShareCaptureOptions: lk.ScreenShareCaptureOptions(
+          sourceId: sourceId,
+          maxFrameRate: 15,
+        ),
+      );
+    } catch (e) {
+      if (android) await ScreenShareService.stop();
+      // The browser's picker was cancelled.
+      if (kIsWeb && '$e'.contains('NotAllowedError')) return false;
+      rethrow;
+    }
+    _changed();
+    return screenSharing;
+  }
+
+  Future<void> stopScreenShare() async {
+    await _home?.localParticipant?.setScreenShareEnabled(false);
+    await _onScreenShareStopped();
+  }
+
+  Future<void> _onScreenShareStopped() async {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      await ScreenShareService.stop();
+    }
+    _changed();
   }
 
   // ---------------------------------------------------------------------------
@@ -656,6 +785,9 @@ class RoomCall extends ChangeNotifier {
     }
     _remotes.clear();
     _home = null;
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      await ScreenShareService.stop();
+    }
     await _keys?.dispose();
     if (active.value == this) active.value = null;
     _changed();
@@ -663,6 +795,7 @@ class RoomCall extends ChangeNotifier {
 
   void _changed() {
     if (_disposed) return;
+    if (phase == CallPhase.connected) _focusNewScreens();
     notifyListeners();
   }
 

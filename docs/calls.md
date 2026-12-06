@@ -25,6 +25,11 @@ Element Web, Element X and Element Call can be in the same call.
   leaves, we make a new key. Code: `lib/calls/call_keys.dart`.
 - **Reactions** are `io.element.call.reaction` room events pointing at the
   sender's membership event, shown on their tile for 3 seconds.
+- **Screen sharing** publishes a LiveKit track with source `screen_share`
+  (plus `screen_share_audio` when a browser shares sound), which is what
+  Element Call does, so each side shows the other's screen as an extra
+  tile. A new screen from someone else takes the big view unless you're
+  already focused on someone. Code: `RoomCall.startScreenShare`.
 - **End call for everyone** (moderators only) empties every member's call
   state event. dampchat and Element clients leave when that happens.
 
@@ -50,3 +55,13 @@ If the homeserver lists no call server, joining an existing call uses the
 call's server; starting one fails. A build can set a fallback with
 `--dart-define=LIVEKIT_SERVICE_URL=https://.../livekit/jwt` (see
 `docs/releases.md`).
+
+## Screen sharing per platform
+
+| Platform | How it picks what to share |
+|---|---|
+| Windows, Linux, macOS app | LiveKit's `ScreenSelectDialog` (screens and windows with thumbnails) |
+| Desktop browsers | The browser's own picker; tab or system sound can be shared too |
+| Android | The system consent dialog. A `mediaProjection` foreground service (`ScreenShareService.kt`) runs while sharing, as Android 14+ requires, and shows a "Sharing your screen" notification |
+| iOS | Not yet: needs a broadcast upload extension target, an App Group and its own provisioning profile |
+| Mobile browsers | Not possible (no screen capture API) |

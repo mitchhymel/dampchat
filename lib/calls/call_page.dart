@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:material_ui/material_ui.dart';
 
@@ -92,6 +93,36 @@ class _CallPageState extends State<CallPage> {
     );
     if (choice == 'leave') await session.leave();
     if (choice == 'end') await session.endForAll();
+  }
+
+  Future<void> _toggleScreenShare() async {
+    if (session.screenSharing) {
+      await session.stopScreenShare();
+      return;
+    }
+    String? sourceId;
+    final desktopApp =
+        !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.linux ||
+            defaultTargetPlatform == TargetPlatform.macOS);
+    if (desktopApp) {
+      // Browsers and Android show their own picker; desktop apps ask here.
+      final source = await showDialog<rtc.DesktopCapturerSource>(
+        context: context,
+        builder: (_) => lk.ScreenSelectDialog(),
+      );
+      if (source == null) return;
+      sourceId = source.id;
+    }
+    try {
+      await session.startScreenShare(sourceId: sourceId);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not share your screen: $e')),
+      );
+    }
   }
 
   Future<void> _pickReaction() async {
@@ -192,6 +223,9 @@ class _CallPageState extends State<CallPage> {
                 session: session,
                 showFlip: isMobile,
                 onReact: _pickReaction,
+                onShareScreen: RoomCall.canShareScreen
+                    ? _toggleScreenShare
+                    : null,
                 onHangUp: _hangUp,
               ),
             ],
@@ -337,9 +371,14 @@ class CallTileView extends StatelessWidget {
   Widget build(BuildContext context) {
     final room = session.room;
     final user = room.unsafeGetUserFromMemoryOrFallback(tile.userId);
-    final name = tile.isLocal ? 'You' : user.calcDisplayname();
+    final person = tile.isLocal ? 'You' : user.calcDisplayname();
+    final name = !tile.isScreen
+        ? person
+        : tile.isLocal
+        ? 'Your screen'
+        : '$person\'s screen';
     final video = tile.videoTrack;
-    final reaction = session.reactions[tile.key];
+    final reaction = tile.isScreen ? null : session.reactions[tile.key];
     final volume = session.volumeOf(tile.userId);
     final micOn = tile.isLocal ? session.micEnabled : tile.micOn;
 
@@ -354,15 +393,17 @@ class CallTileView extends StatelessWidget {
 
     return GestureDetector(
       onTap: onTap,
-      onLongPress: tile.isLocal ? null : () => _showVolume(context, name),
-      onSecondaryTap: tile.isLocal ? null : () => _showVolume(context, name),
+      onLongPress: tile.isLocal ? null : () => _showVolume(context, person),
+      onSecondaryTap: tile.isLocal ? null : () => _showVolume(context, person),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         decoration: BoxDecoration(
           color: _tileBackground,
           borderRadius: BorderRadius.circular(compact ? 10 : 16),
           border: Border.all(
-            color: tile.speaking && micOn ? _speakingColor : Colors.transparent,
+            color: tile.speaking && micOn && !tile.isScreen
+                ? _speakingColor
+                : Colors.transparent,
             width: compact ? 2 : 3,
           ),
         ),
@@ -375,7 +416,11 @@ class CallTileView extends StatelessWidget {
                 lk.VideoTrackRenderer(
                   video,
                   key: ValueKey(video.sid ?? video.getCid()),
-                  fit: fit,
+                  // Never crop a screen; never mirror one either.
+                  fit: tile.isScreen ? lk.VideoViewFit.contain : fit,
+                  mirrorMode: tile.isScreen
+                      ? lk.VideoViewMirrorMode.off
+                      : lk.VideoViewMirrorMode.auto,
                 )
               else
                 Center(
@@ -423,7 +468,14 @@ class CallTileView extends StatelessWidget {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (!micOn) ...[
+                            if (tile.isScreen) ...[
+                              const Icon(
+                                Icons.screen_share,
+                                size: 14,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 4),
+                            ] else if (!micOn) ...[
                               const Icon(
                                 Icons.mic_off,
                                 size: 14,
@@ -431,7 +483,9 @@ class CallTileView extends StatelessWidget {
                               ),
                               const SizedBox(width: 4),
                             ],
-                            if (!tile.isLocal && volume < 1) ...[
+                            if (!tile.isLocal &&
+                                !tile.isScreen &&
+                                volume < 1) ...[
                               Icon(
                                 volume == 0
                                     ? Icons.volume_off
@@ -459,12 +513,12 @@ class CallTileView extends StatelessWidget {
                   ],
                 ),
               ),
-              if (!tile.isLocal && !compact)
+              if (!tile.isLocal && !compact && !tile.isScreen)
                 Positioned(
                   top: 4,
                   right: 4,
                   child: IconButton(
-                    tooltip: 'Volume for $name',
+                    tooltip: 'Volume for $person',
                     style: IconButton.styleFrom(
                       backgroundColor: Colors.black38,
                     ),
@@ -473,7 +527,7 @@ class CallTileView extends StatelessWidget {
                       size: 18,
                       color: Colors.white,
                     ),
-                    onPressed: () => _showVolume(context, name),
+                    onPressed: () => _showVolume(context, person),
                   ),
                 ),
             ],
@@ -588,12 +642,14 @@ class _Controls extends StatelessWidget {
   final RoomCall session;
   final bool showFlip;
   final VoidCallback onReact;
+  final VoidCallback? onShareScreen;
   final VoidCallback onHangUp;
 
   const _Controls({
     required this.session,
     required this.showFlip,
     required this.onReact,
+    required this.onShareScreen,
     required this.onHangUp,
   });
 
@@ -627,6 +683,17 @@ class _Controls extends StatelessWidget {
               offIcon: Icons.cameraswitch,
               label: 'Switch camera',
               onPressed: session.flipCamera,
+            ),
+          if (onShareScreen != null)
+            CallToggleButton(
+              // Highlighted (the "off" look) while sharing, so it stands out.
+              on: !session.screenSharing,
+              onIcon: Icons.screen_share_outlined,
+              offIcon: Icons.stop_screen_share_outlined,
+              label: session.screenSharing
+                  ? 'Stop sharing your screen'
+                  : 'Share your screen',
+              onPressed: onShareScreen!,
             ),
           CallToggleButton(
             on: true,
