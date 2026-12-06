@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../rooms/member_colors.dart';
 import '../settings/appearance_settings.dart';
 import 'message_row.dart';
 import 'read_receipts.dart';
@@ -88,9 +89,18 @@ class MessageList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<MessageListStyle>(
-      valueListenable: AppearancePrefs.messageListStyle,
-      builder: (context, style, _) => _list(style == MessageListStyle.cards),
+    // Rebuilt when the style, the card tint setting or a space's member
+    // colors change.
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        AppearancePrefs.messageListStyle,
+        AppearancePrefs.tintCards,
+        if (events.firstOrNull?.room.client case final client?)
+          MemberColors.listenable(client),
+      ]),
+      builder: (context, _) => _list(
+        AppearancePrefs.messageListStyle.value == MessageListStyle.cards,
+      ),
     );
   }
 

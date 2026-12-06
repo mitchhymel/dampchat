@@ -16,6 +16,8 @@ import '../media/music_card.dart';
 import '../media/music_links.dart';
 import '../media/youtube_card.dart';
 import '../media/youtube_links.dart';
+import '../rooms/member_colors.dart';
+import '../settings/appearance_settings.dart';
 import '../settings/media_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
@@ -229,9 +231,14 @@ class _MessageRowState extends State<MessageRow> {
   /// Width of the chat-coloured ring around the avatar in Cards style.
   static const _cardRing = 2.0;
 
+  /// How much of the list's width a message takes in Cards style.
+  static const _cardWidth = 0.8;
+
   /// Cards style: no avatar column. Name and time sit next to the avatar,
-  /// and the message spans the full width underneath, the avatar
-  /// overlapping the top left corner of its card.
+  /// and the message takes [_cardWidth] of the width underneath, the avatar
+  /// overlapping the top corner of its card. Other people's messages sit on
+  /// the left with the avatar at the card's top left; the user's own sit
+  /// on the right, mirrored, with the avatar at the top right.
   Widget _cardContent(
     BuildContext context, {
     required Event event,
@@ -243,8 +250,11 @@ class _MessageRowState extends State<MessageRow> {
     required List<Widget> trailing,
     required bool overlapCard,
     required ThreadInfo? thread,
+    required bool own,
   }) {
     final c = DampColors.of(context);
+    final side = own ? Alignment.centerRight : Alignment.centerLeft;
+    Widget toSide(Widget child) => Align(alignment: side, child: child);
     final scope = widget.scope;
     final showHeader = widget.showHeader;
     // Card text sits 7px below the card's top (its padding), which is more
@@ -253,15 +263,19 @@ class _MessageRowState extends State<MessageRow> {
         ? _cardAvatar - _cardOverlap
         : _cardAvatar + _cardRing + 4;
     final column = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: own
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
       children: [
         if (showHeader)
           SizedBox(
             height: headerHeight,
             child: Padding(
-              padding: const EdgeInsets.only(left: _cardAvatar + 8),
+              padding: own
+                  ? const EdgeInsets.only(right: _cardAvatar + 8)
+                  : const EdgeInsets.only(left: _cardAvatar + 8),
               child: Align(
-                alignment: Alignment.centerLeft,
+                alignment: side,
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 4),
                   child: header,
@@ -276,7 +290,7 @@ class _MessageRowState extends State<MessageRow> {
             ...trailing,
           ],
         ),
-        ReactionRow(event: event, timeline: scope.timeline),
+        toSide(ReactionRow(event: event, timeline: scope.timeline)),
         if (thread != null && thread.count > 0)
           ThreadSummary(
             root: event,
@@ -285,16 +299,20 @@ class _MessageRowState extends State<MessageRow> {
           ),
       ],
     );
-    return Column(
+    final message = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (replyId != null)
           Padding(
-            padding: const EdgeInsets.only(left: 20, bottom: 4),
-            child: ReplyQuote(
-              replyId: replyId,
-              timeline: scope.timeline,
-              onTap: scope.onJumpTo,
+            padding: own
+                ? const EdgeInsets.only(bottom: 4)
+                : const EdgeInsets.only(left: 20, bottom: 4),
+            child: toSide(
+              ReplyQuote(
+                replyId: replyId,
+                timeline: scope.timeline,
+                onTap: scope.onJumpTo,
+              ),
             ),
           ),
         if (!showHeader)
@@ -307,7 +325,8 @@ class _MessageRowState extends State<MessageRow> {
               // Painted after the card so it sits on top, ringed in the
               // chat background so the overlap reads cleanly.
               Positioned(
-                left: -_cardRing,
+                left: own ? null : -_cardRing,
+                right: own ? -_cardRing : null,
                 top: -_cardRing,
                 child: Container(
                   padding: const EdgeInsets.all(_cardRing),
@@ -329,18 +348,24 @@ class _MessageRowState extends State<MessageRow> {
           ),
       ],
     );
+    return Align(
+      alignment: side,
+      child: FractionallySizedBox(widthFactor: _cardWidth, child: message),
+    );
   }
 
   /// The hover toolbar at the row's top right (a little above it for a
   /// follow-up message), above everything else in the list.
-  Widget _toolbarOverlay(bool startsGroup) => Positioned(
+  /// In Cards style the user's own messages sit on the right, so it goes
+  /// to the top left there instead ([onLeft]), clear of the avatar.
+  Widget _toolbarOverlay(bool startsGroup, {bool onLeft = false}) => Positioned(
     left: 0,
     top: 0,
     child: CompositedTransformFollower(
       link: _toolbarLink,
-      targetAnchor: Alignment.topRight,
-      followerAnchor: Alignment.topRight,
-      offset: Offset(-16, startsGroup ? 0 : -14),
+      targetAnchor: onLeft ? Alignment.topLeft : Alignment.topRight,
+      followerAnchor: onLeft ? Alignment.topLeft : Alignment.topRight,
+      offset: Offset(onLeft ? 16 : -16, startsGroup ? 0 : -14),
       child: MouseRegion(
         onEnter: (_) => setState(() => _toolbarHover = true),
         onExit: (_) => setState(() => _toolbarHover = false),
@@ -371,6 +396,11 @@ class _MessageRowState extends State<MessageRow> {
     final startsGroup = widget.showHeader || replyId != null;
     final card = widget.card;
     final media = isMediaEvent(display);
+    // Cards style puts the user's own messages on the right.
+    final own = card && event.senderId == event.room.client.userID;
+    final memberColor = card && AppearancePrefs.tintCards.value
+        ? MemberColors.colorFor(event.room, event.senderId)
+        : null;
 
     // Pinned / edited / failed markers after the text.
     final trailing = <Widget>[
@@ -405,6 +435,7 @@ class _MessageRowState extends State<MessageRow> {
     Widget inCard(Widget text) => _MessageCard(
       hover: _hover,
       highlighted: widget.highlighted,
+      tint: memberColor,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -438,13 +469,17 @@ class _MessageRowState extends State<MessageRow> {
               : UndecryptableBody(event: display))
         : media
         ? Align(
-            alignment: Alignment.centerLeft,
+            alignment: own ? Alignment.centerRight : Alignment.centerLeft,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: MessageMedia(event: display),
             ),
           )
-        : TextWithGifs(event: display, wrapText: card ? inCard : null);
+        : TextWithGifs(
+            event: display,
+            wrapText: card ? inCard : null,
+            alignEnd: own,
+          );
 
     // Always set a colour: switching between a colour and null adds or
     // removes a widget, which would rebuild the message (losing revealed
@@ -461,6 +496,7 @@ class _MessageRowState extends State<MessageRow> {
         : EdgeInsets.fromLTRB(16, startsGroup ? 12 : 1, 16, 1);
 
     final header = Row(
+      mainAxisAlignment: own ? MainAxisAlignment.end : MainAxisAlignment.start,
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       children: [
@@ -471,7 +507,7 @@ class _MessageRowState extends State<MessageRow> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: DampColors.avatarColor(name),
+                color: nameColor(context, event.room, event.senderId, name),
                 fontWeight: FontWeight.w600,
                 fontSize: 15,
               ),
@@ -505,6 +541,7 @@ class _MessageRowState extends State<MessageRow> {
             trailing: textInCard ? const [] : trailing,
             overlapCard: textInCard && !gifOnly,
             thread: thread,
+            own: own,
           )
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -612,7 +649,8 @@ class _MessageRowState extends State<MessageRow> {
               link: _toolbarLink,
               child: OverlayPortal(
                 controller: _toolbarPortal,
-                overlayChildBuilder: (_) => _toolbarOverlay(startsGroup),
+                overlayChildBuilder: (_) =>
+                    _toolbarOverlay(startsGroup, onLeft: own),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 150),
                   color: background,
@@ -639,7 +677,16 @@ class TextWithGifs extends StatelessWidget {
   /// Wraps the text alone (not the GIFs or link cards), e.g. in a card.
   final Widget Function(Widget text)? wrapText;
 
-  const TextWithGifs({required this.event, this.wrapText, super.key});
+  /// Lines GIFs and link cards up on the right, under the user's own
+  /// messages in Cards style.
+  final bool alignEnd;
+
+  const TextWithGifs({
+    required this.event,
+    this.wrapText,
+    this.alignEnd = false,
+    super.key,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -676,7 +723,9 @@ class TextWithGifs extends StatelessWidget {
             links.length == 1 &&
             plain.replaceFirst(bareUrlPattern, '').trim().isEmpty;
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: alignEnd
+              ? CrossAxisAlignment.end
+              : CrossAxisAlignment.start,
           children: [
             if (!onlyLink) text,
             for (final link in links)
@@ -701,12 +750,16 @@ class TextWithGifs extends StatelessWidget {
 class _MessageCard extends StatelessWidget {
   final bool hover;
   final bool highlighted;
+
+  /// The color a space gave the sender, to tint the card with.
+  final Color? tint;
   final Widget child;
 
   const _MessageCard({
     required this.hover,
     required this.highlighted,
     required this.child,
+    this.tint,
   });
 
   @override
@@ -715,7 +768,10 @@ class _MessageCard extends StatelessWidget {
     // A step lighter than the chat background in dark mode (a step darker
     // in light mode), so each card stands out.
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final base = dark ? c.selected : c.input;
+    final plain = dark ? c.selected : c.input;
+    final base = tint == null
+        ? plain
+        : tintedCardFill(plain, tint!, c.text, c.muted);
     final fill = hover
         ? Color.lerp(base, dark ? c.muted : c.selected, dark ? 0.1 : 0.5)!
         : base;
@@ -884,7 +940,12 @@ class _ReplyQuoteState extends State<ReplyQuote> {
                 Text(
                   name,
                   style: TextStyle(
-                    color: DampColors.avatarColor(name),
+                    color: nameColor(
+                      context,
+                      loaded.room,
+                      loaded.senderId,
+                      name,
+                    ),
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),

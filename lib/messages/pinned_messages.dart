@@ -3,6 +3,7 @@ import 'package:matrix/matrix.dart';
 
 import '../formatting/formatted_body.dart';
 import '../media/message_media.dart';
+import '../rooms/member_colors.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 import 'message_text.dart';
@@ -195,7 +196,12 @@ class _PinnedTile extends StatelessWidget {
                             TextSpan(
                               text: name,
                               style: TextStyle(
-                                color: DampColors.avatarColor(name),
+                                color: nameColor(
+                                  context,
+                                  event.room,
+                                  event.senderId,
+                                  name,
+                                ),
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
