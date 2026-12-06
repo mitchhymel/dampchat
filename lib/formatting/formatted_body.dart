@@ -1,9 +1,13 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../emotes/big_emoji.dart';
+import '../emotes/emote_image.dart';
+import '../settings/media_settings.dart';
 import '../theme/dampchat_theme.dart';
 import 'links.dart';
 
@@ -32,6 +36,9 @@ class FormattedBody extends StatefulWidget {
 class _FormattedBodyState extends State<FormattedBody> {
   dom.DocumentFragment? _html;
   String _plain = '';
+
+  /// Set when the message is nothing but a few emoji, shown big.
+  List<BigEmojiPart>? _bigEmoji;
   String? _source;
 
   /// Spoilers the user has tapped open, by their order in the message.
@@ -62,6 +69,7 @@ class _FormattedBodyState extends State<FormattedBody> {
     final source = html ?? event.content.tryGet<String>('body') ?? '';
     if (source == _source && html != null) return;
     _source = html != null ? source : 'plain:$source';
+    _bigEmoji = bigEmojiParts(event);
     if (html != null) {
       _html = html_parser.parseFragment(html);
     } else {
@@ -110,6 +118,11 @@ class _FormattedBodyState extends State<FormattedBody> {
       widget.selectable,
     );
     if (_built != null && key == _builtKey) return _built!;
+    if (_bigEmoji case final parts?) {
+      _disposeRecognizers();
+      _builtKey = key;
+      return _built = BigEmojiBody(room: event.room, parts: parts);
+    }
     _disposeRecognizers();
     final notice = event.messageType == MessageTypes.Notice;
     final base = TextStyle(
@@ -692,6 +705,8 @@ class _Blocks {
 }
 
 /// A small mxc:// image shown in a line of text, like a custom emote.
+/// Animated emoji (GIFs) play while Settings › Media › "Play animated
+/// emoji" is on.
 class InlineMxcImage extends StatefulWidget {
   final Client client;
   final Uri mxc;
@@ -711,43 +726,41 @@ class InlineMxcImage extends StatefulWidget {
 }
 
 class _InlineMxcImageState extends State<InlineMxcImage> {
-  static final _urls = <String, Future<Uri>>{};
-  late Future<Uri> _url;
+  late Future<Uint8List> _bytes;
 
   @override
   void initState() {
     super.initState();
-    final px = (widget.height * 2).round();
-    _url = _urls.putIfAbsent(
-      '${widget.mxc}@$px',
-      () => widget.mxc.getThumbnailUri(
-        widget.client,
-        width: px,
-        height: px,
-        method: ThumbnailMethod.scale,
-      ),
-    );
+    _bytes = EmoteBytes.load(widget.client, widget.mxc);
+  }
+
+  @override
+  void didUpdateWidget(InlineMxcImage old) {
+    super.didUpdateWidget(old);
+    if (old.mxc != widget.mxc) {
+      _bytes = EmoteBytes.load(widget.client, widget.mxc);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final fallback = Text(widget.alt);
-    return SizedBox(
-      height: widget.height,
-      child: FutureBuilder<Uri>(
-        future: _url,
-        builder: (context, snap) {
-          final uri = snap.data;
-          if (uri == null) return SizedBox(width: widget.height);
-          return Image.network(
-            uri.toString(),
+    Widget fallback(BuildContext _) => Text(widget.alt);
+    return FutureBuilder<Uint8List>(
+      future: _bytes,
+      builder: (context, snap) {
+        if (snap.hasError) return fallback(context);
+        final bytes = snap.data;
+        if (bytes == null) return SizedBox.square(dimension: widget.height);
+        return ValueListenableBuilder<MediaPrefs>(
+          valueListenable: MediaPrefs.listenable(widget.client),
+          builder: (context, prefs, _) => EmoteFrames(
+            bytes: bytes,
             height: widget.height,
-            fit: BoxFit.contain,
-            headers: {'authorization': 'Bearer ${widget.client.accessToken}'},
-            errorBuilder: (_, _, _) => fallback,
-          );
-        },
-      ),
+            animate: prefs.animateEmotes,
+            errorBuilder: fallback,
+          ),
+        );
+      },
     );
   }
 }

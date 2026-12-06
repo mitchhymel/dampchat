@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
+import '../emotes/big_emoji.dart';
 import '../encryption/encryption_page.dart';
 import '../formatting/formatted_body.dart';
 import '../formatting/links.dart';
@@ -509,6 +510,11 @@ class _MessageRowState extends State<MessageRow> {
     final textInCard = card && !media;
     // A message that's just a GIF link shows the GIF alone, with no card.
     final gifOnly = textInCard && _isGifOnly(display);
+    // Nothing but a few emoji: shown big with no card, like a sticker.
+    final bigEmoji =
+        textInCard &&
+        display.type != EventTypes.Encrypted &&
+        bigEmojiParts(display) != null;
 
     final body = display.type == EventTypes.Encrypted
         ? (card
@@ -522,6 +528,11 @@ class _MessageRowState extends State<MessageRow> {
               child: MessageMedia(event: display),
             ),
           )
+        : bigEmoji
+        ? Align(
+            alignment: own ? Alignment.centerRight : Alignment.centerLeft,
+            child: FormattedBody(event: display, selectable: false),
+          )
         : TextWithGifs(
             event: display,
             wrapText: card ? inCard : null,
@@ -532,7 +543,7 @@ class _MessageRowState extends State<MessageRow> {
     // removes a widget, which would rebuild the message (losing revealed
     // spoilers, playing videos and in-progress taps). With cards, the card
     // shows hover and the jump highlight instead, except on media.
-    final background = widget.highlighted && (!card || media)
+    final background = widget.highlighted && (!card || media || bigEmoji)
         ? c.accent.withValues(alpha: 0.14)
         : _hover && !card
         ? c.hover.withValues(alpha: 0.6)
@@ -585,8 +596,8 @@ class _MessageRowState extends State<MessageRow> {
             replyId: replyId,
             header: header,
             body: body,
-            trailing: textInCard ? const [] : trailing,
-            overlapCard: textInCard && !gifOnly,
+            trailing: textInCard && !bigEmoji ? const [] : trailing,
+            overlapCard: textInCard && !gifOnly && !bigEmoji,
             thread: thread,
             own: own,
           )

@@ -5,6 +5,7 @@ import 'package:unicode_emojis/unicode_emojis.dart' as ue;
 
 import '../emotes/image_packs.dart';
 import '../formatting/formatted_body.dart';
+import '../settings/appearance_settings.dart';
 import '../theme/dampchat_theme.dart';
 import 'recent_emoji.dart';
 
@@ -297,16 +298,27 @@ class _EmojiPickerState extends State<EmojiPicker> {
           ),
         ),
         Expanded(
-          child: GridView.builder(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 46,
-            ),
-            itemCount: items.length,
-            itemBuilder: (context, i) => _EmojiCell(
-              item: items[i],
-              client: widget.client,
-              onTap: () => widget.onPicked(items[i]),
+          // Settings › Appearance › Emoji per row. Cells are square, so
+          // fewer per row makes them bigger.
+          child: ValueListenableBuilder<int>(
+            valueListenable: AppearancePrefs.emojiPickerColumns,
+            builder: (context, columns, _) => LayoutBuilder(
+              builder: (context, constraints) {
+                final cell = (constraints.maxWidth - 16) / columns;
+                return GridView.builder(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                  ),
+                  itemCount: items.length,
+                  itemBuilder: (context, i) => _EmojiCell(
+                    item: items[i],
+                    client: widget.client,
+                    size: cell,
+                    onTap: () => widget.onPicked(items[i]),
+                  ),
+                );
+              },
             ),
           ),
         ),
@@ -315,14 +327,21 @@ class _EmojiPickerState extends State<EmojiPicker> {
   }
 }
 
+/// Font size of a Unicode emoji in a picker cell [cell] pixels wide.
+double emojiFontSize(double cell) => (cell * 0.58).clamp(12.0, 96.0);
+
 class _EmojiCell extends StatelessWidget {
   final PickerItem item;
   final Client client;
   final VoidCallback onTap;
 
+  /// Width (and height) of the cell.
+  final double size;
+
   const _EmojiCell({
     required this.item,
     required this.client,
+    required this.size,
     required this.onTap,
   });
 
@@ -336,14 +355,20 @@ class _EmojiCell extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         onTap: onTap,
         child: Center(
-          child: image != null
-              ? InlineMxcImage(
-                  client: client,
-                  mxc: image,
-                  height: 28,
-                  alt: item.label,
-                )
-              : Text(item.key, style: const TextStyle(fontSize: 26)),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: image != null
+                ? InlineMxcImage(
+                    client: client,
+                    mxc: image,
+                    height: (size * 0.68).clamp(14.0, 112.0),
+                    alt: item.label,
+                  )
+                : Text(
+                    item.key,
+                    style: TextStyle(fontSize: emojiFontSize(size)),
+                  ),
+          ),
         ),
       ),
     );
