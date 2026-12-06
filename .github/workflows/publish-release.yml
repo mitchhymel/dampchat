@@ -1,0 +1,64 @@
+# Publishes the files the platform builds of this run uploaded as a GitHub
+# Release. Called by "Release builds" and "Desktop + Android release" after
+# their build jobs; it can't run on its own.
+name: Publish GitHub Release
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      # Commit the release tag points at.
+      sha:
+        type: string
+        required: true
+      name:
+        type: string
+        required: true
+      number:
+        type: string
+        required: true
+      # Markdown table rows, one "| Platform | result |" line per platform.
+      platforms:
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          SHA: ${{ inputs.sha }}
+          NAME: ${{ inputs.name }}
+          NUMBER: ${{ inputs.number }}
+          PLATFORMS: ${{ inputs.platforms }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          shopt -s nullglob
+          files=(dist/*)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::No platform built, nothing to release."
+            exit 1
+          fi
+          notes="Built from ${SHA::7} by run #${RUN_NUMBER}.
+
+          | Platform | Build |
+          |---|---|
+          ${PLATFORMS}"
+          gh release create "$TAG" "${files[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$SHA" \
+            --title "dampchat ${NAME} (build ${NUMBER})" \
+            --notes "$notes"
