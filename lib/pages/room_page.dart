@@ -876,58 +876,76 @@ class _RoomHeader extends StatelessWidget {
           height: 48,
           child: Row(
             children: [
-              if (leading != null) leading! else const SizedBox(width: 16),
-              MxcAvatar(
-                client: room.client,
-                mxc: room.avatar,
-                name: room.getLocalizedDisplayname(),
-                size: 28,
-                radius: room.isDirectChat ? null : 8,
-              ),
-              const SizedBox(width: 10),
-              // The name and icons share one Expanded so the
+              if (leading != null) leading! else const SizedBox(width: 12),
+              // The avatar, name and icons share one Expanded so the
               // action buttons always sit at the right edge, however short
-              // the name is.
+              // the name is. Tapping them opens room settings.
               Expanded(
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        room.getLocalizedDisplayname(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: c.text,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Tooltip(
+                    message: room.isSpace ? 'Space settings' : 'Room settings',
+                    waitDuration: const Duration(milliseconds: 600),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: onOpenSettings,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            MxcAvatar(
+                              client: room.client,
+                              mxc: room.avatar,
+                              name: room.getLocalizedDisplayname(),
+                              size: 28,
+                              radius: room.isDirectChat ? null : 8,
+                            ),
+                            const SizedBox(width: 10),
+                            Flexible(
+                              child: Text(
+                                room.getLocalizedDisplayname(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: c.text,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Tooltip(
+                              message: room.encrypted
+                                  ? 'End-to-end encrypted'
+                                  : 'Not encrypted',
+                              child: Icon(
+                                room.encrypted ? Icons.lock : Icons.lock_open,
+                                size: 15,
+                                color: room.encrypted ? c.accent : c.muted,
+                              ),
+                            ),
+                            if (room.pushRuleState != PushRuleState.notify) ...[
+                              const SizedBox(width: 6),
+                              Tooltip(
+                                message:
+                                    'Notifications: '
+                                    '${pushRuleStateLabel(room.pushRuleState)}',
+                                child: Icon(
+                                  pushRuleStateIcon(room.pushRuleState),
+                                  size: 15,
+                                  color: c.muted,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    Tooltip(
-                      message: room.encrypted
-                          ? 'End-to-end encrypted'
-                          : 'Not encrypted',
-                      child: Icon(
-                        room.encrypted ? Icons.lock : Icons.lock_open,
-                        size: 15,
-                        color: room.encrypted ? c.accent : c.muted,
-                      ),
-                    ),
-                    if (room.pushRuleState != PushRuleState.notify) ...[
-                      const SizedBox(width: 6),
-                      Tooltip(
-                        message:
-                            'Notifications: '
-                            '${pushRuleStateLabel(room.pushRuleState)}',
-                        child: Icon(
-                          pushRuleStateIcon(room.pushRuleState),
-                          size: 15,
-                          color: c.muted,
-                        ),
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
               if (onOpenPinned != null)
@@ -1009,12 +1027,6 @@ class _RoomHeader extends StatelessWidget {
                                       MessageListStyle.cards,
                                     ),
                               ),
-                        _menuItem(
-                          context,
-                          icon: Icons.settings_outlined,
-                          label: 'Room settings',
-                          onTap: onOpenSettings,
-                        ),
                         if (!room.encrypted &&
                             room.canChangeStateEvent(EventTypes.Encryption))
                           _menuItem(

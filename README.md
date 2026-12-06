@@ -41,7 +41,8 @@ rooms.
 - **Room and space settings**: name, topic, avatar, addresses, room
   directory visibility, guest access, history visibility, encryption, the
   rooms in a space, image packs, and roles and permissions, including a
-  **Give someone a role** screen with member search.
+  **Give someone a role** screen with member search. Tap a room's name in
+  its header to open them.
 - **Member colors**: space admins (anyone allowed to send the space's
   `com.dampchat.member_colors` state event) give members a color in Space
   settings. Every member sees those names in that color in the space and
