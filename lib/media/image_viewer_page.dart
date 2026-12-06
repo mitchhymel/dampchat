@@ -18,7 +18,20 @@ const _doubleTapScale = 2.5;
 class ImageViewerPage extends StatefulWidget {
   final Event event;
 
-  const ImageViewerPage({required this.event, super.key});
+  /// Told when the image is zoomed in or back out, so a pager around the
+  /// viewer can stop swiping while the user pans a zoomed image.
+  final ValueChanged<bool>? onZoomChanged;
+
+  /// Focus for the viewer's keyboard shortcuts, so a pager can move focus
+  /// to the page it shows.
+  final FocusNode? focusNode;
+
+  const ImageViewerPage({
+    required this.event,
+    this.onZoomChanged,
+    this.focusNode,
+    super.key,
+  });
 
   static Future<void> open(BuildContext context, Event event) {
     return Navigator.of(context).push(
@@ -80,7 +93,16 @@ class _ImageViewerPageState extends State<ImageViewerPage>
 
   double get _scale => _transform.value.getMaxScaleOnAxis();
 
-  void _onTransform() => setState(() {}); // Updates the zoom buttons.
+  bool _zoomed = false;
+
+  void _onTransform() {
+    final zoomed = _scale > _minScale + 0.01;
+    if (zoomed != _zoomed) {
+      _zoomed = zoomed;
+      widget.onZoomChanged?.call(zoomed);
+    }
+    setState(() {}); // Updates the zoom buttons.
+  }
 
   void _animateTo(Matrix4 target) {
     _zoomTween = Matrix4Tween(
@@ -211,6 +233,7 @@ class _ImageViewerPageState extends State<ImageViewerPage>
             _animateTo(Matrix4.identity()),
       },
       child: Focus(
+        focusNode: widget.focusNode,
         autofocus: true,
         child: Scaffold(
           backgroundColor: Colors.black,
