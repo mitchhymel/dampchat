@@ -54,7 +54,9 @@ void main() {
     room = Room(id: '!r:localhost', client: client);
   });
 
-  testWidgets('spoiler reveals on tap', (tester) async {
+  testWidgets('spoiler reveals on tap and hides on a second tap', (
+    tester,
+  ) async {
     await _pump(
       tester,
       _event(room, 'x', 'a <span data-mx-spoiler="">secret</span> b'),
@@ -62,9 +64,18 @@ void main() {
     TextSpan secret() => _spans(tester).firstWhere((s) => s.text == 'secret');
     final hiddenColor = secret().style!.color;
     expect(secret().style!.backgroundColor, hiddenColor);
+    // Hidden block differs from the chat background.
+    expect(hiddenColor, isNot(DampColors.dark.chat));
+    expect(hiddenColor, isNot(DampColors.light.chat));
     (secret().recognizer as dynamic).onTap();
     await tester.pump();
-    expect(secret().style!.backgroundColor, isNull);
+    expect(secret().style!.color, isNot(hiddenColor));
+    expect(secret().style!.backgroundColor, isNot(hiddenColor));
+    expect(secret().recognizer, isNotNull);
+    (secret().recognizer as dynamic).onTap();
+    await tester.pump();
+    expect(secret().style!.color, hiddenColor);
+    expect(secret().style!.backgroundColor, hiddenColor);
   });
 
   testWidgets('bold, links and sanitizing', (tester) async {
