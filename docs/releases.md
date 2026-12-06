@@ -1,13 +1,14 @@
 # Release builds (GitHub Actions)
 
-There is one workflow per platform, plus one that builds them all and
-publishes a GitHub Release. All of them only run when you start them, to
+There is one workflow per platform, plus two that build several platforms
+and publish a GitHub Release. All of them only run when you start them, to
 save Actions minutes: go to **Actions**, pick the workflow on the left, press
 **Run workflow**, pick `main`, and press **Run workflow** again.
 
 | Workflow | File | What it does |
 |---|---|---|
 | **Release builds** | `release.yml` | Every platform below (iOS signed, uploaded to TestFlight, plus the unsigned `.ipa`), then publishes them on the [Releases page](https://github.com/mitchhymel/dampchat/releases) |
+| **Release builds (Android, Windows, Linux)** | `release-desktop-android.yml` | Android, Windows and Linux only, published on the Releases page the same way. Doesn't bump the version (see [Versioning](#versioning)) and uses no macOS minutes |
 | **Android build** | `build-android.yml` | Android APK only |
 | **Windows build** | `build-windows.yml` | Windows zip only |
 | **Linux build** | `build-linux.yml` | Linux tar.gz only |
@@ -17,7 +18,8 @@ save Actions minutes: go to **Actions**, pick the workflow on the left, press
 A single-platform run doesn't publish a release. Its file is on the run's
 summary page under **Artifacts** (a zip containing the file), kept for 90
 days. The per-platform workflows are reusable workflows that **Release
-builds** calls, so a fix to one platform's build is made in one place.
+builds** calls, so a fix to one platform's build is made in one place. Both
+release workflows publish through `publish-release.yml`.
 
 **Release builds** produces:
 
@@ -48,6 +50,12 @@ The version in `pubspec.yaml` is `MAJOR.MINOR.PATCH+build`, starting from
 - The bump is committed before the builds start, so a run where every
   platform fails still uses up that minor version. Just run it again; the
   next one is `1.2.0`.
+- **Release builds (Android, Windows, Linux)** doesn't bump or commit
+  anything: it builds the version `pubspec.yaml` has, from the commit the
+  run started on. Its tag still ends in the build number, so two runs on
+  the same version (say `v1.1.6-build.488000` and `v1.1.6-build.488090`)
+  are two separate releases and never collide. Like **Release builds**, it
+  only publishes when run on `main`.
 - The per-platform workflows don't bump anything: they build whatever
   version `pubspec.yaml` has.
 

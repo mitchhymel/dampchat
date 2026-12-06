@@ -235,7 +235,9 @@ Platform notes:
 GitHub Actions builds run only when started by hand (**Actions > pick a
 workflow > Run workflow**). **Release builds** builds Android, Windows,
 Linux and iOS (signed and uploaded to TestFlight, plus an unsigned `.ipa`)
-and publishes them on the Releases page. Each platform also has its own
+and publishes them on the Releases page. **Release builds (Android, Windows,
+Linux)** does the same for just those three, without bumping the version.
+Each platform also has its own
 workflow whose output is attached to the run. Keys come from the "Release"
 environment's secrets; see [docs/releases.md](docs/releases.md).
 

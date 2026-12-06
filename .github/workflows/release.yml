@@ -108,40 +108,19 @@ jobs:
     secrets: inherit
 
   release:
-    name: Publish GitHub Release
     needs: [version, android, windows, linux, ios]
     # Publish whatever built, so one broken platform doesn't hold back the rest.
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
+    uses: ./.github/workflows/publish-release.yml
     permissions:
       contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-          merge-multiple: true
-      - name: Create release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.version.outputs.tag }}
-          SHA: ${{ needs.version.outputs.sha }}
-        run: |
-          shopt -s nullglob
-          files=(dist/*)
-          if [ ${#files[@]} -eq 0 ]; then
-            echo "::error::No platform built, nothing to release."
-            exit 1
-          fi
-          notes="Built from ${SHA::7} by run #${{ github.run_number }}.
-
-          | Platform | Build |
-          |---|---|
-          | Android | ${{ needs.android.result }} |
-          | Windows | ${{ needs.windows.result }} |
-          | Linux | ${{ needs.linux.result }} |
-          | iOS | ${{ needs.ios.result }} |"
-          gh release create "$TAG" "${files[@]}" \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$SHA" \
-            --title "dampchat ${{ needs.version.outputs.name }} (build ${{ needs.version.outputs.number }})" \
-            --notes "$notes"
+    with:
+      tag: ${{ needs.version.outputs.tag }}
+      sha: ${{ needs.version.outputs.sha }}
+      name: ${{ needs.version.outputs.name }}
+      number: ${{ needs.version.outputs.number }}
+      platforms: |-
+        | Android | ${{ needs.android.result }} |
+        | Windows | ${{ needs.windows.result }} |
+        | Linux | ${{ needs.linux.result }} |
+        | iOS | ${{ needs.ios.result }} |

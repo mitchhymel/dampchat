@@ -1,0 +1,79 @@
+# Builds release versions of dampchat for Android, Windows and Linux only
+# (no iOS, so no macOS minutes) and publishes them as a GitHub Release.
+# Unlike "Release builds" it doesn't bump the version or commit anything:
+# it builds the version pubspec.yaml has, from the commit the run started on.
+# The tag still carries the build number (minutes since 2026-01-01), so
+# running it twice on the same version gives two separate releases.
+# Runs only when started by hand. See docs/releases.md.
+name: Release builds (Android, Windows, Linux)
+
+on:
+  workflow_dispatch:
+
+# Shares the queue with "Release builds", so two releases never overlap.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Work out version
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.v.outputs.name }}
+      number: ${{ steps.v.outputs.number }}
+      tag: ${{ steps.v.outputs.tag }}
+      sha: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      # Name from pubspec.yaml as it is; build number = minutes since
+      # 2026-01-01 so Android version codes always go up.
+      - id: v
+        run: bash tool/ci/version.sh
+
+  android:
+    needs: version
+    uses: ./.github/workflows/build-android.yml
+    with:
+      build_name: ${{ needs.version.outputs.name }}
+      build_number: ${{ needs.version.outputs.number }}
+      ref: ${{ needs.version.outputs.sha }}
+    secrets: inherit
+
+  windows:
+    needs: version
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      build_name: ${{ needs.version.outputs.name }}
+      build_number: ${{ needs.version.outputs.number }}
+      ref: ${{ needs.version.outputs.sha }}
+    secrets: inherit
+
+  linux:
+    needs: version
+    uses: ./.github/workflows/build-linux.yml
+    with:
+      build_name: ${{ needs.version.outputs.name }}
+      build_number: ${{ needs.version.outputs.number }}
+      ref: ${{ needs.version.outputs.sha }}
+    secrets: inherit
+
+  release:
+    needs: [version, android, windows, linux]
+    # Publish whatever built, so one broken platform doesn't hold back the rest.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    uses: ./.github/workflows/publish-release.yml
+    permissions:
+      contents: write
+    with:
+      tag: ${{ needs.version.outputs.tag }}
+      sha: ${{ needs.version.outputs.sha }}
+      name: ${{ needs.version.outputs.name }}
+      number: ${{ needs.version.outputs.number }}
+      platforms: |-
+        | Android | ${{ needs.android.result }} |
+        | Windows | ${{ needs.windows.result }} |
+        | Linux | ${{ needs.linux.result }} |
