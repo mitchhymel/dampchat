@@ -11,9 +11,9 @@ const _create = '+create';
 const _join = '+join';
 const _newChat = '+chat';
 
-/// The room list's header: the selected space's name, which opens a menu to
-/// switch to Home or another space, create or join a space, or start a new
-/// chat. Beside it, a button opens the selected space's settings.
+/// The room list's header: the selected space's avatar and name, which open
+/// its settings. Beside them, a chevron button opens a menu to switch to Home
+/// or another space, create or join a space, or start a new chat.
 class SpacePickerHeader extends StatelessWidget {
   final Client client;
 
@@ -23,7 +23,8 @@ class SpacePickerHeader extends StatelessWidget {
   final String? subtitle;
   final VoidCallback onNewChat;
 
-  /// Opens the selected space's settings; the button is hidden on Home.
+  /// Opens the selected space's settings when its name is tapped. On Home the
+  /// name opens the switcher instead.
   final ValueChanged<Room> onOpenSpaceSettings;
 
   /// Opens message search.
@@ -109,6 +110,113 @@ class SpacePickerHeader extends StatelessWidget {
               client.spaceUnread(e.$1).unread,
         );
 
+    const menuConstraints = BoxConstraints(minWidth: 280, maxWidth: 340);
+    List<PopupMenuEntry<String>> items(BuildContext _) => [
+      _item(
+        context,
+        value: _home,
+        selected: spaceId == null,
+        unread: _homeUnread(),
+        leading: _HomeIcon(size: 32),
+        label: 'Home',
+        sublabel: 'Direct messages and other rooms',
+      ),
+      if (tree.isNotEmpty) const PopupMenuDivider(),
+      for (final (s, depth) in tree)
+        _item(
+          context,
+          value: s.id,
+          selected: s.id == spaceId,
+          unread: client.spaceUnread(s).unread,
+          indent: depth * 20.0,
+          leading: MxcAvatar(
+            client: client,
+            mxc: s.avatar,
+            name: s.getLocalizedDisplayname(),
+            size: 32,
+            radius: 9,
+          ),
+          label: s.getLocalizedDisplayname(),
+        ),
+      const PopupMenuDivider(),
+      PopupMenuItem(
+        value: _create,
+        child: ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.add_circle_outline, color: c.accent),
+          title: const Text('Create a space'),
+        ),
+      ),
+      PopupMenuItem(
+        value: _join,
+        child: ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.explore_outlined, color: c.muted),
+          title: const Text('Join a space'),
+        ),
+      ),
+      const PopupMenuDivider(),
+      PopupMenuItem(
+        value: _newChat,
+        child: ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.edit_square, color: c.muted),
+          title: const Text('New chat'),
+          subtitle: const Text('Message someone, join or create a room'),
+        ),
+      ),
+    ];
+    final Widget name = Padding(
+      // Little vertical padding: a name plus a subtitle at a
+      // phone's larger font size needs most of the 56px header.
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (space == null)
+            const _HomeIcon(size: 32)
+          else
+            MxcAvatar(
+              client: client,
+              mxc: space.avatar,
+              name: title,
+              size: 32,
+              radius: 9,
+            ),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.text,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 17,
+                    height: 1.2,
+                  ),
+                ),
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: c.muted, fontSize: 12, height: 1.2),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
     return Container(
       height: 56,
       padding: const EdgeInsets.only(left: 8, right: 4),
@@ -117,134 +225,45 @@ class SpacePickerHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
+          // The avatar and name open the space's settings, like a room's
+          // header does. On Home, which has no settings, they open the
+          // switcher instead.
           Expanded(
-            child: PopupMenuButton<String>(
-              tooltip: 'Switch space',
-              position: PopupMenuPosition.under,
-              color: c.sidebar,
-              constraints: const BoxConstraints(minWidth: 280, maxWidth: 340),
-              onSelected: (v) => _onPicked(context, v),
-              itemBuilder: (_) => [
-                _item(
-                  context,
-                  value: _home,
-                  selected: spaceId == null,
-                  unread: _homeUnread(),
-                  leading: _HomeIcon(size: 32),
-                  label: 'Home',
-                  sublabel: 'Direct messages and other rooms',
-                ),
-                if (tree.isNotEmpty) const PopupMenuDivider(),
-                for (final (s, depth) in tree)
-                  _item(
-                    context,
-                    value: s.id,
-                    selected: s.id == spaceId,
-                    unread: client.spaceUnread(s).unread,
-                    indent: depth * 20.0,
-                    leading: MxcAvatar(
-                      client: client,
-                      mxc: s.avatar,
-                      name: s.getLocalizedDisplayname(),
-                      size: 32,
-                      radius: 9,
-                    ),
-                    label: s.getLocalizedDisplayname(),
-                  ),
-                const PopupMenuDivider(),
-                PopupMenuItem(
-                  value: _create,
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.add_circle_outline, color: c.accent),
-                    title: const Text('Create a space'),
-                  ),
-                ),
-                PopupMenuItem(
-                  value: _join,
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.explore_outlined, color: c.muted),
-                    title: const Text('Join a space'),
-                  ),
-                ),
-                const PopupMenuDivider(),
-                PopupMenuItem(
-                  value: _newChat,
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.edit_square, color: c.muted),
-                    title: const Text('New chat'),
-                    subtitle: const Text(
-                      'Message someone, join or create a room',
-                    ),
-                  ),
-                ),
-              ],
-              child: Padding(
-                // Little vertical padding: a name plus a subtitle at a
-                // phone's larger font size needs most of the 56px header.
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                child: Row(
-                  children: [
-                    if (space == null)
-                      const _HomeIcon(size: 32)
-                    else
-                      MxcAvatar(
-                        client: client,
-                        mxc: space.avatar,
-                        name: title,
-                        size: 32,
-                        radius: 9,
-                      ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: c.text,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 17,
-                              height: 1.2,
-                            ),
-                          ),
-                          if (subtitle != null)
-                            Text(
-                              subtitle!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: c.muted,
-                                fontSize: 12,
-                                height: 1.2,
-                              ),
-                            ),
-                        ],
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: space == null
+                  ? PopupMenuButton<String>(
+                      tooltip: 'Switch space',
+                      position: PopupMenuPosition.under,
+                      color: c.sidebar,
+                      constraints: menuConstraints,
+                      onSelected: (v) => _onPicked(context, v),
+                      itemBuilder: items,
+                      child: name,
+                    )
+                  : Tooltip(
+                      message: 'Space settings',
+                      waitDuration: const Duration(milliseconds: 600),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () => onOpenSpaceSettings(space),
+                        child: name,
                       ),
                     ),
-                    const SizedBox(width: 2),
-                    Icon(Icons.keyboard_arrow_down, color: c.muted),
-                    if (elsewhereUnread)
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: c.accent,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+            ),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Switch space',
+            position: PopupMenuPosition.under,
+            color: c.sidebar,
+            constraints: menuConstraints,
+            onSelected: (v) => _onPicked(context, v),
+            itemBuilder: items,
+            icon: Badge(
+              isLabelVisible: elsewhereUnread,
+              backgroundColor: c.accent,
+              smallSize: 8,
+              child: Icon(Icons.keyboard_arrow_down, color: c.muted, size: 24),
             ),
           ),
           IconButton(
@@ -261,12 +280,6 @@ class SpacePickerHeader extends StatelessWidget {
               icon: Icon(Icons.forum_outlined, color: c.muted, size: 22),
               selectedIcon: Icon(Icons.forum, color: c.accent, size: 22),
               onPressed: onToggleThreads,
-            ),
-          if (space != null)
-            IconButton(
-              tooltip: 'Space settings',
-              icon: Icon(Icons.settings_outlined, color: c.muted, size: 22),
-              onPressed: () => onOpenSpaceSettings(space),
             ),
         ],
       ),
