@@ -10,7 +10,8 @@ import '../theme/dampchat_theme.dart';
 /// follows the user to their other devices.
 /// Content: `{"inline_gifs": true, "autoplay_gifs": true,
 /// "music_previews": true, "youtube_previews": true,
-/// "link_previews": true, "link_previews_encrypted": true}`.
+/// "link_previews": true, "link_previews_encrypted": true,
+/// "animate_emotes": true}`.
 const mediaPrefsType = 'com.dampchat.media';
 
 @immutable
@@ -39,6 +40,11 @@ class MediaPrefs {
   /// the homeserver which link was shared, which it otherwise can't read.
   final bool linkPreviewsEncrypted;
 
+  /// Animated custom emoji (GIF image pack images) play wherever they
+  /// show: in messages, reaction chips and the emoji picker. When off they
+  /// show their first frame.
+  final bool animateEmotes;
+
   const MediaPrefs({
     this.inlineGifs = true,
     this.autoplayGifs = true,
@@ -46,6 +52,7 @@ class MediaPrefs {
     this.youtubePreviews = true,
     this.linkPreviews = true,
     this.linkPreviewsEncrypted = true,
+    this.animateEmotes = true,
   });
 
   static MediaPrefs of(Client client) {
@@ -59,6 +66,7 @@ class MediaPrefs {
       linkPreviews: content.tryGet<bool>('link_previews') ?? true,
       linkPreviewsEncrypted:
           content.tryGet<bool>('link_previews_encrypted') ?? true,
+      animateEmotes: content.tryGet<bool>('animate_emotes') ?? true,
     );
   }
 
@@ -88,6 +96,7 @@ class MediaPrefs {
     bool? youtubePreviews,
     bool? linkPreviews,
     bool? linkPreviewsEncrypted,
+    bool? animateEmotes,
   }) => MediaPrefs(
     inlineGifs: inlineGifs ?? this.inlineGifs,
     autoplayGifs: autoplayGifs ?? this.autoplayGifs,
@@ -95,6 +104,7 @@ class MediaPrefs {
     youtubePreviews: youtubePreviews ?? this.youtubePreviews,
     linkPreviews: linkPreviews ?? this.linkPreviews,
     linkPreviewsEncrypted: linkPreviewsEncrypted ?? this.linkPreviewsEncrypted,
+    animateEmotes: animateEmotes ?? this.animateEmotes,
   );
 
   /// Whether website link cards show in [room].
@@ -114,6 +124,7 @@ class MediaPrefs {
         'youtube_previews': youtubePreviews,
         'link_previews': linkPreviews,
         'link_previews_encrypted': linkPreviewsEncrypted,
+        'animate_emotes': animateEmotes,
       });
     } catch (_) {
       n.value = before;
@@ -129,7 +140,8 @@ class MediaPrefs {
       other.musicPreviews == musicPreviews &&
       other.youtubePreviews == youtubePreviews &&
       other.linkPreviews == linkPreviews &&
-      other.linkPreviewsEncrypted == linkPreviewsEncrypted;
+      other.linkPreviewsEncrypted == linkPreviewsEncrypted &&
+      other.animateEmotes == animateEmotes;
 
   @override
   int get hashCode => Object.hash(
@@ -139,6 +151,7 @@ class MediaPrefs {
     youtubePreviews,
     linkPreviews,
     linkPreviewsEncrypted,
+    animateEmotes,
   );
 }
 
@@ -188,6 +201,16 @@ class MediaSettings extends StatelessWidget {
                 'Play GIFs on repeat as soon as they appear. When off, tap a '
                 'GIF to play it. Either way, tapping a GIF plays or pauses '
                 'it.',
+              ),
+            ),
+            SwitchListTile(
+              value: p.animateEmotes,
+              onChanged: (v) => _save(context, p.copyWith(animateEmotes: v)),
+              title: const Text('Play animated emoji'),
+              subtitle: const Text(
+                'Custom emoji uploaded as GIFs play on repeat in messages, '
+                'reactions and the emoji picker. When off, they show their '
+                'first frame.',
               ),
             ),
             SwitchListTile(
