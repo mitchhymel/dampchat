@@ -70,7 +70,11 @@ rooms.
 - **Read receipts** ("seen by" avatars) and **typing indicators**, each of
   which you can turn off in Settings > Privacy.
 - **Link previews** that play in the app: Spotify, Apple Music and YouTube
-  Music cards, and YouTube videos inline or in a full window.
+  Music cards, and YouTube videos inline or in a full window. Other
+  website links get a card with the site, title, description and picture,
+  fetched by your homeserver so the site never sees your IP. Each kind can
+  be turned off in Settings > Media, and website previews separately for
+  encrypted rooms.
 - **Message styles**: Flat or Cards, from Settings > Appearance or the room
   menu, and a Comfortable or Compact room list.
 - **Remove** your own messages (or others', as a moderator), copy text, and
