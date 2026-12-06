@@ -112,116 +112,110 @@ class SpacePickerHeader extends StatelessWidget {
 
     const menuConstraints = BoxConstraints(minWidth: 280, maxWidth: 340);
     List<PopupMenuEntry<String>> items(BuildContext _) => [
-                _item(
-                  context,
-                  value: _home,
-                  selected: spaceId == null,
-                  unread: _homeUnread(),
-                  leading: _HomeIcon(size: 32),
-                  label: 'Home',
-                  sublabel: 'Direct messages and other rooms',
-                ),
-                if (tree.isNotEmpty) const PopupMenuDivider(),
-                for (final (s, depth) in tree)
-                  _item(
-                    context,
-                    value: s.id,
-                    selected: s.id == spaceId,
-                    unread: client.spaceUnread(s).unread,
-                    indent: depth * 20.0,
-                    leading: MxcAvatar(
-                      client: client,
-                      mxc: s.avatar,
-                      name: s.getLocalizedDisplayname(),
-                      size: 32,
-                      radius: 9,
-                    ),
-                    label: s.getLocalizedDisplayname(),
-                  ),
-                const PopupMenuDivider(),
-                PopupMenuItem(
-                  value: _create,
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.add_circle_outline, color: c.accent),
-                    title: const Text('Create a space'),
-                  ),
-                ),
-                PopupMenuItem(
-                  value: _join,
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.explore_outlined, color: c.muted),
-                    title: const Text('Join a space'),
-                  ),
-                ),
-                const PopupMenuDivider(),
-                PopupMenuItem(
-                  value: _newChat,
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.edit_square, color: c.muted),
-                    title: const Text('New chat'),
-                    subtitle: const Text(
-                      'Message someone, join or create a room',
-                    ),
-                  ),
-                ),
-              ];
+      _item(
+        context,
+        value: _home,
+        selected: spaceId == null,
+        unread: _homeUnread(),
+        leading: _HomeIcon(size: 32),
+        label: 'Home',
+        sublabel: 'Direct messages and other rooms',
+      ),
+      if (tree.isNotEmpty) const PopupMenuDivider(),
+      for (final (s, depth) in tree)
+        _item(
+          context,
+          value: s.id,
+          selected: s.id == spaceId,
+          unread: client.spaceUnread(s).unread,
+          indent: depth * 20.0,
+          leading: MxcAvatar(
+            client: client,
+            mxc: s.avatar,
+            name: s.getLocalizedDisplayname(),
+            size: 32,
+            radius: 9,
+          ),
+          label: s.getLocalizedDisplayname(),
+        ),
+      const PopupMenuDivider(),
+      PopupMenuItem(
+        value: _create,
+        child: ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.add_circle_outline, color: c.accent),
+          title: const Text('Create a space'),
+        ),
+      ),
+      PopupMenuItem(
+        value: _join,
+        child: ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.explore_outlined, color: c.muted),
+          title: const Text('Join a space'),
+        ),
+      ),
+      const PopupMenuDivider(),
+      PopupMenuItem(
+        value: _newChat,
+        child: ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.edit_square, color: c.muted),
+          title: const Text('New chat'),
+          subtitle: const Text('Message someone, join or create a room'),
+        ),
+      ),
+    ];
     final Widget name = Padding(
-                // Little vertical padding: a name plus a subtitle at a
-                // phone's larger font size needs most of the 56px header.
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (space == null)
-                      const _HomeIcon(size: 32)
-                    else
-                      MxcAvatar(
-                        client: client,
-                        mxc: space.avatar,
-                        name: title,
-                        size: 32,
-                        radius: 9,
-                      ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: c.text,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 17,
-                              height: 1.2,
-                            ),
-                          ),
-                          if (subtitle != null)
-                            Text(
-                              subtitle!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: c.muted,
-                                fontSize: 12,
-                                height: 1.2,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
+      // Little vertical padding: a name plus a subtitle at a
+      // phone's larger font size needs most of the 56px header.
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (space == null)
+            const _HomeIcon(size: 32)
+          else
+            MxcAvatar(
+              client: client,
+              mxc: space.avatar,
+              name: title,
+              size: 32,
+              radius: 9,
+            ),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.text,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 17,
+                    height: 1.2,
+                  ),
                 ),
-              );
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: c.muted, fontSize: 12, height: 1.2),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
 
     return Container(
       height: 56,
