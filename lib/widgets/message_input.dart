@@ -89,6 +89,14 @@ class _MessageInputState extends State<MessageInput> {
   FocusNode get _focus => widget.focusNode ?? (_ownFocus ??= FocusNode());
   bool _toolbar = false;
 
+  /// Whether the text field has focus. On narrow screens the emoji, GIF
+  /// and formatting buttons only show (in a row above the text) then.
+  late bool _focused = _focus.hasFocus;
+
+  /// Whether the emoji or GIF picker is open. It takes focus from the
+  /// field, but the button row should stay put meanwhile.
+  bool _pickerOpen = false;
+
   /// Emoji matching the `:name` being typed, shown above the text.
   List<PickerItem> _suggestions = const [];
 
@@ -129,6 +137,9 @@ class _MessageInputState extends State<MessageInput> {
 
   void _onFocusChange() {
     if (_focus.hasFocus) _checkClipboard();
+    if (_focus.hasFocus != _focused) {
+      setState(() => _focused = _focus.hasFocus);
+    }
   }
 
   Future<void> _checkClipboard() async {
@@ -341,12 +352,19 @@ class _MessageInputState extends State<MessageInput> {
   Future<void> _openEmojiPicker() async {
     final room = widget.room;
     if (room == null) return;
-    final item = await showEmojiPicker(
-      context,
-      client: room.client,
-      packs: availablePacks(room),
-    );
-    if (item == null || !mounted) {
+    setState(() => _pickerOpen = true);
+    final PickerItem? item;
+    try {
+      item = await showEmojiPicker(
+        context,
+        client: room.client,
+        packs: availablePacks(room),
+      );
+    } finally {
+      if (mounted) setState(() => _pickerOpen = false);
+    }
+    if (!mounted) return;
+    if (item == null) {
       _focus.requestFocus();
       return;
     }
@@ -357,10 +375,17 @@ class _MessageInputState extends State<MessageInput> {
     final room = widget.room;
     final onGif = widget.onGif;
     if (room == null || onGif == null) return;
-    final picked = await showGifPicker(context, client: room.client);
-    if (!mounted) return;
-    if (picked != null) await onGif(picked);
-    if (mounted) _focus.requestFocus();
+    setState(() => _pickerOpen = true);
+    try {
+      final picked = await showGifPicker(context, client: room.client);
+      if (!mounted) return;
+      if (picked != null) await onGif(picked);
+    } finally {
+      if (mounted) {
+        setState(() => _pickerOpen = false);
+        _focus.requestFocus();
+      }
+    }
   }
 
   void _dismissSuggestions() {
@@ -491,6 +516,57 @@ class _MessageInputState extends State<MessageInput> {
         ..mutedColor = c.muted
         ..codeBackground = c.rail;
     }
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          _buildComposer(context, c, controller, constraints.maxWidth),
+    );
+  }
+
+  /// Below this width (phones, narrow windows) the emoji, GIF and
+  /// formatting buttons move to a row above the text that only shows while
+  /// the text field has focus, so the field gets the full width.
+  static const _compactWidth = 600.0;
+
+  Widget _buildComposer(
+    BuildContext context,
+    DampColors c,
+    TextEditingController controller,
+    double width,
+  ) {
+    final compact = width < _compactWidth;
+    final showTools = !compact || _focused || _pickerOpen;
+    final tools = <Widget>[
+      if (widget.room != null)
+        TextFieldTapRegion(
+          child: IconButton(
+            tooltip: 'Emoji',
+            icon: Icon(Icons.emoji_emotions_outlined, color: c.muted),
+            onPressed: _openEmojiPicker,
+          ),
+        ),
+      if (widget.room != null && widget.onGif != null)
+        TextFieldTapRegion(
+          child: IconButton(
+            tooltip: 'GIF',
+            icon: Icon(Icons.gif_box_outlined, color: c.muted),
+            onPressed: _openGifPicker,
+          ),
+        ),
+      TextFieldTapRegion(
+        child: IconButton(
+          tooltip: _toolbar ? 'Hide formatting' : 'Formatting',
+          isSelected: _toolbar,
+          icon: Icon(
+            Icons.text_format,
+            color: _toolbar ? c.accent : c.muted,
+          ),
+          onPressed: () {
+            setState(() => _toolbar = !_toolbar);
+            _focus.requestFocus();
+          },
+        ),
+      ),
+    ];
     return SafeArea(
       top: false,
       child: Padding(
@@ -515,7 +591,22 @@ class _MessageInputState extends State<MessageInput> {
                     ),
                   ),
                 ),
-              if (_toolbar)
+              if (compact)
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 120),
+                  alignment: Alignment.bottomCenter,
+                  child: showTools
+                      ? TextFieldTapRegion(
+                          child: ExcludeFocus(
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 4, top: 2),
+                              child: Row(children: tools),
+                            ),
+                          ),
+                        )
+                      : const SizedBox(width: double.infinity),
+                ),
+              if (_toolbar && showTools)
                 // Counts as part of the text field, so tapping a button
                 // doesn't take focus (and the keyboard) away from it.
                 // ExcludeFocus keeps focus (and the selection) in the field.
@@ -571,39 +662,7 @@ class _MessageInputState extends State<MessageInput> {
                         ),
                       ),
                     ),
-                    if (widget.room != null)
-                      TextFieldTapRegion(
-                        child: IconButton(
-                          tooltip: 'Emoji',
-                          icon: Icon(
-                            Icons.emoji_emotions_outlined,
-                            color: c.muted,
-                          ),
-                          onPressed: _openEmojiPicker,
-                        ),
-                      ),
-                    if (widget.room != null && widget.onGif != null)
-                      TextFieldTapRegion(
-                        child: IconButton(
-                          tooltip: 'GIF',
-                          icon: Icon(Icons.gif_box_outlined, color: c.muted),
-                          onPressed: _openGifPicker,
-                        ),
-                      ),
-                    TextFieldTapRegion(
-                      child: IconButton(
-                        tooltip: _toolbar ? 'Hide formatting' : 'Formatting',
-                        isSelected: _toolbar,
-                        icon: Icon(
-                          Icons.text_format,
-                          color: _toolbar ? c.accent : c.muted,
-                        ),
-                        onPressed: () {
-                          setState(() => _toolbar = !_toolbar);
-                          _focus.requestFocus();
-                        },
-                      ),
-                    ),
+                    if (!compact) ...tools,
                     TextFieldTapRegion(
                       child: IconButton(
                         tooltip: widget.editing ? 'Save edit' : 'Send',
