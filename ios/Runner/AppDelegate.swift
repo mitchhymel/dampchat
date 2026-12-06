@@ -35,8 +35,9 @@ import flutter_local_notifications
 }
 
 /// dampchat/clipboard: reads images from the pasteboard, GIF data first so
-/// GIFs copied from a keyboard (Gboard, the iOS GIF search) stay animated.
-/// Flutter's own clipboard API only does text.
+/// GIFs copied from a keyboard (Gboard, the iOS GIF search) stay animated,
+/// and copies images to it ("Copy image"). Flutter's own clipboard API only
+/// does text.
 enum ClipboardChannel {
   private static var channel: FlutterMethodChannel?
 
@@ -63,6 +64,21 @@ enum ClipboardChannel {
           out["hasText"] = pasteboard.hasStrings
         }
         result(out.isEmpty ? nil : out)
+      case "writeImage":
+        // PNG for everyone, plus the GIF itself so apps that take GIFs
+        // (Messages, Discord) paste it animated.
+        guard let args = call.arguments as? [String: Any],
+              let png = args["png"] as? FlutterStandardTypedData else {
+          result(FlutterError(code: "bad_args", message: "No image", details: nil))
+          return
+        }
+        var item: [String: Any] = ["public.png": png.data]
+        if let gif = args["gif"] as? FlutterStandardTypedData {
+          item["com.compuserve.gif"] = gif.data
+        }
+        pasteboard.setItems([item])
+        // iOS shows no confirmation of its own.
+        result(false)
       default:
         result(FlutterMethodNotImplemented)
       }

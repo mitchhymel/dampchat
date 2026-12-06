@@ -57,6 +57,10 @@ rooms.
   inline with play / pause, seeking, elapsed and total time, 1× / 1.5× / 2×
   speed and download. Voice messages from Element and FluffyChat show their
   waveform (MSC3245/MSC3246), and only one clip plays at a time.
+- **Copy image** from the message menu (right-click or long press) or the
+  image viewer's copy button puts the picture on the system clipboard. GIFs
+  stay animated where the platform allows (Windows, Android, iOS); web and
+  Linux copy a still image.
 - **GIF search** in the composer through KLIPY.
 - **Reactions** with an emoji picker and recent emoji, **replies**,
   **pinned messages**, and **threads** (create, reply and view).
@@ -70,7 +74,11 @@ rooms.
 - **Read receipts** ("seen by" avatars) and **typing indicators**, each of
   which you can turn off in Settings > Privacy.
 - **Link previews** that play in the app: Spotify, Apple Music and YouTube
-  Music cards, and YouTube videos inline or in a full window.
+  Music cards, and YouTube videos inline or in a full window. Other
+  website links get a card with the site, title, description and picture,
+  fetched by your homeserver so the site never sees your IP. Each kind can
+  be turned off in Settings > Media, and website previews separately for
+  encrypted rooms.
 - **Message styles**: Flat or Cards, from Settings > Appearance or the room
   menu, and a Comfortable or Compact room list.
 - **Remove** your own messages (or others', as a moderator), copy text, and
@@ -103,12 +111,17 @@ including the Sygnal push gateway in [deploy/sygnal](deploy/sygnal).
   with Element Call, Element Web and Element X, with media encrypted in
   encrypted rooms, call reactions, and "end call for everyone" for
   moderators. See [docs/calls.md](docs/calls.md).
+- **Screen sharing** in calls from Windows, Linux, desktop browsers and
+  Android, shown as its own tile; screens shared from Element Call show up
+  the same way.
 
 ## Not done yet
 
 - Background push on Windows and web (they only notify while the app is
   running), and push for unsigned (sideloaded) iOS builds.
 - QR code verification (emoji verification works).
+- Screen sharing from iOS (it needs a broadcast upload extension) and from
+  mobile browsers (they can't capture the screen). iOS can still watch.
 
 ## Layout
 

@@ -9,7 +9,8 @@ import '../theme/dampchat_theme.dart';
 /// Account data holding how GIFs show in the timeline, so the choice
 /// follows the user to their other devices.
 /// Content: `{"inline_gifs": true, "autoplay_gifs": true,
-/// "music_previews": true, "youtube_previews": true}`.
+/// "music_previews": true, "youtube_previews": true,
+/// "link_previews": true, "link_previews_encrypted": true}`.
 const mediaPrefsType = 'com.dampchat.media';
 
 @immutable
@@ -30,11 +31,21 @@ class MediaPrefs {
   /// links, which plays the video in the chat.
   final bool youtubePreviews;
 
+  /// Show a card with the site, title, description and picture under
+  /// other website links, fetched by the homeserver.
+  final bool linkPreviews;
+
+  /// Also show those cards in encrypted rooms. Fetching a preview tells
+  /// the homeserver which link was shared, which it otherwise can't read.
+  final bool linkPreviewsEncrypted;
+
   const MediaPrefs({
     this.inlineGifs = true,
     this.autoplayGifs = true,
     this.musicPreviews = true,
     this.youtubePreviews = true,
+    this.linkPreviews = true,
+    this.linkPreviewsEncrypted = true,
   });
 
   static MediaPrefs of(Client client) {
@@ -45,6 +56,9 @@ class MediaPrefs {
       autoplayGifs: content.tryGet<bool>('autoplay_gifs') ?? true,
       musicPreviews: content.tryGet<bool>('music_previews') ?? true,
       youtubePreviews: content.tryGet<bool>('youtube_previews') ?? true,
+      linkPreviews: content.tryGet<bool>('link_previews') ?? true,
+      linkPreviewsEncrypted:
+          content.tryGet<bool>('link_previews_encrypted') ?? true,
     );
   }
 
@@ -72,12 +86,20 @@ class MediaPrefs {
     bool? autoplayGifs,
     bool? musicPreviews,
     bool? youtubePreviews,
+    bool? linkPreviews,
+    bool? linkPreviewsEncrypted,
   }) => MediaPrefs(
     inlineGifs: inlineGifs ?? this.inlineGifs,
     autoplayGifs: autoplayGifs ?? this.autoplayGifs,
     musicPreviews: musicPreviews ?? this.musicPreviews,
     youtubePreviews: youtubePreviews ?? this.youtubePreviews,
+    linkPreviews: linkPreviews ?? this.linkPreviews,
+    linkPreviewsEncrypted: linkPreviewsEncrypted ?? this.linkPreviewsEncrypted,
   );
+
+  /// Whether website link cards show in [room].
+  bool linkPreviewsIn(Room room) =>
+      linkPreviews && (linkPreviewsEncrypted || !room.encrypted);
 
   Future<void> save(Client client) async {
     // Takes effect straight away, before the server echoes it back.
@@ -90,6 +112,8 @@ class MediaPrefs {
         'autoplay_gifs': autoplayGifs,
         'music_previews': musicPreviews,
         'youtube_previews': youtubePreviews,
+        'link_previews': linkPreviews,
+        'link_previews_encrypted': linkPreviewsEncrypted,
       });
     } catch (_) {
       n.value = before;
@@ -103,14 +127,22 @@ class MediaPrefs {
       other.inlineGifs == inlineGifs &&
       other.autoplayGifs == autoplayGifs &&
       other.musicPreviews == musicPreviews &&
-      other.youtubePreviews == youtubePreviews;
+      other.youtubePreviews == youtubePreviews &&
+      other.linkPreviews == linkPreviews &&
+      other.linkPreviewsEncrypted == linkPreviewsEncrypted;
 
   @override
-  int get hashCode =>
-      Object.hash(inlineGifs, autoplayGifs, musicPreviews, youtubePreviews);
+  int get hashCode => Object.hash(
+    inlineGifs,
+    autoplayGifs,
+    musicPreviews,
+    youtubePreviews,
+    linkPreviews,
+    linkPreviewsEncrypted,
+  );
 }
 
-/// Settings › Media: how GIFs, music and YouTube links show in the
+/// Settings › Media: how GIFs, music, YouTube and website links show in the
 /// timeline. Saved in account data, so it's the same on every device.
 class MediaSettings extends StatelessWidget {
   final Client client;
@@ -176,6 +208,29 @@ class MediaSettings extends StatelessWidget {
                 'Under YouTube links, show the video\'s thumbnail, title and '
                 'channel, and play it right in the chat or filling the '
                 'window. When off, they stay links.',
+              ),
+            ),
+            SwitchListTile(
+              value: p.linkPreviews,
+              onChanged: (v) => _save(context, p.copyWith(linkPreviews: v)),
+              title: const Text('Website link previews'),
+              subtitle: const Text(
+                'Under links to other websites, show the site, page title, '
+                'description and picture. Your homeserver fetches them, so '
+                'the website never sees your IP address. When off, they '
+                'stay links.',
+              ),
+            ),
+            SwitchListTile(
+              value: p.linkPreviewsEncrypted,
+              onChanged: p.linkPreviews
+                  ? (v) => _save(context, p.copyWith(linkPreviewsEncrypted: v))
+                  : null,
+              title: const Text('Website previews in encrypted rooms'),
+              subtitle: const Text(
+                'To make a preview, your homeserver has to be told the link. '
+                'In encrypted rooms it otherwise can\'t read what you share, '
+                'so turn this off to keep links there private from it too.',
               ),
             ),
             Padding(

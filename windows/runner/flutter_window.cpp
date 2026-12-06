@@ -2,8 +2,10 @@
 
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
+#include <shlobj.h>
 
 #include <algorithm>
+#include <cstring>
 #include <cwctype>
 #include <fstream>
 #include <iterator>
@@ -138,6 +140,78 @@ EncodableValue ReadClipboardImage() {
   return EncodableValue(out);
 }
 
+// Puts |bytes| on the open clipboard as |format|. Returns whether it took.
+bool SetClipboardBytes(UINT format, const std::vector<uint8_t>& bytes) {
+  if (bytes.empty()) return false;
+  HGLOBAL handle = ::GlobalAlloc(GMEM_MOVEABLE, bytes.size());
+  if (!handle) return false;
+  void* data = ::GlobalLock(handle);
+  if (!data) {
+    ::GlobalFree(handle);
+    return false;
+  }
+  memcpy(data, bytes.data(), bytes.size());
+  ::GlobalUnlock(handle);
+  if (!::SetClipboardData(format, handle)) {
+    ::GlobalFree(handle);
+    return false;
+  }
+  return true;
+}
+
+// A CF_HDROP file list holding just |path|, so pasting into Explorer, or
+// apps like Discord, gets the file itself (animated, for GIFs).
+std::vector<uint8_t> FileDrop(const std::wstring& path) {
+  std::vector<uint8_t> out(sizeof(DROPFILES) +
+                           (path.size() + 2) * sizeof(wchar_t));
+  auto* drop = reinterpret_cast<DROPFILES*>(out.data());
+  drop->pFiles = sizeof(DROPFILES);
+  drop->fWide = TRUE;
+  memcpy(out.data() + sizeof(DROPFILES), path.c_str(),
+         path.size() * sizeof(wchar_t));
+  return out;  // Zero-filled, so the list ends with two NULs.
+}
+
+const std::vector<uint8_t>* BytesArg(const EncodableMap& args,
+                                     const char* key) {
+  auto it = args.find(EncodableValue(key));
+  if (it == args.end()) return nullptr;
+  return std::get_if<std::vector<uint8_t>>(&it->second);
+}
+
+// Replaces the clipboard with an image: |args| holds "png" and "dib"
+// (CF_DIB) bytes and, for GIFs, "gif" bytes and the "path" of a copy on
+// disk. Returns false (the system shows no confirmation of its own).
+bool WriteClipboardImage(const EncodableMap& args, HWND owner) {
+  // Another app may hold the clipboard for a moment.
+  bool open = false;
+  for (int i = 0; i < 5 && !open; i++) {
+    open = ::OpenClipboard(owner) != 0;
+    if (!open) ::Sleep(20);
+  }
+  if (!open) return false;
+  ::EmptyClipboard();
+  bool ok = false;
+  if (auto png = BytesArg(args, "png")) ok = SetClipboardBytes(PngFormat(), *png) || ok;
+  if (auto dib = BytesArg(args, "dib")) ok = SetClipboardBytes(CF_DIB, *dib) || ok;
+  if (auto gif = BytesArg(args, "gif")) ok = SetClipboardBytes(GifFormat(), *gif) || ok;
+  auto path = args.find(EncodableValue("path"));
+  if (path != args.end()) {
+    if (auto utf8 = std::get_if<std::string>(&path->second)) {
+      const int len = ::MultiByteToWideChar(CP_UTF8, 0, utf8->c_str(), -1,
+                                            nullptr, 0);
+      if (len > 0) {
+        std::wstring wide(len, L'\0');
+        ::MultiByteToWideChar(CP_UTF8, 0, utf8->c_str(), -1, wide.data(), len);
+        wide.resize(len - 1);
+        ok = SetClipboardBytes(CF_HDROP, FileDrop(wide)) || ok;
+      }
+    }
+  }
+  ::CloseClipboard();
+  return ok;
+}
+
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -166,13 +240,20 @@ bool FlutterWindow::OnCreate() {
           flutter_controller_->engine()->messenger(), "dampchat/clipboard",
           &flutter::StandardMethodCodec::GetInstance());
   clipboard_channel_->SetMethodCallHandler(
-      [](const flutter::MethodCall<flutter::EncodableValue>& call,
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
          std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
              result) {
         if (call.method_name() == "hasImage") {
           result->Success(EncodableValue(ClipboardHasImage()));
         } else if (call.method_name() == "readImage") {
           result->Success(ReadClipboardImage());
+        } else if (call.method_name() == "writeImage") {
+          const auto* args = std::get_if<EncodableMap>(call.arguments());
+          if (!args || !WriteClipboardImage(*args, GetHandle())) {
+            result->Error("copy_failed", "Couldn't write to the clipboard");
+            return;
+          }
+          result->Success(EncodableValue(false));
         } else {
           result->NotImplemented();
         }

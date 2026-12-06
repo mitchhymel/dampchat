@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../media/copy_image.dart';
 import '../theme/dampchat_theme.dart';
 import 'message_row.dart';
 import 'message_text.dart';
@@ -13,7 +14,7 @@ import 'recent_emoji.dart';
 
 /// The sheet a long press (or right-click) on a message opens: the user's
 /// most used emoji to react with, then reply, edit, reply in thread, copy text,
-/// pin and remove.
+/// copy image, pin and remove.
 Future<void> showMessageActions(
   BuildContext context,
   Event event,
@@ -104,6 +105,10 @@ class _MessageActionsSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
+    final image = CopyableImage.of(
+      event,
+      text: copyableText(event.getDisplayEvent(scope.timeline)),
+    );
     final canReact = room.canSendEvent(EventTypes.Reaction);
     final canSend = room.canSendDefaultMessages;
     final pinned = room.pinnedEventIds.contains(event.eventId);
@@ -198,6 +203,15 @@ class _MessageActionsSheet extends StatelessWidget {
                 Icons.copy,
                 'Copy text',
                 () => _closeThen(context, (_) => _copy()),
+              ),
+            if (image != null)
+              tile(
+                Icons.image_outlined,
+                'Copy image',
+                () => _closeThen(
+                  context,
+                  (host) => copyImageToClipboard(host, image),
+                ),
               ),
             if (room.canChangeStateEvent(EventTypes.RoomPinnedEvents))
               tile(

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import 'copy_image.dart';
 import 'media_cache.dart';
 import 'media_info.dart';
 import 'media_top_bar.dart';
@@ -47,6 +48,7 @@ class _ImageViewerPageState extends State<ImageViewerPage>
   late Future<MatrixFile> _full;
   bool _chromeVisible = true;
   bool _saving = false;
+  bool _copying = false;
 
   Event get event => widget.event;
 
@@ -127,6 +129,22 @@ class _ImageViewerPageState extends State<ImageViewerPage>
       await saveAttachment(context, event);
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _copy() async {
+    setState(() => _copying = true);
+    try {
+      // Straight from the click (no await first), as web needs.
+      await copyImageToClipboard(
+        context,
+        CopyableImage(
+          load: () async => (await _full).bytes,
+          name: event.mediaFileName.replaceFirst(RegExp(r'\.[^.]*$'), ''),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _copying = false);
     }
   }
 
@@ -242,17 +260,16 @@ class _ImageViewerPageState extends State<ImageViewerPage>
                               : null,
                           icon: const Icon(Icons.zoom_in),
                         ),
+                        _copying
+                            ? const _BarSpinner()
+                            : IconButton(
+                                tooltip: 'Copy image',
+                                color: Colors.white,
+                                onPressed: _copy,
+                                icon: const Icon(Icons.copy_rounded),
+                              ),
                         _saving
-                            ? const Padding(
-                                padding: EdgeInsets.all(14),
-                                child: SizedBox.square(
-                                  dimension: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              )
+                            ? const _BarSpinner()
                             : IconButton(
                                 tooltip: 'Save',
                                 color: Colors.white,
@@ -270,6 +287,19 @@ class _ImageViewerPageState extends State<ImageViewerPage>
       ),
     );
   }
+}
+
+class _BarSpinner extends StatelessWidget {
+  const _BarSpinner();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.all(14),
+    child: SizedBox.square(
+      dimension: 20,
+      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+    ),
+  );
 }
 
 class _Message extends StatelessWidget {

@@ -8,6 +8,8 @@ import '../encryption/encryption_page.dart';
 import '../formatting/formatted_body.dart';
 import '../formatting/links.dart';
 import '../media/gif_links.dart';
+import '../media/link_preview_card.dart';
+import '../media/link_previews.dart';
 import '../media/linked_gif.dart';
 import '../media/message_media.dart';
 import '../media/music_card.dart';
@@ -628,7 +630,8 @@ class _MessageRowState extends State<MessageRow> {
 
 /// A text message, followed by the GIFs it links to and cards for music
 /// links (Spotify, Apple Music, YouTube Music) and YouTube videos when
-/// Settings › Media says to show them. A message that is nothing but one GIF link shows only the
+/// Settings › Media says to show them, and preview cards for other
+/// website links. A message that is nothing but one GIF link shows only the
 /// GIF (or the link, if the GIF can't be loaded).
 class TextWithGifs extends StatelessWidget {
   final Event event;
@@ -646,9 +649,11 @@ class TextWithGifs extends StatelessWidget {
     return ValueListenableBuilder<MediaPrefs>(
       valueListenable: MediaPrefs.listenable(client),
       builder: (context, prefs, _) {
+        final websites = prefs.linkPreviewsIn(event.room);
         if (!prefs.inlineGifs &&
             !prefs.musicPreviews &&
-            !prefs.youtubePreviews) {
+            !prefs.youtubePreviews &&
+            !websites) {
           return text;
         }
         final plain = copyableText(event);
@@ -660,10 +665,14 @@ class TextWithGifs extends StatelessWidget {
         final videos = prefs.youtubePreviews
             ? youtubeLinksIn(plain)
             : const <YoutubeLink>[];
-        if (links.isEmpty && music.isEmpty && videos.isEmpty) return text;
+        final pages = websites ? previewLinksIn(plain) : const <Uri>[];
+        if (links.isEmpty && music.isEmpty && videos.isEmpty && pages.isEmpty) {
+          return text;
+        }
         final onlyLink =
             music.isEmpty &&
             videos.isEmpty &&
+            pages.isEmpty &&
             links.length == 1 &&
             plain.replaceFirst(bareUrlPattern, '').trim().isEmpty;
         return Column(
@@ -679,6 +688,8 @@ class TextWithGifs extends StatelessWidget {
               ),
             for (final m in music) MusicCard(key: ValueKey(m.url), link: m),
             for (final v in videos) YoutubeCard(key: ValueKey(v.url), link: v),
+            for (final u in pages)
+              LinkPreviewCard(key: ValueKey(u), client: client, url: u),
           ],
         );
       },
