@@ -22,7 +22,11 @@ double _volume = 1;
 class VideoPlayerPage extends StatefulWidget {
   final Event event;
 
-  const VideoPlayerPage({required this.event, super.key});
+  /// Focus for the player's keyboard shortcuts, so a pager can move focus
+  /// to the page it shows.
+  final FocusNode? focusNode;
+
+  const VideoPlayerPage({required this.event, this.focusNode, super.key});
 
   static Future<void> open(BuildContext context, Event event) {
     return Navigator.of(context).push(
@@ -257,6 +261,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             _setVolume(((_muted ? 0.0 : _volume) - 0.1).clamp(0.0, 1.0)),
       },
       child: Focus(
+        focusNode: widget.focusNode,
         autofocus: true,
         child: Scaffold(
           backgroundColor: Colors.black,

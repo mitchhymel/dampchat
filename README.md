@@ -63,7 +63,9 @@ rooms.
 - **Room media**: "View media" in a room's ⋮ menu lists every photo,
   video, audio clip and file sent there, newest first and grouped by month,
   in Photos & videos / Audio / Files tabs. Encrypted rooms are decrypted on
-  the device. Tap to open or download; long-press for Show in chat.
+  the device. Tap to open or download; long-press for Show in chat. In
+  the photo / video viewer, swipe left or right (or use the arrow buttons
+  and keys on desktop) to move between items.
 - **Audio player**: audio files and voice messages, encrypted or not, play
   inline with play / pause, seeking, elapsed and total time, 1× / 1.5× / 2×
   speed and download. Voice messages from Element and FluffyChat show their

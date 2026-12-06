@@ -6,25 +6,24 @@ import 'package:matrix/matrix.dart';
 
 import '../theme/dampchat_theme.dart';
 import 'audio_player.dart';
-import 'image_viewer_page.dart';
 import 'media_cache.dart';
 import 'media_info.dart';
+import 'media_pager_page.dart';
 import 'message_media.dart' show MediaBadge, MediaErrorTile;
 import 'save_attachment.dart';
-import 'video_player_page.dart';
 
 /// The tabs of [RoomMediaPage].
-enum MediaKind { visual, audio, file }
+enum RoomMediaKind { visual, audio, file }
 
-MediaKind? _kindOf(Event e) {
+RoomMediaKind? _kindOf(Event e) {
   if (e.type != EventTypes.Message || e.redacted) return null;
   // An edit's new content repeats the file; the original is listed already.
   if (e.relationshipType == RelationshipTypes.edit) return null;
   if (e.content['url'] is! String && e.content['file'] is! Map) return null;
   return switch (e.messageType) {
-    MessageTypes.Image || MessageTypes.Video => MediaKind.visual,
-    MessageTypes.Audio => MediaKind.audio,
-    MessageTypes.File => MediaKind.file,
+    MessageTypes.Image || MessageTypes.Video => RoomMediaKind.visual,
+    MessageTypes.Audio => RoomMediaKind.audio,
+    MessageTypes.File => RoomMediaKind.file,
     _ => null,
   };
 }
@@ -38,8 +37,8 @@ class RoomMediaLoader extends ChangeNotifier {
 
   RoomMediaLoader(this.room);
 
-  final _items = <MediaKind, List<Event>>{
-    for (final k in MediaKind.values) k: [],
+  final _items = <RoomMediaKind, List<Event>>{
+    for (final k in RoomMediaKind.values) k: [],
   };
   final _seen = <String>{};
   String? _from;
@@ -55,14 +54,14 @@ class RoomMediaLoader extends ChangeNotifier {
   /// The oldest message looked at so far, shown while searching.
   DateTime? reachedBack;
 
-  List<Event> items(MediaKind kind) => _items[kind]!;
+  List<Event> items(RoomMediaKind kind) => _items[kind]!;
   bool get done => _done;
   bool get loading => _loading;
   Object? get error => _error;
 
   /// Keeps paging back until [kind] has at least [count] items or the start
   /// of the room is reached.
-  Future<void> ensure(MediaKind kind, int count) async {
+  Future<void> ensure(RoomMediaKind kind, int count) async {
     if (_loading || _done) return;
     _loading = true;
     _error = null;
@@ -81,7 +80,7 @@ class RoomMediaLoader extends ChangeNotifier {
     }
   }
 
-  Future<void> retry(MediaKind kind, int count) => ensure(kind, count);
+  Future<void> retry(RoomMediaKind kind, int count) => ensure(kind, count);
 
   Future<void> _page() async {
     final filter = <String, Object?>{
@@ -181,7 +180,7 @@ class _RoomMediaPageState extends State<RoomMediaPage> {
         ),
         body: TabBarView(
           children: [
-            for (final kind in MediaKind.values)
+            for (final kind in RoomMediaKind.values)
               _MediaTab(
                 key: PageStorageKey(kind),
                 loader: _loader,
@@ -197,7 +196,7 @@ class _RoomMediaPageState extends State<RoomMediaPage> {
 
 class _MediaTab extends StatefulWidget {
   final RoomMediaLoader loader;
-  final MediaKind kind;
+  final RoomMediaKind kind;
   final void Function(Event)? onShowInChat;
 
   const _MediaTab({
@@ -306,7 +305,7 @@ class _MediaTabState extends State<_MediaTab>
           ),
         ),
       );
-      if (widget.kind == MediaKind.visual) {
+      if (widget.kind == RoomMediaKind.visual) {
         slivers.add(
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -319,6 +318,7 @@ class _MediaTabState extends State<_MediaTab>
               itemCount: group.length,
               itemBuilder: (context, i) => _MediaTile(
                 event: group[i],
+                loader: loader,
                 onShowInChat: widget.onShowInChat,
               ),
             ),
@@ -330,7 +330,7 @@ class _MediaTabState extends State<_MediaTab>
             itemCount: group.length,
             separatorBuilder: (_, _) =>
                 Divider(color: c.selected, height: 1, indent: 16),
-            itemBuilder: (context, i) => widget.kind == MediaKind.audio
+            itemBuilder: (context, i) => widget.kind == RoomMediaKind.audio
                 ? _AudioRow(event: group[i], onShowInChat: widget.onShowInChat)
                 : _FileRow(event: group[i], onShowInChat: widget.onShowInChat),
           ),
@@ -358,7 +358,7 @@ String _sender(Event e) => e.senderFromMemoryOrFallback.calcDisplayname();
 class _Footer extends StatelessWidget {
   final RoomMediaLoader loader;
   final bool empty;
-  final MediaKind kind;
+  final RoomMediaKind kind;
   final VoidCallback onRetry;
 
   const _Footer({
@@ -402,9 +402,9 @@ class _Footer extends StatelessWidget {
       );
     }
     final what = switch (kind) {
-      MediaKind.visual => 'photos or videos',
-      MediaKind.audio => 'audio',
-      MediaKind.file => 'files',
+      RoomMediaKind.visual => 'photos or videos',
+      RoomMediaKind.audio => 'audio',
+      RoomMediaKind.file => 'files',
     };
     return Padding(
       padding: EdgeInsets.fromLTRB(24, empty ? 64 : 24, 24, 24),
@@ -477,9 +477,14 @@ Future<void> _openSheet(
 /// A square thumbnail in the photos & videos grid.
 class _MediaTile extends StatefulWidget {
   final Event event;
+  final RoomMediaLoader loader;
   final void Function(Event)? onShowInChat;
 
-  const _MediaTile({required this.event, required this.onShowInChat});
+  const _MediaTile({
+    required this.event,
+    required this.loader,
+    required this.onShowInChat,
+  });
 
   @override
   State<_MediaTile> createState() => _MediaTileState();
@@ -505,14 +510,7 @@ class _MediaTileState extends State<_MediaTile> {
     _file = MediaCache.load(e, thumbnail: e.hasThumbnail && !e.isGif);
   }
 
-  void _open() {
-    final e = widget.event;
-    if (_isVideo) {
-      VideoPlayerPage.open(context, e);
-    } else {
-      ImageViewerPage.open(context, e);
-    }
-  }
+  void _open() => MediaPagerPage.open(context, widget.loader, widget.event);
 
   @override
   Widget build(BuildContext context) {
