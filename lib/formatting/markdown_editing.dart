@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../emotes/shortcodes.dart';
 import 'formatted_body.dart' show monoFamily, monoFallback;
 import 'links.dart';
 
@@ -13,6 +14,14 @@ class MarkdownEditingController extends TextEditingController {
   Color linkColor = const Color(0xFF4EA8F0);
   Color codeBackground = const Color(0x33000000);
 
+  /// Colour of `:shortcode:`s that become an emoji when sent.
+  Color emojiColor = const Color(0xFFE8A93B);
+
+  /// The custom emoji the composer's room offers (pack slug -> shortcode
+  /// -> mxc), so `:name:` of one of them is highlighted. Set by the
+  /// composer.
+  Map<String, Map<String, String>> emotePacks = const {};
+
   MarkdownEditingController({super.text});
 
   @override
@@ -24,6 +33,11 @@ class MarkdownEditingController extends TextEditingController {
     final text = this.text;
     if (text.isEmpty) return TextSpan(style: style, text: text);
     final flags = markdownFlags(text);
+    for (final (m, _) in resolvedShortcodes(text, emotePacks, flags: flags)) {
+      for (var i = m.start; i < m.end; i++) {
+        flags[i] |= MdFlag.emoji;
+      }
+    }
     final composing = withComposing && value.isComposingRangeValid
         ? value.composing
         : TextRange.empty;
@@ -58,7 +72,9 @@ class MarkdownEditingController extends TextEditingController {
       decoration: decorations.isEmpty
           ? null
           : TextDecoration.combine(decorations),
-      color: marker
+      color: f & MdFlag.emoji != 0
+          ? emojiColor
+          : marker
           ? mutedColor
           : f & MdFlag.link != 0
           ? linkColor
@@ -84,6 +100,9 @@ abstract final class MdFlag {
   static const quote = 128;
   static const marker = 256;
   static const composing = 512;
+
+  /// A `:shortcode:` that becomes an emoji when sent.
+  static const emoji = 1024;
 }
 
 class _Rule {
