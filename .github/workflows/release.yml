@@ -20,15 +20,53 @@ permissions:
 
 jobs:
   version:
-    name: Work out version
+    name: Bump version
     runs-on: ubuntu-latest
+    # Pushes the version-bump commit to main.
+    permissions:
+      contents: write
     outputs:
       name: ${{ steps.v.outputs.name }}
       number: ${{ steps.v.outputs.number }}
       tag: ${{ steps.v.outputs.tag }}
+      sha: ${{ steps.bump.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
-      # Worked out once here so every platform shares one version.
+        with:
+          # Latest main, not the commit the run started from, so the bump
+          # lands on top of anything merged in the meantime.
+          ref: ${{ github.ref_name }}
+      # Every release bumps MINOR and resets PATCH (1.0.3+0 -> 1.1.0+0) and
+      # commits that to main, so the next PRs bump PATCH from there. Runs on
+      # other branches only work out the version and push nothing.
+      - name: Bump minor version
+        id: bump
+        env:
+          ON_MAIN: ${{ github.ref == 'refs/heads/main' }}
+        run: |
+          set -euo pipefail
+          name=$(bash tool/ci/bump_minor.sh pubspec.yaml)
+          echo "Release version $name"
+          if [ "$ON_MAIN" = "true" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -am "Release $name"
+            for attempt in 1 2 3; do
+              if git push origin HEAD:main; then break; fi
+              if [ "$attempt" = 3 ]; then
+                echo "::error::Couldn't push the version bump to main."
+                exit 1
+              fi
+              # main moved between checkout and push: redo the bump on top.
+              git fetch origin main
+              git reset --hard origin/main
+              name=$(bash tool/ci/bump_minor.sh pubspec.yaml)
+              git commit -am "Release $name"
+            done
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # Name from the bumped pubspec.yaml; build number = minutes since
+      # 2026-01-01 so Android and TestFlight builds always go up.
       - id: v
         run: bash tool/ci/version.sh
 
@@ -38,6 +76,7 @@ jobs:
     with:
       build_name: ${{ needs.version.outputs.name }}
       build_number: ${{ needs.version.outputs.number }}
+      ref: ${{ needs.version.outputs.sha }}
     secrets: inherit
 
   windows:
@@ -46,6 +85,7 @@ jobs:
     with:
       build_name: ${{ needs.version.outputs.name }}
       build_number: ${{ needs.version.outputs.number }}
+      ref: ${{ needs.version.outputs.sha }}
     secrets: inherit
 
   linux:
@@ -54,6 +94,7 @@ jobs:
     with:
       build_name: ${{ needs.version.outputs.name }}
       build_number: ${{ needs.version.outputs.number }}
+      ref: ${{ needs.version.outputs.sha }}
     secrets: inherit
 
   ios:
@@ -62,6 +103,7 @@ jobs:
     with:
       build_name: ${{ needs.version.outputs.name }}
       build_number: ${{ needs.version.outputs.number }}
+      ref: ${{ needs.version.outputs.sha }}
       include_unsigned: true
     secrets: inherit
 
@@ -82,6 +124,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
+          SHA: ${{ needs.version.outputs.sha }}
         run: |
           shopt -s nullglob
           files=(dist/*)
@@ -89,7 +132,7 @@ jobs:
             echo "::error::No platform built, nothing to release."
             exit 1
           fi
-          notes="Built from ${GITHUB_SHA::7} by run #${{ github.run_number }}.
+          notes="Built from ${SHA::7} by run #${{ github.run_number }}.
 
           | Platform | Build |
           |---|---|
@@ -99,6 +142,6 @@ jobs:
           | iOS | ${{ needs.ios.result }} |"
           gh release create "$TAG" "${files[@]}" \
             --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
+            --target "$SHA" \
             --title "dampchat ${{ needs.version.outputs.name }} (build ${{ needs.version.outputs.number }})" \
             --notes "$notes"

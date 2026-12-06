@@ -217,6 +217,13 @@ and publishes them on the Releases page. Each platform also has its own
 workflow whose output is attached to the run. Keys come from the "Release"
 environment's secrets; see [docs/releases.md](docs/releases.md).
 
+Versioning: every pull request bumps the PATCH version in `pubspec.yaml`
+(`1.0.0+0` -> `1.0.1+0`). Each **Release builds** run bumps MINOR and resets
+PATCH (`1.0.1` -> `1.1.0`), commits that to `main`, and builds from it. CI
+sets the store build number itself (minutes since 2026-01-01), so the
+`+build` part stays `+0`. Details in
+[docs/releases.md](docs/releases.md#versioning).
+
 ## License note
 
 The Matrix Dart SDK (`matrix` package) is AGPL-3.0.

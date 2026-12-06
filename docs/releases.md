@@ -30,13 +30,41 @@ builds** calls, so a fix to one platform's build is made in one place.
 | `dampchat-<tag>-ios-unsigned.ipa` | iOS, unsigned, to sign yourself (no push) |
 
 The tag is `v<version>-build.<build number>`, for example
-`v1.13.0-build.488000`. The version comes from `version:` in `pubspec.yaml`.
-The build number is the number of minutes since 1 January 2026 (UTC) when
-the run started, worked out by `tool/ci/version.sh`. It keeps going up
-across all the workflows, so Android version codes and TestFlight build
-numbers never go backwards whichever workflow made the build. (Release
-builds before this change used the run number, 1 to 5 or so, which is
-lower, so updates still install.)
+`v1.1.0-build.488000`.
+
+## Versioning
+
+The version in `pubspec.yaml` is `MAJOR.MINOR.PATCH+build`, starting from
+`1.0.0+0`.
+
+- **Every pull request** bumps PATCH and leaves the `+build` part alone:
+  `1.0.0+0` -> `1.0.1+0` -> `1.0.2+0`.
+- **Release builds** bumps MINOR and resets PATCH (`1.0.2+0` -> `1.1.0+0`)
+  with `tool/ci/bump_minor.sh`, commits that to `main` as "Release 1.1.0"
+  (pushed by the workflow's own `GITHUB_TOKEN`), builds every platform from
+  that commit and tags the release on it. The next PR then goes to `1.1.1+0`.
+  Run from any branch other than `main`, it builds with the bumped version
+  but commits nothing and publishes no release.
+- The bump is committed before the builds start, so a run where every
+  platform fails still uses up that minor version. Just run it again; the
+  next one is `1.2.0`.
+- The per-platform workflows don't bump anything: they build whatever
+  version `pubspec.yaml` has.
+
+The build number given to the stores is **not** the `+build` in
+`pubspec.yaml`: CI replaces it with the number of minutes since 1 January
+2026 (UTC) when the run started, worked out by `tool/ci/version.sh`. Android
+version codes and TestFlight build numbers must keep going up, and earlier
+builds already used numbers well above 0, so a `+0` build would be refused
+as an update. The minutes count keeps going up across all the workflows,
+so updates always install whichever workflow made the build. The app's
+**Settings > App info** shows both, for example `1.1.0 (build 488000)`.
+
+Going back from 1.22.0 to 1.0.0/1.1.0 is fine for Android (only the version
+code has to go up) and for TestFlight while no version has been approved
+for the App Store: Apple only refuses a version lower than one it has
+**approved** for release (error ITMS-90062). Once a version is released on
+the App Store, later uploads need a higher version than that one.
 
 If one platform fails in **Release builds**, the release still goes out
 with the others, and its notes list which platforms built. If iOS signing
