@@ -383,7 +383,11 @@ class _MessageRowState extends State<MessageRow> {
   /// (left-aligned), before it for the user's own ([own], right-aligned).
   /// If the window is too narrow for that, it sits just above the card's
   /// top corner on that side instead, clear of the text.
-  Widget _toolbarOverlay(bool startsGroup, {bool card = false, bool own = false}) {
+  Widget _toolbarOverlay(
+    bool startsGroup, {
+    bool card = false,
+    bool own = false,
+  }) {
     final Alignment target;
     final Alignment follower;
     final Offset offset;
@@ -401,24 +405,24 @@ class _MessageRowState extends State<MessageRow> {
       offset = Offset(own ? 8 : -8, 6);
     }
     return Positioned(
-    left: 0,
-    top: 0,
-    child: CompositedTransformFollower(
-      link: _toolbarLink,
-      targetAnchor: target,
-      followerAnchor: follower,
-      offset: offset,
-      child: MouseRegion(
-        onEnter: (_) => setState(() => _toolbarHover = true),
-        onExit: (_) => setState(() => _toolbarHover = false),
-        child: _HoverToolbar(
-          event: widget.event,
-          scope: widget.scope,
-          onMore: _openActions,
+      left: 0,
+      top: 0,
+      child: CompositedTransformFollower(
+        link: _toolbarLink,
+        targetAnchor: target,
+        followerAnchor: follower,
+        offset: offset,
+        child: MouseRegion(
+          onEnter: (_) => setState(() => _toolbarHover = true),
+          onExit: (_) => setState(() => _toolbarHover = false),
+          child: _HoverToolbar(
+            event: widget.event,
+            scope: widget.scope,
+            onMore: _openActions,
+          ),
         ),
       ),
-    ),
-  );
+    );
   }
 
   @override
