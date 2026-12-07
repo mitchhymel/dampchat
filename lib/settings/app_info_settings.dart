@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../theme/dampchat_theme.dart';
+import '../updates/update_ui.dart';
 
-/// Settings › App info: the app's version and build number.
+/// Settings › App info: the app's version and build number, and on
+/// Windows the update check.
 ///
 /// The version comes from `version:` in pubspec.yaml (bumped on every PR).
 /// Release builds from GitHub Actions use the workflow run number as the
@@ -55,6 +57,7 @@ class AppInfoSettings extends StatelessWidget {
                   info.packageName.isEmpty ? 'Unknown' : info.packageName,
                 ),
               ),
+              const UpdateSettingsTiles(),
             ],
           );
         },

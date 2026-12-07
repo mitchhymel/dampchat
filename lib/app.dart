@@ -9,6 +9,8 @@ import 'encryption/key_verification_dialog.dart';
 import 'home/home_page.dart';
 import 'pages/login_page.dart';
 import 'theme/dampchat_theme.dart';
+import 'updates/app_updater.dart';
+import 'updates/update_ui.dart';
 
 class DampchatApp extends StatefulWidget {
   final Client client;
@@ -23,6 +25,7 @@ class _DampchatAppState extends State<DampchatApp> {
   final _navigatorKey = GlobalKey<NavigatorState>();
   late final StreamSubscription<KeyVerification> _verificationSub;
   late final KeyBackupLoader _keyBackup;
+  late final StreamSubscription<AppRelease> _updateSub;
 
   @override
   void initState() {
@@ -39,12 +42,21 @@ class _DampchatAppState extends State<DampchatApp> {
       }
     });
     _keyBackup = KeyBackupLoader(widget.client)..start();
+    // Windows: a newer release turned up in the background check.
+    _updateSub = AppUpdater.instance.onUpdateFound.listen((release) {
+      final overlayContext = _navigatorKey.currentState?.overlay?.context;
+      if (overlayContext != null && overlayContext.mounted) {
+        showUpdateDialog(overlayContext, release);
+      }
+    });
+    AppUpdater.instance.start();
   }
 
   @override
   void dispose() {
     _verificationSub.cancel();
     _keyBackup.dispose();
+    _updateSub.cancel();
     super.dispose();
   }
 

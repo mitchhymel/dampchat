@@ -1,4 +1,5 @@
-# Builds a release of dampchat for Windows (x64), zipped.
+# Builds a release of dampchat for Windows (x64): an installer (setup.exe,
+# which the app's built-in updater also downloads) and a portable zip.
 #
 # Runs only when started by hand (Actions > Windows build > Run workflow), or as part
 # of "Release builds", which builds every platform and publishes a GitHub
@@ -35,6 +36,9 @@ env:
   KLIPY_API_KEY: ${{ secrets.KLIPY_API_KEY }}
   PUSH_GATEWAY_URL: ${{ vars.PUSH_GATEWAY_URL }}
   LIVEKIT_SERVICE_URL: ${{ vars.LIVEKIT_SERVICE_URL }}
+  # owner/repo whose GitHub Releases the app checks for updates. Empty: this
+  # repo. See docs/releases.md > Windows installer and updates.
+  UPDATE_REPO: ${{ vars.UPDATE_REPO || github.repository }}
 
 defaults:
   run:
@@ -69,13 +73,38 @@ jobs:
             --build-number=${{ steps.version.outputs.number }} \
             --dart-define=KLIPY_API_KEY="$KLIPY_API_KEY" \
             --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL" \
-            --dart-define=LIVEKIT_SERVICE_URL="$LIVEKIT_SERVICE_URL"
+            --dart-define=LIVEKIT_SERVICE_URL="$LIVEKIT_SERVICE_URL" \
+            --dart-define=UPDATE_REPO="$UPDATE_REPO"
+      # Ship the Visual C++ runtime next to the exe, so PCs without the
+      # VC++ Redistributable can still start the app.
+      - name: Add Visual C++ runtime
+        shell: pwsh
+        run: |
+          foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+            Copy-Item "$env:WINDIR\System32\$dll" build/windows/x64/runner/Release/
+          }
       - name: Zip
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Compress-Archive -Path build/windows/x64/runner/Release/* `
             -DestinationPath "dist/dampchat-${{ steps.version.outputs.tag }}-windows-x64.zip"
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe", "$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress | Out-Null
+            $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe", "$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          if (-not $iscc) { throw "Inno Setup (ISCC.exe) not found" }
+          & $iscc.FullName `
+            "/DAppVersion=${{ steps.version.outputs.name }}" `
+            "/DBuildNumber=${{ steps.version.outputs.number }}" `
+            "/DSourceDir=$PWD\build\windows\x64\runner\Release" `
+            "/DOutputName=dampchat-${{ steps.version.outputs.tag }}-windows-x64-setup" `
+            windows\installer\dampchat.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
       - uses: actions/upload-artifact@v4
         with:
           name: windows

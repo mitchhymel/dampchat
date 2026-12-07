@@ -10,7 +10,7 @@ save Actions minutes: go to **Actions**, pick the workflow on the left, press
 | **Release builds** | `release.yml` | Every platform below (iOS signed, uploaded to TestFlight, plus the unsigned `.ipa`), then publishes them on the [Releases page](https://github.com/mitchhymel/dampchat/releases) |
 | **Release builds (Android, Windows, Linux)** | `release-desktop-android.yml` | Android, Windows and Linux only, published on the Releases page the same way. Doesn't bump the version (see [Versioning](#versioning)) and uses no macOS minutes |
 | **Android build** | `build-android.yml` | Android APK only |
-| **Windows build** | `build-windows.yml` | Windows zip only |
+| **Windows build** | `build-windows.yml` | Windows installer and zip only |
 | **Linux build** | `build-linux.yml` | Linux tar.gz only |
 | **iOS unsigned build** | `build-ios-unsigned.yml` | Unsigned iOS `.ipa` only, to sign yourself. Doesn't touch TestFlight and needs no Apple secrets |
 | **iOS TestFlight build** | `build-ios-testflight.yml` | Signed iOS `.ipa` with push, uploaded to TestFlight. Tick **Also build the unsigned .ipa** to get that one from the same run |
@@ -26,7 +26,8 @@ release workflows publish through `publish-release.yml`.
 | File | Platform |
 |---|---|
 | `dampchat-<tag>-android.apk` | Android (one APK for all phones) |
-| `dampchat-<tag>-windows-x64.zip` | Windows 10/11, unzip and run `dampchat.exe` |
+| `dampchat-<tag>-windows-x64-setup.exe` | Windows 10/11 installer; updates itself (see [Windows installer and updates](#windows-installer-and-updates)) |
+| `dampchat-<tag>-windows-x64.zip` | Windows 10/11 portable, unzip and run `dampchat.exe` (doesn't update itself) |
 | `dampchat-<tag>-linux-x64.tar.gz` | Linux x64, unpack and run `./dampchat` |
 | `dampchat-<tag>-ios.ipa` | iOS, signed for TestFlight, with push (see [iOS](#ios)) |
 | `dampchat-<tag>-ios-unsigned.ipa` | iOS, unsigned, to sign yourself (no push) |
@@ -339,13 +340,57 @@ new profile too). Certificates and profiles expire after a year.
 
 - **Android:** download the `.apk` on the phone and open it. Android asks to
   allow installs from the browser the first time.
-- **Windows:** unzip anywhere and run `dampchat.exe`. The app isn't
-  code-signed, so SmartScreen may warn; choose **More info > Run anyway**.
+- **Windows:** run `-windows-x64-setup.exe`. It installs for your user
+  only (no admin prompt) into `%LOCALAPPDATA%\Programs\dampchat` and adds
+  a Start menu entry. The installer isn't code-signed, so SmartScreen
+  warns the first time; choose **More info > Run anyway**. After that the
+  app updates itself. Or unzip the `.zip` anywhere and run `dampchat.exe`
+  (portable, no self-update).
 - **Linux:** unpack and run `./dampchat`. Needs GTK 3 and WebKitGTK 4.1
   (`libgtk-3-0`, `libwebkit2gtk-4.1-0` on Debian/Ubuntu).
 - **iOS:** through TestFlight (see [iOS](#ios), step 7), with push. Or
   sign `-ios-unsigned.ipa` with Sideloadly or AltStore (no push). The
   signed `-ios.ipa` is App Store signed, so it doesn't install directly.
+
+## Windows installer and updates
+
+The Windows build makes an [Inno Setup](https://jrsoftware.org/isinfo.php)
+installer from `windows/installer/dampchat.iss` (CI installs Inno Setup if
+the runner lacks it). The Visual C++ runtime DLLs are copied next to
+`dampchat.exe`, so it starts on PCs without the VC++ Redistributable.
+
+An installed copy checks GitHub Releases 20 seconds after it starts and
+every 6 hours (Settings > App info > Updates turns that off, and has
+**Check now**). When a release has a higher build number, it asks; **Update
+now** downloads the `-windows-x64-setup.exe`, checks it against the SHA-256
+GitHub lists for it, runs it silently, closes dampchat, and the installer
+opens the new version. Chats, keys and settings aren't in the install
+folder, so they're kept (and kept on uninstall too). A downloaded update
+doesn't trigger SmartScreen; only the first manual install does.
+
+**Where the app looks.** It reads
+`https://api.github.com/repos/<UPDATE_REPO>/releases/latest` without
+signing in, so `UPDATE_REPO` must be a **public** repo. It's a variable in
+the "Release" environment and is baked into the build; unset, it's this
+repo, which only works if this repo is public. To keep this repo private,
+publish copies of each release to a public one:
+
+1. Create a public repo, for example `dampchat-releases`, and tick **Add a
+   README** (a release needs at least one commit to tag).
+2. Make a fine-grained token (**GitHub Settings > Developer settings >
+   Personal access tokens > Fine-grained tokens**): only that repo,
+   **Contents: Read and write**. Pick an expiry you'll remember to renew.
+3. In this repo's "Release" environment add the variable `UPDATE_REPO` =
+   `<owner>/dampchat-releases` and the secret `RELEASES_REPO_TOKEN` = the
+   token.
+
+Both release workflows then publish every file to that repo too. Builds
+made before `UPDATE_REPO` was set look in the old place, so install the
+first build after setting it by hand.
+
+**Code signing.** The installer and exe are unsigned. Signing them (for
+example with Azure Trusted Signing, about $10 a month) would remove the
+SmartScreen warning on the first install. It isn't set up.
 
 ## Cost
 
