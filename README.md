@@ -133,6 +133,10 @@ rooms.
 - **Message search** across all your chats, including encrypted ones
   (searched on the device), with `in:` and `from:` filters, and jumping to
   the matching message in its room.
+- On wide windows (1100 px and up) search opens as a **panel right of the
+  chat**, in place of the member list. Results stay while you open them one
+  after another; the last one opened is highlighted. Escape or the » button
+  closes it. Phones and narrower windows open search full screen.
 
 ### Keyboard shortcuts (desktop and web)
 

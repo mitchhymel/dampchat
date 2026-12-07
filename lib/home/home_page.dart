@@ -60,6 +60,13 @@ class _HomePageState extends State<HomePage> {
   /// The last search from the room list, shown again next time.
   String _lastQuery = '';
 
+  /// Search shows as a panel right of the chat on wide layouts, so its
+  /// results stay while the user opens them one by one. It shares the
+  /// right side with the member list: one at a time.
+  bool _searchOpen = false;
+  String _searchSeed = '';
+  final _searchKey = GlobalKey<SearchPageState>();
+
   /// The open room's actions for keyboard shortcuts.
   final _roomKeys = RoomShortcutTarget();
 
@@ -123,15 +130,58 @@ class _HomePageState extends State<HomePage> {
   /// Opens search; from a room, limited to that room. Tapping a result
   /// opens its room at that message.
   Future<void> _openSearch({Room? room}) async {
+    final query = room == null ? _lastQuery : roomSearchQuery(client, room);
+    if (MediaQuery.sizeOf(context).width >= _wideWidth) {
+      final panel = _searchKey.currentState;
+      if (_searchOpen && panel != null) {
+        // Already open: a room search swaps in that room's filter; a
+        // global search keeps what's there.
+        if (room != null) {
+          panel.setQuery(query);
+        } else {
+          panel.focusField();
+        }
+        return;
+      }
+      setState(() {
+        _searchSeed = query;
+        _searchOpen = true;
+        _membersOpen = false;
+      });
+      return;
+    }
     final target = await openSearch(
       context,
       client,
-      initialQuery: room == null ? _lastQuery : roomSearchQuery(client, room),
+      initialQuery: query,
     );
     if (target == null || !mounted) return;
     if (room == null) _lastQuery = target.query;
     _openRoomById(target.roomId, eventId: target.eventId);
   }
+
+  /// A result tapped in the search panel: the panel stays open.
+  void _openSearchResult(SearchTarget target) {
+    _lastQuery = target.query;
+    _openRoomById(target.roomId, eventId: target.eventId);
+  }
+
+  void _closeSearch() {
+    final panel = _searchKey.currentState;
+    if (panel != null) _lastQuery = panel.query;
+    setState(() => _searchOpen = false);
+  }
+
+  Widget _searchPanel() => SizedBox(
+    width: searchPanelWidth,
+    child: SearchPage(
+      key: _searchKey,
+      client: client,
+      initialQuery: _searchSeed,
+      onOpen: _openSearchResult,
+      onClose: _closeSearch,
+    ),
+  );
 
   void _openRoomById(String roomId, {String? eventId}) {
     _notifications.pendingRoomId = null;
@@ -522,6 +572,8 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildWide(Room? room, bool inlineMembers, double windowWidth) {
     final c = DampColors.of(context);
+    // Narrower windows open search as a full page instead.
+    final searchShown = _searchOpen && inlineMembers;
     return Scaffold(
       key: _scaffoldKey,
       // Members open from the room header's overflow menu, not a swipe.
@@ -541,7 +593,10 @@ class _HomePageState extends State<HomePage> {
             ]),
             builder: (context, _) {
               final collapsed = SidebarPrefs.collapsed.value;
-              final maxWidth = SidebarPrefs.maxFor(windowWidth);
+              final maxWidth = SidebarPrefs.maxFor(
+                windowWidth,
+                reserved: searchShown ? searchPanelWidth + 1 : 0,
+              );
               final width = collapsed
                   ? SidebarPrefs.railWidth
                   : SidebarPrefs.width.value.clamp(
@@ -572,14 +627,21 @@ class _HomePageState extends State<HomePage> {
                       onOpenRoom: _openRoomById,
                       onSearch: () => _openSearch(room: room),
                       jumpTo: _jumpFor(room),
-                      membersShown: inlineMembers && _membersOpen,
+                      membersShown:
+                          inlineMembers && _membersOpen && !searchShown,
                       onToggleMembers: inlineMembers
-                          ? () => setState(() => _membersOpen = !_membersOpen)
+                          ? () => setState(() {
+                              _membersOpen = searchShown || !_membersOpen;
+                              if (_membersOpen) _searchOpen = false;
+                            })
                           : () => _scaffoldKey.currentState?.openEndDrawer(),
                     ),
                   ),
           ),
-          if (room != null && inlineMembers && _membersOpen) ...[
+          if (searchShown) ...[
+            VerticalDivider(width: 1, color: c.divider),
+            _searchPanel(),
+          ] else if (room != null && inlineMembers && _membersOpen) ...[
             VerticalDivider(width: 1, color: c.divider),
             MemberPanel(room: room, onOpenRoom: _openRoomById),
           ],

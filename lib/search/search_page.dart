@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -36,18 +37,37 @@ Future<SearchTarget?> openSearch(
 String roomSearchQuery(Client client, Room room) =>
     '${formatFilterToken(SearchFilterKey.inRoom, roomFilterValue(client, room))} ';
 
+/// Width of the search panel beside the chat on wide layouts.
+const searchPanelWidth = 380.0;
+
 /// Message search across joined rooms, with `in:` and `from:` filters.
+///
+/// As a full screen page (phones), tapping a result pops it with a
+/// [SearchTarget]. As a panel beside the chat (wide layouts, [onOpen] and
+/// [onClose] set), tapping a result calls [onOpen] and the results stay.
 class SearchPage extends StatefulWidget {
   final Client client;
   final String initialQuery;
 
-  const SearchPage({required this.client, this.initialQuery = '', super.key});
+  /// Opens a result while the panel stays. Null pops the page instead.
+  final ValueChanged<SearchTarget>? onOpen;
+
+  /// Closes the panel. Null shows the page's back button.
+  final VoidCallback? onClose;
+
+  const SearchPage({
+    required this.client,
+    this.initialQuery = '',
+    this.onOpen,
+    this.onClose,
+    super.key,
+  });
 
   @override
-  State<SearchPage> createState() => _SearchPageState();
+  State<SearchPage> createState() => SearchPageState();
 }
 
-class _SearchPageState extends State<SearchPage> {
+class SearchPageState extends State<SearchPage> {
   late final _input = TextEditingController(text: widget.initialQuery)
     ..selection = TextSelection.collapsed(offset: widget.initialQuery.length);
   final _focus = FocusNode();
@@ -55,7 +75,40 @@ class _SearchPageState extends State<SearchPage> {
 
   MessageSearch? _search;
 
+  /// The result opened last, marked in the panel.
+  String? _openedEventId;
+
   Client get client => widget.client;
+
+  bool get _isPanel => widget.onClose != null;
+
+  /// Replaces the query (e.g. "Search this room" while the panel is open)
+  /// and puts the cursor in the field. Results already shown stay until
+  /// the new query runs.
+  void setQuery(String text) => _setText(text, text.length, focus: true);
+
+  /// What's in the search field now.
+  String get query => _input.text;
+
+  /// Puts the cursor back in the search field, keeping the query.
+  void focusField() {
+    _focus.requestFocus();
+    final end = _input.text.length;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _input.selection = TextSelection.collapsed(offset: end);
+    });
+  }
+
+  void _open(SearchHit hit) {
+    final target = SearchTarget(hit.room.id, hit.targetEventId, _input.text);
+    final onOpen = widget.onOpen;
+    if (onOpen == null) {
+      Navigator.of(context).pop(target);
+      return;
+    }
+    setState(() => _openedEventId = hit.targetEventId);
+    onOpen(target);
+  }
 
   @override
   void initState() {
@@ -147,11 +200,14 @@ class _SearchPageState extends State<SearchPage> {
     final c = DampColors.of(context);
     final resolved = _resolved;
     final active = _activeFilter;
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: c.chat,
       appBar: AppBar(
         backgroundColor: c.sidebar,
-        titleSpacing: 0,
+        automaticallyImplyLeading: !_isPanel,
+        // Lines up with the room header beside it.
+        toolbarHeight: _isPanel ? 48 : null,
+        titleSpacing: _isPanel ? 16 : 0,
         title: TextField(
           controller: _input,
           focusNode: _focus,
@@ -180,6 +236,12 @@ class _SearchPageState extends State<SearchPage> {
             icon: const Icon(Icons.search),
             onPressed: _run,
           ),
+          if (_isPanel)
+            IconButton(
+              tooltip: 'Close search',
+              icon: const Icon(Icons.keyboard_double_arrow_right),
+              onPressed: widget.onClose,
+            ),
         ],
       ),
       body: Column(
@@ -205,18 +267,21 @@ class _SearchPageState extends State<SearchPage> {
                     builder: (context, _) => _Results(
                       search: _search!,
                       scroll: _scroll,
-                      onOpen: (hit) => Navigator.of(context).pop(
-                        SearchTarget(
-                          hit.room.id,
-                          hit.targetEventId,
-                          _input.text,
-                        ),
-                      ),
+                      openedEventId: _openedEventId,
+                      onOpen: _open,
                     ),
                   ),
           ),
         ],
       ),
+    );
+    if (!_isPanel) return page;
+    // Escape in the panel closes it, like the page's back button.
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): widget.onClose!,
+      },
+      child: page,
     );
   }
 }
@@ -445,11 +510,13 @@ class _Results extends StatelessWidget {
   final MessageSearch search;
   final ScrollController scroll;
   final ValueChanged<SearchHit> onOpen;
+  final String? openedEventId;
 
   const _Results({
     required this.search,
     required this.scroll,
     required this.onOpen,
+    this.openedEventId,
   });
 
   @override
@@ -467,6 +534,7 @@ class _Results extends StatelessWidget {
           key: ValueKey(hit.targetEventId),
           hit: hit,
           terms: terms,
+          selected: hit.targetEventId == openedEventId,
           onTap: () => onOpen(hit),
         );
       },
@@ -586,10 +654,14 @@ class _ResultTile extends StatelessWidget {
   final List<String> terms;
   final VoidCallback onTap;
 
+  /// The result opened last (panel only).
+  final bool selected;
+
   const _ResultTile({
     required this.hit,
     required this.terms,
     required this.onTap,
+    this.selected = false,
     super.key,
   });
 
@@ -602,7 +674,9 @@ class _ResultTile extends StatelessWidget {
     final sender = event.senderFromMemoryOrFallback;
     final roomName = room.getLocalizedDisplayname();
     final text = eventSnippet(event).replaceFirst(RegExp(r'^\* '), '');
-    return InkWell(
+    return Material(
+      color: selected ? c.selected : Colors.transparent,
+      child: InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -690,6 +764,7 @@ class _ResultTile extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }
