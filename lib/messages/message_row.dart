@@ -15,6 +15,8 @@ import '../media/linked_gif.dart';
 import '../media/message_media.dart';
 import '../media/music_card.dart';
 import '../media/music_links.dart';
+import '../media/tweet_card.dart';
+import '../media/tweet_links.dart';
 import '../media/youtube_card.dart';
 import '../media/youtube_links.dart';
 import '../rooms/member_colors.dart';
@@ -728,8 +730,8 @@ class _MessageRowState extends State<MessageRow> {
 }
 
 /// A text message, followed by the GIFs it links to and cards for music
-/// links (Spotify, Apple Music, YouTube Music) and YouTube videos when
-/// Settings › Media says to show them, and preview cards for other
+/// links (Spotify, Apple Music, YouTube Music), YouTube videos and X posts
+/// when Settings › Media says to show them, and preview cards for other
 /// website links. A message that is nothing but one GIF link shows only the
 /// GIF (or the link, if the GIF can't be loaded).
 class TextWithGifs extends StatelessWidget {
@@ -761,6 +763,7 @@ class TextWithGifs extends StatelessWidget {
         if (!prefs.inlineGifs &&
             !prefs.musicPreviews &&
             !prefs.youtubePreviews &&
+            !prefs.tweetPreviews &&
             !websites) {
           return text;
         }
@@ -773,13 +776,23 @@ class TextWithGifs extends StatelessWidget {
         final videos = prefs.youtubePreviews
             ? youtubeLinksIn(plain)
             : const <YoutubeLink>[];
-        final pages = websites ? previewLinksIn(plain) : const <Uri>[];
-        if (links.isEmpty && music.isEmpty && videos.isEmpty && pages.isEmpty) {
+        final tweets = prefs.tweetPreviews
+            ? tweetLinksIn(plain)
+            : const <TweetLink>[];
+        final pages = websites
+            ? previewLinksIn(plain, tweetCards: prefs.tweetPreviews)
+            : const <Uri>[];
+        if (links.isEmpty &&
+            music.isEmpty &&
+            videos.isEmpty &&
+            tweets.isEmpty &&
+            pages.isEmpty) {
           return text;
         }
         final onlyLink =
             music.isEmpty &&
             videos.isEmpty &&
+            tweets.isEmpty &&
             pages.isEmpty &&
             links.length == 1 &&
             plain.replaceFirst(bareUrlPattern, '').trim().isEmpty;
@@ -798,6 +811,17 @@ class TextWithGifs extends StatelessWidget {
               ),
             for (final m in music) MusicCard(key: ValueKey(m.url), link: m),
             for (final v in videos) YoutubeCard(key: ValueKey(v.url), link: v),
+            for (final t in tweets)
+              TweetCard(
+                key: ValueKey('tweet ${t.id}'),
+                link: t,
+                autoplayGifs: prefs.autoplayGifs,
+                // If the post can't be loaded (deleted, private, service
+                // down), fall back to the homeserver's website preview.
+                fallback: websites
+                    ? LinkPreviewCard(client: client, url: Uri.parse(t.url))
+                    : null,
+              ),
             for (final u in pages)
               LinkPreviewCard(key: ValueKey(u), client: client, url: u),
           ],

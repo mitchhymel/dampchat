@@ -6,19 +6,23 @@ import 'package:matrix/matrix.dart';
 import '../formatting/links.dart';
 import 'gif_links.dart';
 import 'music_links.dart';
+import 'tweet_links.dart';
 import 'youtube_links.dart';
 
 /// Links in [text] that should get a website preview card: http(s) links
 /// that aren't GIF, music or YouTube links (those have their own cards, or
 /// stay plain links when their setting is off) and aren't Matrix links.
+/// X post links count as having their own card when [tweetCards] is true
+/// (Settings › Media › X post previews), and get a website card otherwise.
 /// At most [max], in the order they appear, each once.
-List<Uri> previewLinksIn(String text, {int max = 2}) {
+List<Uri> previewLinksIn(String text, {int max = 2, bool tweetCards = true}) {
   final out = <Uri>[];
   for (final m in bareUrlPattern.allMatches(text)) {
     var url = m.group(0)!;
     if (url.toLowerCase().startsWith('www.')) url = 'https://$url';
     final uri = Uri.tryParse(url);
     if (uri == null || !wantsWebsitePreview(uri)) continue;
+    if (tweetCards && tweetLinkFor(uri.toString()) != null) continue;
     if (!out.contains(uri)) out.add(uri);
     if (out.length >= max) break;
   }

@@ -10,7 +10,7 @@ import '../theme/dampchat_theme.dart';
 /// follows the user to their other devices.
 /// Content: `{"inline_gifs": true, "autoplay_gifs": true,
 /// "music_previews": true, "youtube_previews": true,
-/// "link_previews": true, "link_previews_encrypted": true,
+/// "tweet_previews": true, "link_previews": true, "link_previews_encrypted": true,
 /// "animate_emotes": true}`.
 const mediaPrefsType = 'com.dampchat.media';
 
@@ -32,6 +32,10 @@ class MediaPrefs {
   /// links, which plays the video in the chat.
   final bool youtubePreviews;
 
+  /// Show X (Twitter) post links as the post: author, text, photos,
+  /// video, quoted post, date and counts.
+  final bool tweetPreviews;
+
   /// Show a card with the site, title, description and picture under
   /// other website links, fetched by the homeserver.
   final bool linkPreviews;
@@ -50,6 +54,7 @@ class MediaPrefs {
     this.autoplayGifs = true,
     this.musicPreviews = true,
     this.youtubePreviews = true,
+    this.tweetPreviews = true,
     this.linkPreviews = true,
     this.linkPreviewsEncrypted = true,
     this.animateEmotes = true,
@@ -63,6 +68,7 @@ class MediaPrefs {
       autoplayGifs: content.tryGet<bool>('autoplay_gifs') ?? true,
       musicPreviews: content.tryGet<bool>('music_previews') ?? true,
       youtubePreviews: content.tryGet<bool>('youtube_previews') ?? true,
+      tweetPreviews: content.tryGet<bool>('tweet_previews') ?? true,
       linkPreviews: content.tryGet<bool>('link_previews') ?? true,
       linkPreviewsEncrypted:
           content.tryGet<bool>('link_previews_encrypted') ?? true,
@@ -94,6 +100,7 @@ class MediaPrefs {
     bool? autoplayGifs,
     bool? musicPreviews,
     bool? youtubePreviews,
+    bool? tweetPreviews,
     bool? linkPreviews,
     bool? linkPreviewsEncrypted,
     bool? animateEmotes,
@@ -102,6 +109,7 @@ class MediaPrefs {
     autoplayGifs: autoplayGifs ?? this.autoplayGifs,
     musicPreviews: musicPreviews ?? this.musicPreviews,
     youtubePreviews: youtubePreviews ?? this.youtubePreviews,
+    tweetPreviews: tweetPreviews ?? this.tweetPreviews,
     linkPreviews: linkPreviews ?? this.linkPreviews,
     linkPreviewsEncrypted: linkPreviewsEncrypted ?? this.linkPreviewsEncrypted,
     animateEmotes: animateEmotes ?? this.animateEmotes,
@@ -122,6 +130,7 @@ class MediaPrefs {
         'autoplay_gifs': autoplayGifs,
         'music_previews': musicPreviews,
         'youtube_previews': youtubePreviews,
+        'tweet_previews': tweetPreviews,
         'link_previews': linkPreviews,
         'link_previews_encrypted': linkPreviewsEncrypted,
         'animate_emotes': animateEmotes,
@@ -139,6 +148,7 @@ class MediaPrefs {
       other.autoplayGifs == autoplayGifs &&
       other.musicPreviews == musicPreviews &&
       other.youtubePreviews == youtubePreviews &&
+      other.tweetPreviews == tweetPreviews &&
       other.linkPreviews == linkPreviews &&
       other.linkPreviewsEncrypted == linkPreviewsEncrypted &&
       other.animateEmotes == animateEmotes;
@@ -149,6 +159,7 @@ class MediaPrefs {
     autoplayGifs,
     musicPreviews,
     youtubePreviews,
+    tweetPreviews,
     linkPreviews,
     linkPreviewsEncrypted,
     animateEmotes,
@@ -234,6 +245,17 @@ class MediaSettings extends StatelessWidget {
               ),
             ),
             SwitchListTile(
+              value: p.tweetPreviews,
+              onChanged: (v) => _save(context, p.copyWith(tweetPreviews: v)),
+              title: const Text('X (Twitter) post previews'),
+              subtitle: const Text(
+                'Under x.com and twitter.com post links, show the post like '
+                'it looks on X: who posted it, the text, photos and videos, '
+                'and the date. When off, they stay links (or get a website '
+                'preview).',
+              ),
+            ),
+            SwitchListTile(
               value: p.linkPreviews,
               onChanged: (v) => _save(context, p.copyWith(linkPreviews: v)),
               title: const Text('Website link previews'),
@@ -262,7 +284,9 @@ class MediaSettings extends StatelessWidget {
                 'Showing a linked GIF, music or video preview loads it from '
                 'the site it links to (Spotify, Apple, YouTube...), which can '
                 'see your IP address and which link was shared, like opening '
-                'the link would. YouTube videos play from youtube-nocookie.com, '
+                'the link would. X posts load through FxTwitter '
+                '(api.fxtwitter.com), a free service that reads X, with '
+                'pictures from X itself. YouTube videos play from youtube-nocookie.com, '
                 'which sets no cookies until you press play. Messages stay '
                 'encrypted either way.',
                 style: TextStyle(color: c.muted, fontSize: 13),
