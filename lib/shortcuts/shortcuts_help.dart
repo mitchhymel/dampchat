@@ -38,6 +38,9 @@ List<(String, List<_Entry>)> _sections() {
           [mod, shift, 'F'],
         ], 'Search all chats'),
         _Entry([
+          [mod, shift, 'I'],
+        ], 'Open your inbox: mentions and replies'),
+        _Entry([
           [mod, ','],
         ], 'Open settings'),
         _Entry([

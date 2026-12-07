@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../calls/rtc_membership.dart';
+import '../inbox/inbox_page.dart';
 import '../rooms/room_settings_page.dart';
 import '../settings/appearance_settings.dart';
 import '../theme/dampchat_theme.dart';
@@ -27,6 +28,7 @@ class RoomListPanel extends StatelessWidget {
   final VoidCallback onNewChat;
   final VoidCallback onOpenSettings;
   final VoidCallback onSearch;
+  final VoidCallback onInbox;
 
   /// Switches space from the header's picker (null = Home).
   final ValueChanged<String?> onSelectSpace;
@@ -56,6 +58,7 @@ class RoomListPanel extends StatelessWidget {
     required this.onNewChat,
     required this.onOpenSettings,
     required this.onSearch,
+    required this.onInbox,
     required this.onSelectSpace,
     required this.onLeft,
     this.banner,
@@ -140,6 +143,7 @@ class RoomListPanel extends StatelessWidget {
                   AppearancePrefs.setShowSpaceThreads(!showThreads),
               onNewChat: onNewChat,
               onSearch: onSearch,
+              onInbox: onInbox,
               onOpenSpaceSettings: (space) =>
                   _openSpaceSettings(context, space),
             ),
@@ -236,6 +240,7 @@ class RoomListPanel extends StatelessWidget {
                   AppearancePrefs.setShowSpaceThreads(!showThreads),
               onNewChat: onNewChat,
               onSearch: onSearch,
+              onInbox: onInbox,
               onOpenSpaceSettings: (space) =>
                   _openSpaceSettings(context, space),
             ),
@@ -280,6 +285,7 @@ class RoomListPanel extends StatelessWidget {
                       ),
                       onPressed: onToggleCollapsed,
                     ),
+                  InboxButton(client: client, onPressed: onInbox, size: 20),
                   IconButton(
                     tooltip: 'Settings',
                     icon: Icon(Icons.settings, size: 20, color: c.muted),

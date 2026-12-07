@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart' hide Visibility;
 import 'package:matrix/matrix.dart' as mx show Visibility;
 
+import '../inbox/inbox_page.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 import 'spaces.dart';
@@ -11,6 +12,7 @@ const _create = '+create';
 const _join = '+join';
 const _newChat = '+chat';
 const _search = '+search';
+const _inbox = '+inbox';
 const _spaceSettings = '+settings';
 const _threads = '+threads';
 
@@ -33,6 +35,9 @@ class SpacePickerHeader extends StatelessWidget {
   /// Opens message search.
   final VoidCallback onSearch;
 
+  /// Opens the inbox (mentions and replies).
+  final VoidCallback onInbox;
+
   /// Whether the room list below shows threads too, and how to switch it.
   /// The button only shows in a space.
   final bool threadsShown;
@@ -50,6 +55,7 @@ class SpacePickerHeader extends StatelessWidget {
     required this.onNewChat,
     required this.onOpenSpaceSettings,
     required this.onSearch,
+    required this.onInbox,
     this.threadsShown = false,
     this.onToggleThreads,
     this.subtitle,
@@ -99,6 +105,8 @@ class SpacePickerHeader extends StatelessWidget {
         onNewChat();
       case _search:
         onSearch();
+      case _inbox:
+        onInbox();
       case _spaceSettings:
         final space = spaceId == null ? null : client.getRoomById(spaceId!);
         if (space != null) onOpenSpaceSettings(space);
@@ -131,6 +139,7 @@ class SpacePickerHeader extends StatelessWidget {
       // menu carries them.
       if (collapsed) ...[
         _action(context, _search, Icons.search, 'Search messages'),
+        _action(context, _inbox, Icons.inbox_outlined, 'Inbox'),
         if (space != null)
           _action(context, _spaceSettings, Icons.settings, 'Space settings'),
         if (space != null && onToggleThreads != null)
@@ -335,6 +344,7 @@ class SpacePickerHeader extends StatelessWidget {
             icon: Icon(Icons.search, color: c.muted, size: 22),
             onPressed: onSearch,
           ),
+          InboxButton(client: client, onPressed: onInbox),
           if (space != null && onToggleThreads != null)
             IconButton(
               tooltip: threadsShown
