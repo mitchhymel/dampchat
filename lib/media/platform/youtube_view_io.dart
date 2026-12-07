@@ -12,6 +12,7 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import '../youtube_links.dart';
 import '../youtube_player_html.dart';
+import 'webview2_env.dart';
 import 'youtube_view_api.dart';
 
 Future<YoutubeInlineSupport>? _support;
@@ -157,23 +158,14 @@ Future<String>? _windowsSetup;
 
 /// WebView2 needs a real https page for YouTube to accept the embed, so
 /// the player page is written to a folder that WebView2 serves as
-/// `https://<playerHost>/`. Also lets videos start without a click inside
-/// the webview (the click was on our play button) and keeps WebView2's
-/// data in the app's own folder.
+/// `https://<playerHost>/`.
 Future<String> _setUpWindows() => _windowsSetup ??= () async {
+  await ensureWebView2Environment();
   final support = await getApplicationSupportDirectory();
   final dir = Directory(p.join(support.path, 'youtube_player'));
   await dir.create(recursive: true);
   await File(p.join(dir.path, 'player.html'))
       .writeAsString(youtubePlayerHtml());
-  try {
-    await win.WebviewController.initializeEnvironment(
-      userDataPath: p.join(support.path, 'webview2'),
-      additionalArguments: '--autoplay-policy=no-user-gesture-required',
-    );
-  } catch (_) {
-    // Already set up by an earlier player.
-  }
   return dir.path;
 }();
 

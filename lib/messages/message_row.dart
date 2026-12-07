@@ -15,6 +15,8 @@ import '../media/linked_gif.dart';
 import '../media/message_media.dart';
 import '../media/music_card.dart';
 import '../media/music_links.dart';
+import '../media/post_embed_card.dart';
+import '../media/post_embeds.dart';
 import '../media/youtube_card.dart';
 import '../media/youtube_links.dart';
 import '../rooms/member_colors.dart';
@@ -728,10 +730,10 @@ class _MessageRowState extends State<MessageRow> {
 }
 
 /// A text message, followed by the GIFs it links to and cards for music
-/// links (Spotify, Apple Music, YouTube Music) and YouTube videos when
-/// Settings › Media says to show them, and preview cards for other
-/// website links. A message that is nothing but one GIF link shows only the
-/// GIF (or the link, if the GIF can't be loaded).
+/// links (Spotify, Apple Music, YouTube Music), YouTube videos and X and
+/// Reddit posts when Settings › Media says to show them, and preview cards
+/// for other website links. A message that is nothing but one GIF link
+/// shows only the GIF (or the link, if the GIF can't be loaded).
 class TextWithGifs extends StatelessWidget {
   final Event event;
 
@@ -761,6 +763,8 @@ class TextWithGifs extends StatelessWidget {
         if (!prefs.inlineGifs &&
             !prefs.musicPreviews &&
             !prefs.youtubePreviews &&
+            !prefs.tweetPreviews &&
+            !prefs.redditPreviews &&
             !websites) {
           return text;
         }
@@ -773,13 +777,29 @@ class TextWithGifs extends StatelessWidget {
         final videos = prefs.youtubePreviews
             ? youtubeLinksIn(plain)
             : const <YoutubeLink>[];
-        final pages = websites ? previewLinksIn(plain) : const <Uri>[];
-        if (links.isEmpty && music.isEmpty && videos.isEmpty && pages.isEmpty) {
+        final posts = postEmbedsIn(
+          plain,
+          x: prefs.tweetPreviews,
+          reddit: prefs.redditPreviews,
+        );
+        final pages = websites
+            ? previewLinksIn(
+                plain,
+                xPosts: prefs.tweetPreviews,
+                redditPosts: prefs.redditPreviews,
+              )
+            : const <Uri>[];
+        if (links.isEmpty &&
+            music.isEmpty &&
+            videos.isEmpty &&
+            posts.isEmpty &&
+            pages.isEmpty) {
           return text;
         }
         final onlyLink =
             music.isEmpty &&
             videos.isEmpty &&
+            posts.isEmpty &&
             pages.isEmpty &&
             links.length == 1 &&
             plain.replaceFirst(bareUrlPattern, '').trim().isEmpty;
@@ -798,6 +818,16 @@ class TextWithGifs extends StatelessWidget {
               ),
             for (final m in music) MusicCard(key: ValueKey(m.url), link: m),
             for (final v in videos) YoutubeCard(key: ValueKey(v.url), link: v),
+            for (final p in posts)
+              PostEmbedCard(
+                key: ValueKey('post ${p.site.name} ${p.id}'),
+                post: p,
+                // If the embed can't load (deleted, private, no webview),
+                // show the homeserver's website preview like other links.
+                fallback: websites
+                    ? LinkPreviewCard(client: client, url: Uri.parse(p.url))
+                    : null,
+              ),
             for (final u in pages)
               LinkPreviewCard(key: ValueKey(u), client: client, url: u),
           ],
