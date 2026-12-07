@@ -42,7 +42,7 @@ final settingsSections = <SettingsSection>[
     id: 'appearance',
     title: 'Appearance',
     icon: Icons.palette_outlined,
-    builder: (_) => const AppearanceSettings(),
+    builder: (client) => AppearanceSettings(client: client),
   ),
   SettingsSection(
     id: 'reactions',

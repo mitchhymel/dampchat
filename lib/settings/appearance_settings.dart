@@ -2,7 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:flutter/services.dart';
+import 'package:matrix/matrix.dart';
+
+import '../rooms/room_background.dart';
 import '../theme/dampchat_theme.dart';
+import '../theme/theme_colors_page.dart';
+import '../theme/theme_prefs.dart';
 
 /// How much room each row of the room list gets.
 enum RoomListDensity {
@@ -145,7 +151,9 @@ class AppearancePrefs {
 
 /// Settings › Appearance: how the app looks on this device.
 class AppearanceSettings extends StatelessWidget {
-  const AppearanceSettings({super.key});
+  final Client? client;
+
+  const AppearanceSettings({this.client, super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -159,6 +167,8 @@ class AppearanceSettings extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
+          ThemeSettingsSection(client: client),
+          const SizedBox(height: 8),
           _Heading('Room list'),
           ValueListenableBuilder<RoomListDensity>(
             valueListenable: AppearancePrefs.roomListDensity,
@@ -239,7 +249,8 @@ class AppearanceSettings extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Text(
-              'Saved on this device only.',
+              'Saved on this device only, except chat backgrounds, which '
+              'follow your account.',
               style: TextStyle(color: c.muted, fontSize: 13),
             ),
           ),
@@ -268,4 +279,429 @@ class _Heading extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Fonts commonly installed on each platform, offered in the font menu.
+/// Any other installed font can be typed in.
+List<String> _suggestedFonts() => switch (defaultTargetPlatform) {
+  TargetPlatform.windows => [
+    'Segoe UI',
+    'Arial',
+    'Calibri',
+    'Cambria',
+    'Georgia',
+    'Verdana',
+    'Tahoma',
+    'Trebuchet MS',
+    'Consolas',
+    'Comic Sans MS',
+  ],
+  TargetPlatform.android => [
+    'sans-serif',
+    'sans-serif-condensed',
+    'serif',
+    'monospace',
+    'casual',
+  ],
+  TargetPlatform.iOS || TargetPlatform.macOS => [
+    'Helvetica Neue',
+    'Avenir Next',
+    'Georgia',
+    'Menlo',
+    'Times New Roman',
+  ],
+  _ => ['DejaVu Sans', 'Noto Sans', 'Noto Serif', 'Ubuntu', 'DejaVu Sans Mono'],
+};
+
+/// The Theme part of Settings › Appearance: mode, colours, text size, font,
+/// corners, avatars, the default chat background, and sharing a theme.
+class ThemeSettingsSection extends StatelessWidget {
+  final Client? client;
+
+  const ThemeSettingsSection({this.client, super.key});
+
+  void _snack(BuildContext context, String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _import(BuildContext context) async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text;
+    if (!context.mounted) return;
+    if (text == null || text.trim().isEmpty) {
+      _snack(context, 'Copy a theme first, then paste it here.');
+      return;
+    }
+    try {
+      await ThemePrefs.import(text);
+      if (context.mounted) _snack(context, 'Theme applied.');
+    } on FormatException catch (e) {
+      if (context.mounted) _snack(context, e.message);
+    }
+  }
+
+  Future<void> _reset(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reset the theme?'),
+        content: const Text(
+          'Colors, mode, text size, font, corners and avatar shape go back '
+          'to dampchat’s defaults. Chat backgrounds stay as they are.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await ThemePrefs.reset();
+  }
+
+  Future<void> _customFont(BuildContext context, String? current) async {
+    final controller = TextEditingController(text: current ?? '');
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Font'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Name of a font installed on this device',
+          ),
+          onSubmitted: (v) => Navigator.pop(context, v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text),
+            child: const Text('Use font'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null) return;
+    final trimmed = name.trim();
+    await ThemePrefs.update(
+      (t) => t.copyWith(fontFamily: () => trimmed.isEmpty ? null : trimmed),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return ValueListenableBuilder<ThemeConfig>(
+      valueListenable: ThemePrefs.config,
+      builder: (context, config, _) {
+        final brightness = Theme.of(context).brightness;
+        final fonts = _suggestedFonts();
+        final family = config.fontFamily;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Heading('Theme'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: SegmentedButton<ThemeMode>(
+                segments: const [
+                  ButtonSegment(
+                    value: ThemeMode.system,
+                    label: Text('System'),
+                    icon: Icon(Icons.brightness_auto_outlined),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.light,
+                    label: Text('Light'),
+                    icon: Icon(Icons.light_mode_outlined),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.dark,
+                    label: Text('Dark'),
+                    icon: Icon(Icons.dark_mode_outlined),
+                  ),
+                ],
+                selected: {config.mode},
+                onSelectionChanged: (s) =>
+                    ThemePrefs.update((t) => t.copyWith(mode: s.first)),
+              ),
+            ),
+            for (final b in [Brightness.dark, Brightness.light])
+              ListTile(
+                leading: _PaletteDots(config.colorsFor(b)),
+                title: Text(
+                  b == Brightness.dark
+                      ? 'Dark theme colors'
+                      : 'Light theme colors',
+                ),
+                subtitle: Text(
+                  '${config.presetName(b) ?? 'Custom'}'
+                  '${b == brightness ? ' · in use' : ''}',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => ThemeColorsPage(initial: b),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 8),
+            _Heading('Text'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+              child: Row(
+                children: [
+                  const Expanded(child: Text('Text size')),
+                  Text(
+                    '${config.fontSize.round()} pt',
+                    style: TextStyle(color: c.muted),
+                  ),
+                  if (config.fontSize != ThemeConfig.defaultFontSize)
+                    IconButton(
+                      tooltip: 'Back to 14 pt',
+                      icon: const Icon(Icons.restart_alt, size: 20),
+                      onPressed: () => ThemePrefs.update(
+                        (t) =>
+                            t.copyWith(fontSize: ThemeConfig.defaultFontSize),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            _FontSizeSlider(value: config.fontSize),
+            ListTile(
+              title: const Text('Font'),
+              subtitle: Text(family ?? 'System default'),
+              trailing: PopupMenuButton<String>(
+                tooltip: 'Choose a font',
+                icon: const Icon(Icons.arrow_drop_down),
+                onSelected: (v) {
+                  if (v == '\u0000custom') {
+                    _customFont(context, family);
+                  } else {
+                    ThemePrefs.update(
+                      (t) => t.copyWith(fontFamily: () => v.isEmpty ? null : v),
+                    );
+                  }
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: '', child: Text('System default')),
+                  for (final f in fonts)
+                    PopupMenuItem(
+                      value: f,
+                      child: Text(f, style: TextStyle(fontFamily: f)),
+                    ),
+                  const PopupMenuItem(
+                    value: '\u0000custom',
+                    child: Text('Other font…'),
+                  ),
+                ],
+              ),
+              onTap: () => _customFont(context, family),
+            ),
+            const SizedBox(height: 8),
+            _Heading('Shape'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+              child: Row(
+                children: [
+                  const Expanded(child: Text('Corner roundness')),
+                  Text(
+                    config.style.radius == 0
+                        ? 'Square'
+                        : config.style.radius.round().toString(),
+                    style: TextStyle(color: c.muted),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Slider(
+                value: config.style.radius,
+                max: ThemeConfig.maxRadius,
+                divisions: ThemeConfig.maxRadius.round(),
+                label: config.style.radius.round().toString(),
+                onChanged: (v) => ThemePrefs.update(
+                  (t) => t.copyWith(style: t.style.copyWith(radius: v)),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                'Message cards, the composer, buttons, dialogs and menus.',
+                style: TextStyle(color: c.muted, fontSize: 13),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Row(
+                children: [
+                  const Expanded(child: Text('Avatars')),
+                  SegmentedButton<AvatarShape>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                        value: AvatarShape.circle,
+                        label: Text('Circle'),
+                      ),
+                      ButtonSegment(
+                        value: AvatarShape.rounded,
+                        label: Text('Rounded'),
+                      ),
+                      ButtonSegment(
+                        value: AvatarShape.square,
+                        label: Text('Square'),
+                      ),
+                    ],
+                    selected: {config.style.avatarShape},
+                    onSelectionChanged: (s) => ThemePrefs.update(
+                      (t) => t.copyWith(
+                        style: t.style.copyWith(avatarShape: s.first),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (client != null) ...[
+              const SizedBox(height: 8),
+              _Heading('Chat background'),
+              ListTile(
+                leading: const Icon(Icons.wallpaper_outlined),
+                title: const Text('Default background for all rooms'),
+                subtitle: const Text(
+                  'A color or image behind messages. A room can have its '
+                  'own in Room settings › Background.',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => ChatBackgroundPage(client: client!),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            _Heading('Share or reset'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.copy, size: 18),
+                    label: const Text('Copy theme'),
+                    onPressed: () async {
+                      await Clipboard.setData(
+                        ClipboardData(text: ThemePrefs.export()),
+                      );
+                      if (context.mounted) {
+                        _snack(
+                          context,
+                          'Theme copied. Paste it on another device or send '
+                          'it to a friend.',
+                        );
+                      }
+                    },
+                  ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.content_paste, size: 18),
+                    label: const Text('Paste theme'),
+                    onPressed: () => _import(context),
+                  ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.restart_alt, size: 18),
+                    label: const Text('Reset theme'),
+                    onPressed: () => _reset(context),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Text size slider, 8 to 32 pt. The new size applies when the drag ends,
+/// since every text in the app lays out again at a new size.
+class _FontSizeSlider extends StatefulWidget {
+  final double value;
+
+  const _FontSizeSlider({required this.value});
+
+  @override
+  State<_FontSizeSlider> createState() => _FontSizeSliderState();
+}
+
+class _FontSizeSliderState extends State<_FontSizeSlider> {
+  double? _dragging;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = _dragging ?? widget.value;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Slider(
+        value: v,
+        min: ThemeConfig.minFontSize,
+        max: ThemeConfig.maxFontSize,
+        divisions: (ThemeConfig.maxFontSize - ThemeConfig.minFontSize).round(),
+        label: '${v.round()} pt',
+        onChanged: (n) => setState(() => _dragging = n),
+        onChangeEnd: (n) {
+          setState(() => _dragging = null);
+          ThemePrefs.update((t) => t.copyWith(fontSize: n));
+        },
+      ),
+    );
+  }
+}
+
+/// A few of a palette's colours side by side.
+class _PaletteDots extends StatelessWidget {
+  final DampColors colors;
+
+  const _PaletteDots(this.colors);
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 44,
+    height: 32,
+    child: Stack(
+      children: [
+        for (final (i, col) in [
+          colors.sidebar,
+          colors.chat,
+          colors.accent,
+        ].indexed)
+          Positioned(
+            left: i * 11.0,
+            top: 4,
+            child: Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                color: col,
+                shape: BoxShape.circle,
+                border: Border.all(color: DampColors.of(context).muted),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }

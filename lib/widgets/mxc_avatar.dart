@@ -12,7 +12,8 @@ class MxcAvatar extends StatefulWidget {
   final String name;
   final double size;
 
-  /// Corner radius; null draws a circle.
+  /// Corner radius; null follows Settings › Appearance › Avatars (a
+  /// circle by default).
   final double? radius;
 
   const MxcAvatar({
@@ -68,6 +69,8 @@ class _MxcAvatarState extends State<MxcAvatar> {
       alignment: Alignment.center,
       child: Text(
         name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+        // Sized to the avatar, not to the text size setting.
+        textScaler: TextScaler.noScaling,
         style: TextStyle(
           color: Colors.white,
           fontWeight: FontWeight.w600,
@@ -97,7 +100,13 @@ class _MxcAvatarState extends State<MxcAvatar> {
               );
             },
           );
-    final radius = widget.radius;
+    final radius =
+        widget.radius ??
+        switch (DampStyle.of(context).avatarShape) {
+          AvatarShape.circle => null,
+          AvatarShape.rounded => widget.size * 0.25,
+          AvatarShape.square => widget.size * 0.08,
+        };
     return SizedBox.square(
       dimension: widget.size,
       child: radius == null

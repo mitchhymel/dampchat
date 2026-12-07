@@ -471,12 +471,12 @@ class _RoomTileState extends State<RoomTile> {
                             ),
                             if (!invite && hasOngoingCall(room)) ...[
                               const SizedBox(width: 6),
-                              const Tooltip(
+                              Tooltip(
                                 message: 'Video call in progress',
                                 child: Icon(
                                   Icons.videocam,
                                   size: 16,
-                                  color: Color(0xFF3BA55C),
+                                  color: DampColors.of(context).success,
                                 ),
                               ),
                             ],
@@ -600,8 +600,9 @@ class _UserCardState extends State<_UserCard> {
         top: false,
         left: false,
         right: false,
-        child: SizedBox(
-          height: 56,
+        // Grows with Settings › Appearance › Text size.
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
           child: FutureBuilder<Profile>(
             future: _profile,
             builder: (context, snap) {
