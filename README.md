@@ -139,6 +139,14 @@ rooms.
 - **Ctrl+/** (or Settings > Keyboard shortcuts) lists them all, along with
   the composer's formatting keys.
 
+### Desktop window
+
+- On Windows and Linux the app reopens where you left it: same position,
+  size and maximized state. If that spot is no longer on a connected
+  monitor, the window moves onto one. (On Linux under Wayland only the size
+  and maximized state come back, since Wayland doesn't let apps place
+  their own windows.)
+
 ### Notifications
 
 - Notifications follow your account's **Matrix push rules**, which

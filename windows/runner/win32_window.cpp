@@ -3,6 +3,9 @@
 #include <dwmapi.h>
 #include <flutter_windows.h>
 
+#include <algorithm>
+#include <cstdint>
+
 #include "resource.h"
 
 namespace {
@@ -51,6 +54,51 @@ void EnableFullDpiSupportIfAvailable(HWND hwnd) {
     enable_non_client_dpi_scaling(hwnd);
   }
   FreeLibrary(user32_module);
+}
+
+constexpr const wchar_t kPlacementRegKey[] = L"Software\\dampchat";
+constexpr const wchar_t kPlacementRegValue[] = L"Window";
+
+// What's saved between runs: bounds in physical screen pixels.
+struct SavedPlacement {
+  int32_t version;
+  int32_t left;
+  int32_t top;
+  int32_t right;
+  int32_t bottom;
+  int32_t maximized;
+};
+constexpr int32_t kPlacementVersion = 1;
+
+// Smallest window worth restoring; anything smaller is treated as junk.
+constexpr LONG kMinRestoredSize = 200;
+
+bool LoadPlacement(SavedPlacement* out) {
+  DWORD size = sizeof(*out);
+  if (RegGetValue(HKEY_CURRENT_USER, kPlacementRegKey, kPlacementRegValue,
+                  RRF_RT_REG_BINARY, nullptr, out, &size) != ERROR_SUCCESS ||
+      size != sizeof(*out) || out->version != kPlacementVersion) {
+    return false;
+  }
+  return out->right - out->left >= kMinRestoredSize &&
+         out->bottom - out->top >= kMinRestoredSize;
+}
+
+// Moves (and if needed shrinks) |rect| so it sits wholly inside the work
+// area of the monitor it overlaps most, or the nearest one if it is on
+// none (say the monitor it was on has been unplugged).
+RECT ClampToWorkArea(RECT rect) {
+  HMONITOR monitor = MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST);
+  MONITORINFO info = {sizeof(info)};
+  if (!GetMonitorInfo(monitor, &info)) {
+    return rect;
+  }
+  const RECT work = info.rcWork;
+  LONG width = (std::min)(rect.right - rect.left, work.right - work.left);
+  LONG height = (std::min)(rect.bottom - rect.top, work.bottom - work.top);
+  LONG left = (std::max)(work.left, (std::min)(rect.left, work.right - width));
+  LONG top = (std::max)(work.top, (std::min)(rect.top, work.bottom - height));
+  return RECT{left, top, left + width, top + height};
 }
 
 }  // namespace
@@ -134,10 +182,24 @@ bool Win32Window::Create(const std::wstring& title,
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
 
+  int x = Scale(origin.x, scale_factor);
+  int y = Scale(origin.y, scale_factor);
+  int width = Scale(size.width, scale_factor);
+  int height = Scale(size.height, scale_factor);
+
+  SavedPlacement saved;
+  if (remember_placement_ && LoadPlacement(&saved)) {
+    const RECT rect = ClampToWorkArea(
+        RECT{saved.left, saved.top, saved.right, saved.bottom});
+    x = rect.left;
+    y = rect.top;
+    width = rect.right - rect.left;
+    height = rect.bottom - rect.top;
+    start_maximized_ = saved.maximized != 0;
+  }
+
   HWND window = CreateWindow(
-      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
-      Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
-      Scale(size.width, scale_factor), Scale(size.height, scale_factor),
+      window_class, title.c_str(), WS_OVERLAPPEDWINDOW, x, y, width, height,
       nullptr, nullptr, GetModuleHandle(nullptr), this);
 
   if (!window) {
@@ -145,12 +207,14 @@ bool Win32Window::Create(const std::wstring& title,
   }
 
   UpdateTheme(window);
+  GetWindowRect(window, &normal_rect_);
 
   return OnCreate();
 }
 
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  return ShowWindow(window_handle_,
+                    start_maximized_ ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
 }
 
 // static
@@ -178,6 +242,19 @@ Win32Window::MessageHandler(HWND hwnd,
                             UINT const message,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
+  switch (message) {
+    case WM_MOVE:
+    case WM_SIZE:
+      TrackPlacement(hwnd);
+      break;
+    case WM_EXITSIZEMOVE:
+    case WM_CLOSE:
+      // Saved on close, and after each move or resize so a crash doesn't
+      // lose it. (By WM_DESTROY the window is already hidden.)
+      SavePlacement(hwnd);
+      break;
+  }
+
   switch (message) {
     case WM_DESTROY:
       window_handle_ = nullptr;
@@ -261,6 +338,41 @@ HWND Win32Window::GetHandle() {
 
 void Win32Window::SetQuitOnClose(bool quit_on_close) {
   quit_on_close_ = quit_on_close;
+}
+
+void Win32Window::SetRememberPlacement(bool remember) {
+  remember_placement_ = remember;
+}
+
+void Win32Window::TrackPlacement(HWND window) {
+  if (!IsWindowVisible(window) || IsIconic(window) || IsZoomed(window)) {
+    return;
+  }
+  GetWindowRect(window, &normal_rect_);
+}
+
+void Win32Window::SavePlacement(HWND window) {
+  if (!remember_placement_ || !IsWindowVisible(window)) {
+    return;
+  }
+  WINDOWPLACEMENT placement = {sizeof(placement)};
+  if (!GetWindowPlacement(window, &placement)) {
+    return;
+  }
+  // Minimized windows remember whether they were maximized before.
+  const bool maximized =
+      placement.showCmd == SW_SHOWMAXIMIZED ||
+      (placement.showCmd == SW_SHOWMINIMIZED &&
+       (placement.flags & WPF_RESTORETOMAXIMIZED));
+  const SavedPlacement saved = {kPlacementVersion,  normal_rect_.left,
+                                normal_rect_.top,   normal_rect_.right,
+                                normal_rect_.bottom, maximized ? 1 : 0};
+  if (saved.right - saved.left < kMinRestoredSize ||
+      saved.bottom - saved.top < kMinRestoredSize) {
+    return;
+  }
+  RegSetKeyValue(HKEY_CURRENT_USER, kPlacementRegKey, kPlacementRegValue,
+                 REG_BINARY, &saved, sizeof(saved));
 }
 
 bool Win32Window::OnCreate() {
