@@ -439,7 +439,9 @@ class _UserSheetState extends State<_UserSheet> {
                               : sessions == 0
                               ? 'No encryption sessions'
                               : 'Not verified',
-                          color: verified ? _verifiedGreen : null,
+                          color: verified
+                              ? DampColors.of(context).success
+                              : null,
                         ),
                       if (sessions != null && sessions > 0)
                         _Chip(
@@ -670,5 +672,3 @@ class _Action extends StatelessWidget {
     );
   }
 }
-
-const _verifiedGreen = Color(0xFF3BA55C);

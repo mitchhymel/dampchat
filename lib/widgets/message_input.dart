@@ -605,9 +605,8 @@ class _MessageInputState extends State<MessageInput> {
       controller
         ..mutedColor = c.muted
         ..codeBackground = c.rail
-        ..emojiColor = Theme.of(context).brightness == Brightness.dark
-            ? const Color(0xFFF0B429)
-            : const Color(0xFFB26A00)
+        ..linkColor = c.link
+        ..emojiColor = c.highlight
         // Rebuilt on each keystroke, like the suggestion row's packs.
         ..emotePacks = room == null
             ? const {}
@@ -668,7 +667,9 @@ class _MessageInputState extends State<MessageInput> {
         child: Container(
           decoration: BoxDecoration(
             color: c.input,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(
+              DampStyle.of(context).scaled(10),
+            ),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,

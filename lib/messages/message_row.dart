@@ -858,8 +858,8 @@ class _MessageCard extends StatelessWidget {
     final c = DampColors.of(context);
     // A step lighter than the chat background in dark mode (a step darker
     // in light mode), so each card stands out.
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final plain = dark ? c.selected : c.input;
+    final dark = c.isDark;
+    final plain = c.card;
     final base = tint == null
         ? plain
         : tintedCardFill(plain, tint!, c.text, c.muted);
@@ -874,7 +874,7 @@ class _MessageCard extends StatelessWidget {
         color: highlighted
             ? Color.alphaBlend(c.accent.withValues(alpha: 0.18), fill)
             : fill,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(DampStyle.of(context).scaled(10)),
         border: Border.all(
           color: highlighted
               ? c.accent.withValues(alpha: 0.5)
@@ -923,7 +923,7 @@ class _HoverToolbar extends StatelessWidget {
     return Material(
       color: c.sidebar,
       elevation: 2,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(DampStyle.of(context).scaled(8)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

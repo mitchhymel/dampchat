@@ -445,13 +445,11 @@ class _Renderer {
     );
   }
 
-  Color get linkColor => const Color(0xFF4EA8F0);
+  Color get linkColor => DampColors.of(context).link;
 
   /// Hidden spoiler block: near-black, so it stands out against the chat
   /// background and the card tints in both Flat and Cards styles.
-  Color get spoilerColor => Theme.of(context).brightness == Brightness.dark
-      ? const Color(0xFF07090A)
-      : const Color(0xFF2E353B);
+  Color get spoilerColor => DampColors.of(context).spoiler;
 
   GestureRecognizer? recognizerFor(_Fmt f) {
     final spoiler = f.spoiler;

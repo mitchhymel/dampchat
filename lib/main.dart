@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app.dart';
 import 'matrix/client_setup.dart';
 import 'notifications/notification_service.dart';
+import 'theme/theme_prefs.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,5 +24,7 @@ Future<void> main(List<String> args) async {
   await notifications.start(background: background);
   if (background) return;
 
+  // Read the saved theme first so the app doesn't flash the default one.
+  await ThemePrefs.load();
   runApp(DampchatApp(client: client));
 }

@@ -24,6 +24,7 @@ import '../messages/threads.dart';
 import '../messages/typing.dart';
 import '../messages/unread_divider.dart';
 import '../notifications/notification_actions.dart';
+import '../rooms/room_background.dart';
 import '../rooms/room_settings_page.dart';
 import '../settings/appearance_settings.dart';
 import '../settings/notification_settings.dart';
@@ -663,6 +664,9 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
                   ? const Center(child: CircularProgressIndicator())
                   : Stack(
                       children: [
+                        // The room's own background (or the default),
+                        // from account data: only this user sees it.
+                        Positioned.fill(child: RoomBackground(room: room)),
                         MessageList(
                           events: events,
                           scope: scope,
@@ -975,7 +979,7 @@ class _RoomHeader extends StatelessWidget {
                                 ? Icons.videocam
                                 : Icons.videocam_outlined,
                             iconColor: callMembers.isNotEmpty || ownCall != null
-                                ? const Color(0xFF3BA55C)
+                                ? DampColors.of(context).success
                                 : null,
                             label: ownCall != null
                                 ? 'Return to call'

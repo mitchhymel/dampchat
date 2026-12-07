@@ -139,10 +139,8 @@ class CallBanner extends StatelessWidget {
                   const SizedBox(width: 10),
                   FilledButton(
                     style: FilledButton.styleFrom(
-                      backgroundColor: inCall
-                          ? c.accent
-                          : const Color(0xFF3BA55C),
-                      foregroundColor: Colors.white,
+                      backgroundColor: inCall ? c.accent : c.success,
+                      foregroundColor: inCall ? c.onAccent : bestOn(c.success),
                       visualDensity: VisualDensity.compact,
                     ),
                     onPressed: canJoinCalls(room) || inCall

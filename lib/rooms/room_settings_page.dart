@@ -16,6 +16,7 @@ import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 import 'assign_role_page.dart';
 import 'member_colors.dart';
+import 'room_background.dart';
 import 'space_children.dart';
 
 /// Settings for one room, from the room state events the Matrix spec
@@ -452,6 +453,23 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
           if (!isSpace) ...[
             const SizedBox(height: 8),
             _NotificationLevelRow(room: room, onError: (e) => _snack('$e')),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.wallpaper_outlined),
+              title: const Text('Background'),
+              subtitle: Text(
+                ChatBackground.ofRoom(room).isNone
+                    ? 'Default · only you see this'
+                    : 'Custom · only you see this',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      ChatBackgroundPage(client: client, room: room),
+                ),
+              ),
+            ),
           ],
         ],
       ),
