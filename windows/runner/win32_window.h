@@ -55,6 +55,12 @@ class Win32Window {
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
+  // If true, the window's position, size and maximized state are saved
+  // (HKCU\Software\dampchat, value Window) when it moves, resizes or closes,
+  // and |Create| reopens it where it was, kept on a connected monitor.
+  // Call before |Create|.
+  void SetRememberPlacement(bool remember);
+
  protected:
   // Processes and route salient window messages for mouse handling,
   // size change and DPI. Delegates handling of these to member overloads that
@@ -90,7 +96,22 @@ class Win32Window {
   // Update the window frame's theme to match the system theme.
   static void UpdateTheme(HWND const window);
 
+  // Records the current normal (not maximized or minimized) bounds.
+  void TrackPlacement(HWND window);
+
+  // Writes the last normal bounds and maximized state to the registry.
+  void SavePlacement(HWND window);
+
   bool quit_on_close_ = false;
+
+  bool remember_placement_ = false;
+
+  // Whether |Show| should maximize (restored from the last run).
+  bool start_maximized_ = false;
+
+  // Bounds of the window when last neither maximized nor minimized, in
+  // physical screen pixels.
+  RECT normal_rect_ = {0, 0, 0, 0};
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

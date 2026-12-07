@@ -3,6 +3,9 @@
 #include <flutter_linux/flutter_linux.h>
 
 #include <cstring>
+#ifdef GDK_WINDOWING_WAYLAND
+#include <gdk/gdkwayland.h>
+#endif
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -10,9 +13,145 @@ struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
   FlMethodChannel* clipboard_channel;
+  // Last bounds while neither maximized nor fullscreen, in GDK (logical)
+  // pixels, and whether the window is maximized. Saved at shutdown.
+  gint x, y, width, height;
+  gboolean have_position;
+  gboolean maximized;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
+
+// Where the window's position, size and maximized state are kept between
+// runs: $XDG_CONFIG_HOME/dampchat/window.ini.
+static gchar* placement_path() {
+  return g_build_filename(g_get_user_config_dir(), "dampchat", "window.ini",
+                          nullptr);
+}
+
+// Smallest window worth restoring; anything smaller is treated as junk.
+static const gint kMinRestoredSize = 200;
+
+// Moves (and if needed shrinks) the rectangle so it sits wholly inside the
+// work area of a connected monitor: the one it overlaps most, or the
+// primary one if it is on none (say its monitor has been unplugged).
+static void clamp_to_work_area(GdkDisplay* display, gint* x, gint* y,
+                               gint* width, gint* height) {
+  GdkRectangle rect = {*x, *y, *width, *height};
+  GdkMonitor* best = nullptr;
+  gint best_area = 0;
+  for (int i = 0; i < gdk_display_get_n_monitors(display); i++) {
+    GdkMonitor* monitor = gdk_display_get_monitor(display, i);
+    GdkRectangle work, overlap;
+    gdk_monitor_get_workarea(monitor, &work);
+    if (gdk_rectangle_intersect(&rect, &work, &overlap) &&
+        overlap.width * overlap.height > best_area) {
+      best = monitor;
+      best_area = overlap.width * overlap.height;
+    }
+  }
+  if (best == nullptr) best = gdk_display_get_primary_monitor(display);
+  if (best == nullptr && gdk_display_get_n_monitors(display) > 0) {
+    best = gdk_display_get_monitor(display, 0);
+  }
+  if (best == nullptr) return;
+  GdkRectangle work;
+  gdk_monitor_get_workarea(best, &work);
+  *width = MIN(*width, work.width);
+  *height = MIN(*height, work.height);
+  *x = MAX(work.x, MIN(*x, work.x + work.width - *width));
+  *y = MAX(work.y, MIN(*y, work.y + work.height - *height));
+}
+
+// Applies the saved placement to |window| before it is first shown.
+// Wayland doesn't let apps place their windows, so only the size and
+// maximized state take effect there.
+static void restore_placement(MyApplication* self, GtkWindow* window) {
+  g_autofree gchar* path = placement_path();
+  g_autoptr(GKeyFile) file = g_key_file_new();
+  if (!g_key_file_load_from_file(file, path, G_KEY_FILE_NONE, nullptr)) {
+    return;
+  }
+  g_autoptr(GError) error = nullptr;
+  gint x = g_key_file_get_integer(file, "window", "x", &error);
+  gboolean have_position = error == nullptr;
+  g_clear_error(&error);
+  gint y = g_key_file_get_integer(file, "window", "y", &error);
+  have_position = have_position && error == nullptr;
+  g_clear_error(&error);
+  gint width = g_key_file_get_integer(file, "window", "width", nullptr);
+  gint height = g_key_file_get_integer(file, "window", "height", nullptr);
+  gboolean maximized =
+      g_key_file_get_boolean(file, "window", "maximized", nullptr);
+  if (width < kMinRestoredSize || height < kMinRestoredSize) return;
+
+  if (have_position) {
+    clamp_to_work_area(gtk_widget_get_display(GTK_WIDGET(window)), &x, &y,
+                       &width, &height);
+    gtk_window_move(window, x, y);
+  }
+  gtk_window_set_default_size(window, width, height);
+  if (maximized) gtk_window_maximize(window);
+
+  self->x = x;
+  self->y = y;
+  self->width = width;
+  self->height = height;
+  self->have_position = have_position;
+  self->maximized = maximized;
+}
+
+static void save_placement(MyApplication* self) {
+  if (self->width < kMinRestoredSize || self->height < kMinRestoredSize) {
+    return;
+  }
+  g_autoptr(GKeyFile) file = g_key_file_new();
+  if (self->have_position) {
+    g_key_file_set_integer(file, "window", "x", self->x);
+    g_key_file_set_integer(file, "window", "y", self->y);
+  }
+  g_key_file_set_integer(file, "window", "width", self->width);
+  g_key_file_set_integer(file, "window", "height", self->height);
+  g_key_file_set_boolean(file, "window", "maximized", self->maximized);
+  g_autofree gchar* path = placement_path();
+  g_autofree gchar* dir = g_path_get_dirname(path);
+  g_mkdir_with_parents(dir, 0700);
+  g_key_file_save_to_file(file, path, nullptr);
+}
+
+// Tracks the window's normal bounds as it moves and resizes.
+static gboolean configure_cb(GtkWidget* widget, GdkEventConfigure* event,
+                             MyApplication* self) {
+  GdkWindow* gdk_window = gtk_widget_get_window(widget);
+  GdkWindowState state =
+      gdk_window != nullptr ? gdk_window_get_state(gdk_window)
+                            : static_cast<GdkWindowState>(0);
+  if (state & (GDK_WINDOW_STATE_MAXIMIZED | GDK_WINDOW_STATE_FULLSCREEN |
+               GDK_WINDOW_STATE_TILED | GDK_WINDOW_STATE_ICONIFIED)) {
+    return FALSE;
+  }
+  GtkWindow* window = GTK_WINDOW(widget);
+  gtk_window_get_size(window, &self->width, &self->height);
+  gtk_window_get_position(window, &self->x, &self->y);
+  self->have_position = TRUE;
+#ifdef GDK_WINDOWING_WAYLAND
+  // Wayland reports 0,0 for every window; don't restore that.
+  if (GDK_IS_WAYLAND_DISPLAY(gtk_widget_get_display(widget))) {
+    self->have_position = FALSE;
+  }
+#endif
+  return FALSE;
+}
+
+static gboolean window_state_cb(GtkWidget* widget,
+                                GdkEventWindowState* event,
+                                MyApplication* self) {
+  if (event->changed_mask & GDK_WINDOW_STATE_MAXIMIZED) {
+    self->maximized =
+        (event->new_window_state & GDK_WINDOW_STATE_MAXIMIZED) != 0;
+  }
+  return FALSE;
+}
 
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
@@ -63,6 +202,11 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_default_size(window, 1280, 720);
+  // Reopen where the window was last time (first run: the size above).
+  restore_placement(self, window);
+  g_signal_connect(window, "configure-event", G_CALLBACK(configure_cb), self);
+  g_signal_connect(window, "window-state-event", G_CALLBACK(window_state_cb),
+                   self);
 
   // If you want to use a header bar, uncomment the following lines.
   // Header bars are commonly used in GNOME based desktop environments and
@@ -139,7 +283,8 @@ static void my_application_startup(GApplication* application) {
 
 // Implements GApplication::shutdown.
 static void my_application_shutdown(GApplication* application) {
-  // MyApplication* self = MY_APPLICATION(object);
+  MyApplication* self = MY_APPLICATION(application);
+  save_placement(self);
 
   // Perform any actions required at application shutdown.
 
