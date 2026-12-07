@@ -35,6 +35,11 @@ class FlutterWindow : public Win32Window {
   // copies images to it, which Flutter's own clipboard API can't.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       clipboard_channel_;
+
+  // dampchat/app: closeWindow closes the window the normal way (so the
+  // window placement is saved) before an update installs.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      app_channel_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

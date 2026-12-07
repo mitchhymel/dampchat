@@ -201,6 +201,15 @@ All in Settings > Appearance, saved on the device unless noted:
   and maximized state come back, since Wayland doesn't let apps place
   their own windows.)
 
+### Windows installer and updates
+
+- Release builds include a Windows **installer** (per user, no admin
+  prompt, Start menu entry).
+- Installed copies **update themselves**: they check GitHub Releases every
+  few hours, ask, then download, install and reopen the new version.
+  Settings > App info > Updates has **Check now** and an automatic-check
+  switch. See [docs/releases.md](docs/releases.md#windows-installer-and-updates).
+
 ### Notifications
 
 - Notifications follow your account's **Matrix push rules**, which
@@ -231,6 +240,8 @@ including the Sygnal push gateway in [deploy/sygnal](deploy/sygnal).
 - Background push on Windows and web (they only notify while the app is
   running), and push for unsigned (sideloaded) iOS builds.
 - QR code verification (emoji verification works).
+- Code signing for the Windows installer (SmartScreen warns on the first
+  install).
 - Screen sharing from iOS (it needs a broadcast upload extension) and from
   mobile browsers (they can't capture the screen). iOS can still watch.
 - Pasting copied files (not images) on iOS, Android and Linux, and dropping

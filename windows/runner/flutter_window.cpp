@@ -284,6 +284,22 @@ bool FlutterWindow::OnCreate() {
           result->NotImplemented();
         }
       });
+  app_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "dampchat/app",
+          &flutter::StandardMethodCodec::GetInstance());
+  app_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() == "closeWindow") {
+          // Posted, so the reply reaches Dart before the window goes.
+          ::PostMessage(GetHandle(), WM_CLOSE, 0, 0);
+          result->Success();
+        } else {
+          result->NotImplemented();
+        }
+      });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -300,6 +316,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   clipboard_channel_ = nullptr;
+  app_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
