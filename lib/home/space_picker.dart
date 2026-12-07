@@ -35,7 +35,12 @@ class SpacePickerHeader extends StatelessWidget {
   final bool threadsShown;
   final VoidCallback? onToggleThreads;
 
+  /// The collapsed sidebar's header: only the space's avatar, which opens
+  /// the switcher.
+  final bool collapsed;
+
   const SpacePickerHeader({
+    this.collapsed = false,
     required this.client,
     required this.spaceId,
     required this.onSelect,
@@ -117,7 +122,7 @@ class SpacePickerHeader extends StatelessWidget {
         value: _home,
         selected: spaceId == null,
         unread: _homeUnread(),
-        leading: _HomeIcon(size: 32),
+        leading: HomeSpaceIcon(size: 32),
         label: 'Home',
         sublabel: 'Direct messages and other rooms',
       ),
@@ -177,7 +182,7 @@ class SpacePickerHeader extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (space == null)
-            const _HomeIcon(size: 32)
+            const HomeSpaceIcon(size: 32)
           else
             MxcAvatar(
               client: client,
@@ -216,6 +221,38 @@ class SpacePickerHeader extends StatelessWidget {
         ],
       ),
     );
+
+    if (collapsed) {
+      return Container(
+        height: 56,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: c.divider)),
+        ),
+        child: PopupMenuButton<String>(
+          tooltip: '$title: switch space',
+          position: PopupMenuPosition.under,
+          color: c.sidebar,
+          constraints: menuConstraints,
+          onSelected: (v) => _onPicked(context, v),
+          itemBuilder: items,
+          child: Badge(
+            isLabelVisible: elsewhereUnread,
+            backgroundColor: c.accent,
+            smallSize: 9,
+            child: space == null
+                ? const HomeSpaceIcon(size: 40)
+                : MxcAvatar(
+                    client: client,
+                    mxc: space.avatar,
+                    name: title,
+                    size: 40,
+                    radius: 11,
+                  ),
+          ),
+        ),
+      );
+    }
 
     return Container(
       height: 56,
@@ -352,10 +389,11 @@ class SpacePickerHeader extends StatelessWidget {
   }
 }
 
-class _HomeIcon extends StatelessWidget {
+/// Home's stand-in avatar: the app's drop on the accent colour.
+class HomeSpaceIcon extends StatelessWidget {
   final double size;
 
-  const _HomeIcon({required this.size});
+  const HomeSpaceIcon({required this.size, super.key});
 
   @override
   Widget build(BuildContext context) {
