@@ -11,6 +11,7 @@ void main() {
         {
           'name': 'dampchat-v1.2.3-build.456789-windows-x64-setup.exe',
           'browser_download_url': 'https://example.com/setup.exe',
+          'url': 'https://api.github.com/repos/o/r/releases/assets/7',
           'size': 1234,
           'digest': 'sha256:ABCDEF',
         },
@@ -19,6 +20,10 @@ void main() {
     expect(release.version, '1.2.3');
     expect(release.build, 456789);
     expect(release.setupUrl, Uri.parse('https://example.com/setup.exe'));
+    expect(
+      release.setupApiUrl,
+      Uri.parse('https://api.github.com/repos/o/r/releases/assets/7'),
+    );
     expect(release.setupSize, 1234);
     expect(release.setupSha256, 'abcdef');
   });

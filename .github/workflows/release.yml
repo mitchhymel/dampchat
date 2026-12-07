@@ -112,7 +112,6 @@ jobs:
     # Publish whatever built, so one broken platform doesn't hold back the rest.
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     uses: ./.github/workflows/publish-release.yml
-    secrets: inherit
     permissions:
       contents: write
     with:

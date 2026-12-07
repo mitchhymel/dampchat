@@ -36,9 +36,10 @@ env:
   KLIPY_API_KEY: ${{ secrets.KLIPY_API_KEY }}
   PUSH_GATEWAY_URL: ${{ vars.PUSH_GATEWAY_URL }}
   LIVEKIT_SERVICE_URL: ${{ vars.LIVEKIT_SERVICE_URL }}
-  # owner/repo whose GitHub Releases the app checks for updates. Empty: this
-  # repo. See docs/releases.md > Windows installer and updates.
-  UPDATE_REPO: ${{ vars.UPDATE_REPO || github.repository }}
+  # The app's updater reads this repo's releases with this read-only token
+  # (the repo is private). See docs/releases.md > Windows installer and updates.
+  UPDATE_REPO: ${{ github.repository }}
+  UPDATE_TOKEN: ${{ secrets.UPDATE_TOKEN }}
 
 defaults:
   run:
@@ -68,13 +69,17 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Build
         run: |
+          if [ -z "$UPDATE_TOKEN" ]; then
+            echo "::warning::UPDATE_TOKEN secret not set: this build can't check for updates (the repo is private)."
+          fi
           flutter build windows --release \
             --build-name=${{ steps.version.outputs.name }} \
             --build-number=${{ steps.version.outputs.number }} \
             --dart-define=KLIPY_API_KEY="$KLIPY_API_KEY" \
             --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL" \
             --dart-define=LIVEKIT_SERVICE_URL="$LIVEKIT_SERVICE_URL" \
-            --dart-define=UPDATE_REPO="$UPDATE_REPO"
+            --dart-define=UPDATE_REPO="$UPDATE_REPO" \
+            --dart-define=UPDATE_TOKEN="$UPDATE_TOKEN"
       # Ship the Visual C++ runtime next to the exe, so PCs without the
       # VC++ Redistributable can still start the app.
       - name: Add Visual C++ runtime

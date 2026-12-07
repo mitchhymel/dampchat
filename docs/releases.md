@@ -368,25 +368,27 @@ opens the new version. Chats, keys and settings aren't in the install
 folder, so they're kept (and kept on uninstall too). A downloaded update
 doesn't trigger SmartScreen; only the first manual install does.
 
-**Where the app looks.** It reads
-`https://api.github.com/repos/<UPDATE_REPO>/releases/latest` without
-signing in, so `UPDATE_REPO` must be a **public** repo. It's a variable in
-the "Release" environment and is baked into the build; unset, it's this
-repo, which only works if this repo is public. To keep this repo private,
-publish copies of each release to a public one:
+**Update token (needed while the repo is private).** The app reads
+`https://api.github.com/repos/mitchhymel/dampchat/releases/latest`, which
+a private repo only answers with a token. CI bakes a read-only token into
+the Windows build from the `UPDATE_TOKEN` secret (without it the build
+still works, with a warning, but can't check for updates):
 
-1. Create a public repo, for example `dampchat-releases`, and tick **Add a
-   README** (a release needs at least one commit to tag).
-2. Make a fine-grained token (**GitHub Settings > Developer settings >
-   Personal access tokens > Fine-grained tokens**): only that repo,
-   **Contents: Read and write**. Pick an expiry you'll remember to renew.
-3. In this repo's "Release" environment add the variable `UPDATE_REPO` =
-   `<owner>/dampchat-releases` and the secret `RELEASES_REPO_TOKEN` = the
-   token.
+1. **GitHub Settings > Developer settings > Personal access tokens >
+   Fine-grained tokens > Generate new token.**
+2. **Repository access:** Only select repositories > `dampchat`.
+   **Permissions:** Repository > **Contents: Read-only** (Metadata:
+   Read-only is added automatically). Nothing else.
+3. Expiration: as long as GitHub allows. When it expires, installed copies
+   can't see new versions, so make a new one before then, run a release,
+   and install that one by hand.
+4. In this repo's "Release" environment add the secret `UPDATE_TOKEN`.
 
-Both release workflows then publish every file to that repo too. Builds
-made before `UPDATE_REPO` was set look in the old place, so install the
-first build after setting it by hand.
+Anyone with the installer can pull the token out of `dampchat.exe` and
+use it to read this repo's code and releases (nothing more: it can't
+write). That was the accepted trade-off. If the token leaks somewhere it
+shouldn't, revoke it and make a new one; copies built with the old token
+then need a manual reinstall.
 
 **Code signing.** The installer and exe are unsigned. Signing them (for
 example with Azure Trusted Signing, about $10 a month) would remove the

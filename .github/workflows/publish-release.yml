@@ -31,8 +31,6 @@ jobs:
   release:
     name: Publish GitHub Release
     runs-on: ubuntu-latest
-    # For the optional public releases repo (UPDATE_REPO, RELEASES_REPO_TOKEN).
-    environment: Release
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -64,26 +62,3 @@ jobs:
             --target "$SHA" \
             --title "dampchat ${NAME} (build ${NUMBER})" \
             --notes "$notes"
-      # The app's Windows updater reads releases anonymously, which a private
-      # repo doesn't allow. When the UPDATE_REPO variable names another
-      # (public) repo, publish the same files there too, using the
-      # RELEASES_REPO_TOKEN secret (fine-grained token, Contents: read and
-      # write on that repo). See docs/releases.md > Windows installer and updates.
-      - name: Copy release to the updates repo
-        if: ${{ vars.UPDATE_REPO != '' && vars.UPDATE_REPO != github.repository }}
-        env:
-          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
-          UPDATE_REPO: ${{ vars.UPDATE_REPO }}
-          TAG: ${{ inputs.tag }}
-          SHA: ${{ inputs.sha }}
-          NAME: ${{ inputs.name }}
-          NUMBER: ${{ inputs.number }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::UPDATE_REPO is set but the RELEASES_REPO_TOKEN secret isn't, so the release wasn't copied to $UPDATE_REPO."
-            exit 0
-          fi
-          gh release create "$TAG" dist/* \
-            --repo "$UPDATE_REPO" \
-            --title "dampchat ${NAME} (build ${NUMBER})" \
-            --notes "dampchat ${NAME} (build ${NUMBER}), built from ${SHA::7}."

@@ -24,8 +24,10 @@ class AppRelease {
   /// The release's page on GitHub.
   final Uri pageUrl;
 
-  /// The Windows installer asset, if the release has one.
+  /// The Windows installer asset, if the release has one: its public
+  /// download link, and its API link (works with a token on a private repo).
   final Uri? setupUrl;
+  final Uri? setupApiUrl;
   final String? setupName;
   final int? setupSize;
 
@@ -37,6 +39,7 @@ class AppRelease {
     required this.build,
     required this.pageUrl,
     this.setupUrl,
+    this.setupApiUrl,
     this.setupName,
     this.setupSize,
     this.setupSha256,
@@ -71,12 +74,20 @@ class AppUpdater extends ChangeNotifier {
 
   static final instance = AppUpdater._();
 
-  /// owner/repo whose releases are checked. CI passes the `UPDATE_REPO`
-  /// variable; it must be public (or the API answers 404 without a token).
+  /// owner/repo whose releases are checked (CI passes its own repo).
   static const repo = String.fromEnvironment(
     'UPDATE_REPO',
     defaultValue: 'mitchhymel/dampchat',
   );
+
+  /// Read-only GitHub token (CI secret `UPDATE_TOKEN`), needed because the
+  /// repo is private. Empty: releases are read anonymously.
+  static const _token = String.fromEnvironment('UPDATE_TOKEN');
+
+  static Map<String, String> get _apiHeaders => {
+    'X-GitHub-Api-Version': '2022-11-28',
+    if (_token.isNotEmpty) 'Authorization': 'Bearer $_token',
+  };
 
   static const _autoCheckKey = 'updates.auto_check';
   static const _skippedKey = 'updates.skipped_build';
@@ -194,15 +205,22 @@ class AppUpdater extends ChangeNotifier {
     final response = await http
         .get(
           Uri.https('api.github.com', '/repos/$repo/releases/latest'),
-          headers: {
-            'Accept': 'application/vnd.github+json',
-            'X-GitHub-Api-Version': '2022-11-28',
-          },
+          headers: {'Accept': 'application/vnd.github+json', ..._apiHeaders},
         )
         .timeout(const Duration(seconds: 30));
+    if (response.statusCode == 401) {
+      throw const UpdateException(
+        "This build's update token was rejected (expired or revoked). "
+        'Install a newer version from GitHub by hand.',
+      );
+    }
     if (response.statusCode == 404) {
       throw UpdateException(
-        "Couldn't find releases for $repo (it has none yet, or it's private).",
+        _token.isEmpty
+            ? "Couldn't find releases for $repo (it's private and this "
+                  "build has no update token, or it has no releases yet)."
+            : "Couldn't find releases for $repo (none yet, or the update "
+                  "token can't read it).",
       );
     }
     if (response.statusCode != 200) {
@@ -224,11 +242,13 @@ class AppUpdater extends ChangeNotifier {
     }
     final digest = setup?['digest'] as String?;
     final url = setup?['browser_download_url'] as String?;
+    final apiUrl = setup?['url'] as String?;
     return AppRelease(
       version: match.group(1)!,
       build: int.parse(match.group(2)!),
       pageUrl: Uri.parse(json['html_url'] as String? ?? ''),
       setupUrl: url == null ? null : Uri.parse(url),
+      setupApiUrl: apiUrl == null ? null : Uri.parse(apiUrl),
       setupName: setup?['name'] as String?,
       setupSize: setup?['size'] as int?,
       setupSha256: digest != null && digest.startsWith('sha256:')
@@ -251,7 +271,7 @@ class AppUpdater extends ChangeNotifier {
     notifyListeners();
     final File file;
     try {
-      file = await _download(url, release);
+      file = await _download(release);
     } catch (e) {
       _fail('Download failed: $e');
     }
@@ -279,7 +299,7 @@ class AppUpdater extends ChangeNotifier {
     }
   }
 
-  Future<File> _download(Uri url, AppRelease release) async {
+  Future<File> _download(AppRelease release) async {
     final dir = Directory(
       p.join((await getTemporaryDirectory()).path, 'dampchat-update'),
     );
@@ -289,7 +309,7 @@ class AppUpdater extends ChangeNotifier {
 
     final client = http.Client();
     try {
-      final response = await client.send(http.Request('GET', url));
+      final response = await client.send(await _assetRequest(client, release));
       if (response.statusCode != 200) {
         throw UpdateException('GitHub answered ${response.statusCode}.');
       }
@@ -321,6 +341,29 @@ class AppUpdater extends ChangeNotifier {
     } finally {
       client.close();
     }
+  }
+
+  /// The request that downloads the installer. With a token, asks the API
+  /// for the asset; it redirects to a short-lived signed link, which is
+  /// fetched without the token (the storage host rejects extra auth).
+  Future<http.Request> _assetRequest(
+    http.Client client,
+    AppRelease release,
+  ) async {
+    final apiUrl = release.setupApiUrl;
+    if (_token.isEmpty || apiUrl == null) {
+      return http.Request('GET', release.setupUrl!);
+    }
+    final request = http.Request('GET', apiUrl)
+      ..followRedirects = false
+      ..headers.addAll({'Accept': 'application/octet-stream', ..._apiHeaders});
+    final response = await client.send(request);
+    await response.stream.drain<void>();
+    final location = response.headers['location'];
+    if (response.isRedirect && location != null) {
+      return http.Request('GET', apiUrl.resolve(location));
+    }
+    throw UpdateException('GitHub answered ${response.statusCode}.');
   }
 
   Never _fail(String message) {
