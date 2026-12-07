@@ -15,7 +15,7 @@ import '../media/linked_gif.dart';
 import '../media/message_media.dart';
 import '../media/music_card.dart';
 import '../media/music_links.dart';
-import '../media/tweet_card.dart';
+import '../media/tweet_embed_card.dart';
 import '../media/tweet_links.dart';
 import '../media/youtube_card.dart';
 import '../media/youtube_links.dart';
@@ -812,7 +812,7 @@ class TextWithGifs extends StatelessWidget {
             for (final m in music) MusicCard(key: ValueKey(m.url), link: m),
             for (final v in videos) YoutubeCard(key: ValueKey(v.url), link: v),
             for (final t in tweets)
-              TweetCard(
+              TweetEmbedCard(
                 key: ValueKey('tweet ${t.id}'),
                 link: t,
                 autoplayGifs: prefs.autoplayGifs,
