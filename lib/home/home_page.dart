@@ -19,6 +19,8 @@ import '../theme/dampchat_theme.dart';
 import '../widgets/new_chat_dialog.dart';
 import 'member_panel.dart';
 import 'room_list_panel.dart';
+import 'sidebar_prefs.dart';
+import 'sidebar_resize_handle.dart';
 import 'spaces.dart';
 
 /// Below this width the rail and room list move into a drawer.
@@ -26,9 +28,6 @@ const _narrowWidth = 700.0;
 
 /// From this width the member list sits inline instead of in a drawer.
 const _wideWidth = 1100.0;
-
-/// Width of the room list beside the chat on wide screens.
-const _listWidth = 340.0;
 
 /// The signed-in layout. Wide screens show the space rail, the selected
 /// space's room list, the chat and the member list side by side. Phones show
@@ -75,6 +74,7 @@ class _HomePageState extends State<HomePage> {
     // Tapping a notification opens its room.
     _openRoomSub = _notifications.openRoomRequests.listen(_openRoomById);
     _restoreLastSpace();
+    SidebarPrefs.load();
     FocusManager.instance.addEarlyKeyEventHandler(_onKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final pending = _notifications.takePendingRoom();
@@ -193,6 +193,11 @@ class _HomePageState extends State<HomePage> {
       shift: true,
     ): () =>
         _stepRoom(1, unreadOnly: true),
+    primaryShortcut(LogicalKeyboardKey.keyD, shift: true): () {
+      if (MediaQuery.sizeOf(context).width < _narrowWidth) return false;
+      _toggleSidebar();
+      return true;
+    },
     const SingleActivator(LogicalKeyboardKey.escape): _escapeKey,
     const SingleActivator(LogicalKeyboardKey.escape, shift: true): () {
       _markListRead();
@@ -468,19 +473,25 @@ class _HomePageState extends State<HomePage> {
     _scaffoldKey.currentState?.closeDrawer();
   }
 
-  Widget _roomList() => RoomListPanel(
-    client: client,
-    spaceId: _spaceId,
-    selectedRoomId: _roomId,
-    onOpen: _openRoom,
-    onOpenThread: _openThread,
-    onNewChat: _newChat,
-    onOpenSettings: _openSettings,
-    onSearch: _openSearch,
-    onSelectSpace: _selectSpace,
-    onLeft: _leftRoom,
-    banner: EncryptionBanner(client: client, onTap: _openEncryption),
-  );
+  void _toggleSidebar() =>
+      SidebarPrefs.setCollapsed(!SidebarPrefs.collapsed.value);
+
+  Widget _roomList({bool collapsed = false, bool collapsible = false}) =>
+      RoomListPanel(
+        collapsed: collapsed,
+        onToggleCollapsed: collapsible ? _toggleSidebar : null,
+        client: client,
+        spaceId: _spaceId,
+        selectedRoomId: _roomId,
+        onOpen: _openRoom,
+        onOpenThread: _openThread,
+        onNewChat: _newChat,
+        onOpenSettings: _openSettings,
+        onSearch: _openSearch,
+        onSelectSpace: _selectSpace,
+        onLeft: _leftRoom,
+        banner: EncryptionBanner(client: client, onTap: _openEncryption),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -502,14 +513,14 @@ class _HomePageState extends State<HomePage> {
           builder: (context, constraints) {
             final width = constraints.maxWidth;
             if (width < _narrowWidth) return _buildNarrow(room, width);
-            return _buildWide(room, width >= _wideWidth);
+            return _buildWide(room, width >= _wideWidth, width);
           },
         );
       },
     );
   }
 
-  Widget _buildWide(Room? room, bool inlineMembers) {
+  Widget _buildWide(Room? room, bool inlineMembers, double windowWidth) {
     final c = DampColors.of(context);
     return Scaffold(
       key: _scaffoldKey,
@@ -523,7 +534,32 @@ class _HomePageState extends State<HomePage> {
           : null,
       body: Row(
         children: [
-          SizedBox(width: _listWidth, child: _roomList()),
+          ListenableBuilder(
+            listenable: Listenable.merge([
+              SidebarPrefs.width,
+              SidebarPrefs.collapsed,
+            ]),
+            builder: (context, _) {
+              final collapsed = SidebarPrefs.collapsed.value;
+              final maxWidth = SidebarPrefs.maxFor(windowWidth);
+              final width = collapsed
+                  ? SidebarPrefs.railWidth
+                  : SidebarPrefs.width.value.clamp(
+                      SidebarPrefs.minWidth,
+                      maxWidth,
+                    );
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: width,
+                    child: _roomList(collapsed: collapsed, collapsible: true),
+                  ),
+                  SidebarResizeHandle(width: width, maxWidth: maxWidth),
+                ],
+              );
+            },
+          ),
           Expanded(
             child: room == null
                 ? const _NoRoomSelected()

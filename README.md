@@ -33,6 +33,13 @@ rooms.
 - **Room list** sorted by latest activity, with invites and favourites on
   top, unread counts, a "New" line at the first unread message, and an
   optional list of a space's **threads** alongside its rooms.
+- **Resizable, collapsible sidebar** on desktop and tablets: drag the edge
+  between the room list and the chat to resize it (double-click resets),
+  or collapse it to a rail of room avatars with unread badges and name
+  tooltips (button by Settings, Ctrl+Shift+D, or drag it closed); the
+  rail's space menu also holds search, space settings and the threads
+  toggle. Width and
+  collapsed state are remembered per device.
 - **Room actions** (long-press or right-click): favourite, mark as read or
   unread, notification level, room settings, accept or decline invites,
   leave.
@@ -136,8 +143,8 @@ rooms.
 - **Esc** marks the room read and jumps to the newest message;
   **Shift+Esc** marks every room in the space read.
 - **Ctrl+F** searches the room, **Ctrl+Shift+F** all chats, **Ctrl+,**
-  opens Settings, **Ctrl+Shift+U** uploads a file, and typing anywhere
-  starts a message.
+  opens Settings, **Ctrl+Shift+U** uploads a file, **Ctrl+Shift+D**
+  collapses or expands the room list, and typing anywhere starts a message.
 - **Ctrl+/** (or Settings > Keyboard shortcuts) lists them all, along with
   the composer's formatting keys.
 

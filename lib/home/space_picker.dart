@@ -10,6 +10,9 @@ const _home = '';
 const _create = '+create';
 const _join = '+join';
 const _newChat = '+chat';
+const _search = '+search';
+const _spaceSettings = '+settings';
+const _threads = '+threads';
 
 /// The room list's header: the selected space's avatar and name, which open
 /// its settings. Beside them, a chevron button opens a menu to switch to Home
@@ -35,7 +38,12 @@ class SpacePickerHeader extends StatelessWidget {
   final bool threadsShown;
   final VoidCallback? onToggleThreads;
 
+  /// The collapsed sidebar's header: only the space's avatar, which opens
+  /// the switcher.
+  final bool collapsed;
+
   const SpacePickerHeader({
+    this.collapsed = false,
     required this.client,
     required this.spaceId,
     required this.onSelect,
@@ -89,6 +97,13 @@ class SpacePickerHeader extends StatelessWidget {
         if (id != null) onSelect(id);
       case _newChat:
         onNewChat();
+      case _search:
+        onSearch();
+      case _spaceSettings:
+        final space = spaceId == null ? null : client.getRoomById(spaceId!);
+        if (space != null) onOpenSpaceSettings(space);
+      case _threads:
+        onToggleThreads?.call();
       default:
         onSelect(value);
     }
@@ -112,12 +127,29 @@ class SpacePickerHeader extends StatelessWidget {
 
     const menuConstraints = BoxConstraints(minWidth: 280, maxWidth: 340);
     List<PopupMenuEntry<String>> items(BuildContext _) => [
+      // The collapsed rail has no room for the header's buttons, so its
+      // menu carries them.
+      if (collapsed) ...[
+        _action(context, _search, Icons.search, 'Search messages'),
+        if (space != null)
+          _action(context, _spaceSettings, Icons.settings, 'Space settings'),
+        if (space != null && onToggleThreads != null)
+          _action(
+            context,
+            _threads,
+            threadsShown ? Icons.forum : Icons.forum_outlined,
+            threadsShown
+                ? 'Hide threads in room list'
+                : 'Show threads in room list',
+          ),
+        const PopupMenuDivider(),
+      ],
       _item(
         context,
         value: _home,
         selected: spaceId == null,
         unread: _homeUnread(),
-        leading: _HomeIcon(size: 32),
+        leading: HomeSpaceIcon(size: 32),
         label: 'Home',
         sublabel: 'Direct messages and other rooms',
       ),
@@ -177,7 +209,7 @@ class SpacePickerHeader extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (space == null)
-            const _HomeIcon(size: 32)
+            const HomeSpaceIcon(size: 32)
           else
             MxcAvatar(
               client: client,
@@ -216,6 +248,38 @@ class SpacePickerHeader extends StatelessWidget {
         ],
       ),
     );
+
+    if (collapsed) {
+      return Container(
+        height: 56,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: c.divider)),
+        ),
+        child: PopupMenuButton<String>(
+          tooltip: '$title: switch space',
+          position: PopupMenuPosition.under,
+          color: c.sidebar,
+          constraints: menuConstraints,
+          onSelected: (v) => _onPicked(context, v),
+          itemBuilder: items,
+          child: Badge(
+            isLabelVisible: elsewhereUnread,
+            backgroundColor: c.accent,
+            smallSize: 9,
+            child: space == null
+                ? const HomeSpaceIcon(size: 40)
+                : MxcAvatar(
+                    client: client,
+                    mxc: space.avatar,
+                    name: title,
+                    size: 40,
+                    radius: 11,
+                  ),
+          ),
+        ),
+      );
+    }
 
     return Container(
       height: 56,
@@ -286,6 +350,21 @@ class SpacePickerHeader extends StatelessWidget {
     );
   }
 
+  PopupMenuItem<String> _action(
+    BuildContext context,
+    String value,
+    IconData icon,
+    String label,
+  ) => PopupMenuItem(
+    value: value,
+    child: ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon, color: DampColors.of(context).muted),
+      title: Text(label),
+    ),
+  );
+
   PopupMenuItem<String> _item(
     BuildContext context, {
     required String value,
@@ -352,10 +431,11 @@ class SpacePickerHeader extends StatelessWidget {
   }
 }
 
-class _HomeIcon extends StatelessWidget {
+/// Home's stand-in avatar: the app's drop on the accent colour.
+class HomeSpaceIcon extends StatelessWidget {
   final double size;
 
-  const _HomeIcon({required this.size});
+  const HomeSpaceIcon({required this.size, super.key});
 
   @override
   Widget build(BuildContext context) {

@@ -39,7 +39,15 @@ class RoomListPanel extends StatelessWidget {
   /// under the phone's status bar.
   final Widget? banner;
 
+  /// Shows only room avatars in a narrow rail (wide layouts).
+  final bool collapsed;
+
+  /// Collapses or expands the sidebar; null where it can't (phones).
+  final VoidCallback? onToggleCollapsed;
+
   const RoomListPanel({
+    this.collapsed = false,
+    this.onToggleCollapsed,
     required this.client,
     required this.spaceId,
     required this.selectedRoomId,
@@ -106,6 +114,7 @@ class RoomListPanel extends StatelessWidget {
   );
 
   Widget _build(BuildContext context, bool showThreads) {
+    if (collapsed) return _buildRail(context, showThreads);
     final c = DampColors.of(context);
     final space = spaceId == null ? null : client.getRoomById(spaceId!);
     final rooms = roomsFor(client, space);
@@ -193,7 +202,94 @@ class RoomListPanel extends StatelessWidget {
                     },
                   ),
           ),
-          _UserCard(client: client, onOpenSettings: onOpenSettings),
+          _UserCard(
+            client: client,
+            onOpenSettings: onOpenSettings,
+            onCollapse: onToggleCollapsed,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The collapsed sidebar: the space switcher, then one avatar per room
+  /// with its unread badge, then expand and settings.
+  Widget _buildRail(BuildContext context, bool showThreads) {
+    final c = DampColors.of(context);
+    final space = spaceId == null ? null : client.getRoomById(spaceId!);
+    final rooms = sortedRooms(client, space);
+    return Container(
+      color: c.sidebar,
+      child: Column(
+        children: [
+          SafeArea(
+            bottom: false,
+            left: false,
+            right: false,
+            child: SpacePickerHeader(
+              collapsed: true,
+              client: client,
+              spaceId: space?.id,
+              onSelect: onSelectSpace,
+              threadsShown: showThreads,
+              onToggleThreads: () =>
+                  AppearancePrefs.setShowSpaceThreads(!showThreads),
+              onNewChat: onNewChat,
+              onSearch: onSearch,
+              onOpenSpaceSettings: (space) =>
+                  _openSpaceSettings(context, space),
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              key: PageStorageKey('rail:${space?.id ?? 'home'}'),
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              itemCount: rooms.length,
+              itemBuilder: (context, i) {
+                final room = rooms[i];
+                return RoomRailTile(
+                  key: ValueKey(room.id),
+                  room: room,
+                  selected: room.id == selectedRoomId,
+                  onTap: () => onOpen(room),
+                  onLongPress: () => showRoomActionsSheet(
+                    context,
+                    room,
+                    onOpen: () => onOpen(room),
+                    onLeft: () => onLeft(room),
+                  ),
+                );
+              },
+            ),
+          ),
+          Container(
+            color: c.rail.withValues(alpha: 0.55),
+            child: SafeArea(
+              top: false,
+              left: false,
+              right: false,
+              child: Column(
+                children: [
+                  if (onToggleCollapsed != null)
+                    IconButton(
+                      tooltip: 'Expand sidebar',
+                      icon: Icon(
+                        Icons.keyboard_double_arrow_right,
+                        color: c.muted,
+                        size: 22,
+                      ),
+                      onPressed: onToggleCollapsed,
+                    ),
+                  IconButton(
+                    tooltip: 'Settings',
+                    icon: Icon(Icons.settings, size: 20, color: c.muted),
+                    onPressed: onOpenSettings,
+                  ),
+                  const SizedBox(height: 4),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -399,7 +495,7 @@ class _RoomTileState extends State<RoomTile> {
                               ),
                             ] else if (count > 0) ...[
                               const SizedBox(width: 6),
-                              _CountBadge(
+                              CountBadge(
                                 count: count,
                                 color: badgeColor,
                                 textColor: badgeColor == c.accent
@@ -432,12 +528,14 @@ class _RoomTileState extends State<RoomTile> {
   }
 }
 
-class _CountBadge extends StatelessWidget {
+/// A room's unread count pill.
+class CountBadge extends StatelessWidget {
   final int count;
   final Color color;
   final Color textColor;
 
-  const _CountBadge({
+  const CountBadge({
+    super.key,
     required this.count,
     required this.color,
     required this.textColor,
@@ -470,8 +568,13 @@ class _CountBadge extends StatelessWidget {
 class _UserCard extends StatefulWidget {
   final Client client;
   final VoidCallback onOpenSettings;
+  final VoidCallback? onCollapse;
 
-  const _UserCard({required this.client, required this.onOpenSettings});
+  const _UserCard({
+    required this.client,
+    required this.onOpenSettings,
+    this.onCollapse,
+  });
 
   @override
   State<_UserCard> createState() => _UserCardState();
@@ -537,10 +640,152 @@ class _UserCardState extends State<_UserCard> {
                     icon: Icon(Icons.settings, size: 20, color: c.muted),
                     onPressed: widget.onOpenSettings,
                   ),
+                  if (widget.onCollapse != null)
+                    IconButton(
+                      tooltip: 'Collapse sidebar',
+                      icon: Icon(
+                        Icons.keyboard_double_arrow_left,
+                        size: 22,
+                        color: c.muted,
+                      ),
+                      onPressed: widget.onCollapse,
+                    ),
                 ],
               );
             },
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A room in the collapsed sidebar: its avatar with a selection pill on the
+/// left and its unread count or dot on the corner. Hover shows the name.
+class RoomRailTile extends StatefulWidget {
+  final Room room;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  const RoomRailTile({
+    required this.room,
+    required this.selected,
+    required this.onTap,
+    required this.onLongPress,
+    super.key,
+  });
+
+  @override
+  State<RoomRailTile> createState() => _RoomRailTileState();
+}
+
+class _RoomRailTileState extends State<RoomRailTile> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final room = widget.room;
+    final name = room.getLocalizedDisplayname();
+    final invite = room.membership == Membership.invite;
+    final unread = room.isUnreadOrInvited;
+    final muted = room.pushRuleState == PushRuleState.dontNotify;
+    final count = room.notificationCount;
+    final highlights = room.highlightCount;
+    final badgeColor = highlights > 0 || (room.isDirectChat && count > 0)
+        ? c.danger
+        : muted
+        ? c.selected
+        : c.accent;
+
+    final Widget? badge = invite
+        ? Container(
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle),
+            child: Icon(Icons.mail, size: 11, color: c.onAccent),
+          )
+        : count > 0
+        ? CountBadge(
+            count: count,
+            color: badgeColor,
+            textColor: badgeColor == c.accent ? c.onAccent : Colors.white,
+          )
+        : unread
+        ? Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+              color: muted ? c.muted : c.accent,
+              shape: BoxShape.circle,
+              border: Border.all(color: c.sidebar, width: 2),
+            ),
+          )
+        : null;
+
+    return Tooltip(
+      message: name,
+      preferBelow: false,
+      waitDuration: const Duration(milliseconds: 300),
+      child: SizedBox(
+        height: 56,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            // Selection / unread pill on the left edge, Discord style.
+            Positioned(
+              left: 0,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                width: 4,
+                height: widget.selected
+                    ? 36
+                    : _hover
+                    ? 20
+                    : unread
+                    ? 8
+                    : 0,
+                decoration: BoxDecoration(
+                  color: c.text,
+                  borderRadius: const BorderRadius.horizontal(
+                    right: Radius.circular(4),
+                  ),
+                ),
+              ),
+            ),
+            GestureDetector(
+              onSecondaryTapUp: (_) => widget.onLongPress(),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: widget.onTap,
+                onLongPress: widget.onLongPress,
+                onHover: (h) => setState(() => _hover = h),
+                child: Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: widget.selected ? c.selected : Colors.transparent,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Opacity(
+                    opacity: unread || widget.selected || _hover ? 1 : 0.8,
+                    child: MxcAvatar(
+                      client: room.client,
+                      mxc: room.avatar,
+                      name: name,
+                      size: 44,
+                      radius: room.isDirectChat ? null : 13,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (badge != null)
+              Positioned(
+                right: 8,
+                bottom: 4,
+                child: IgnorePointer(child: badge),
+              ),
+          ],
         ),
       ),
     );
