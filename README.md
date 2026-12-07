@@ -36,7 +36,9 @@ rooms.
 - **Resizable, collapsible sidebar** on desktop and tablets: drag the edge
   between the room list and the chat to resize it (double-click resets),
   or collapse it to a rail of room avatars with unread badges and name
-  tooltips (button by Settings, Ctrl+Shift+D, or drag it closed). Width and
+  tooltips (button by Settings, Ctrl+Shift+D, or drag it closed); the
+  rail's space menu also holds search, space settings and the threads
+  toggle. Width and
   collapsed state are remembered per device.
 - **Room actions** (long-press or right-click): favourite, mark as read or
   unread, notification level, room settings, accept or decline invites,
