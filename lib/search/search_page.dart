@@ -677,94 +677,97 @@ class _ResultTile extends StatelessWidget {
     return Material(
       color: selected ? c.selected : Colors.transparent,
       child: InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            MxcAvatar(
-              client: client,
-              mxc: sender.avatarUrl,
-              name: sender.calcDisplayname(),
-              size: 36,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text: sender.calcDisplayname(),
-                                style: TextStyle(
-                                  color: c.text,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              TextSpan(
-                                text: '  in $roomName',
-                                style: TextStyle(color: c.muted, fontSize: 13),
-                              ),
-                              if (room.encrypted)
-                                WidgetSpan(
-                                  alignment: PlaceholderAlignment.middle,
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(left: 4),
-                                    child: Icon(
-                                      Icons.lock,
-                                      size: 12,
-                                      color: c.muted,
-                                    ),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              MxcAvatar(
+                client: client,
+                mxc: sender.avatarUrl,
+                name: sender.calcDisplayname(),
+                size: 36,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: sender.calcDisplayname(),
+                                  style: TextStyle(
+                                    color: c.text,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                            ],
+                                TextSpan(
+                                  text: '  in $roomName',
+                                  style: TextStyle(
+                                    color: c.muted,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                if (room.encrypted)
+                                  WidgetSpan(
+                                    alignment: PlaceholderAlignment.middle,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(left: 4),
+                                      child: Icon(
+                                        Icons.lock,
+                                        size: 12,
+                                        color: c.muted,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          formatRoomTimestamp(context, event.originServerTs),
+                          style: TextStyle(color: c.muted, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text.rich(
+                      highlightTerms(
+                        text,
+                        terms,
+                        TextStyle(color: c.text, fontSize: 14),
+                        TextStyle(
+                          color: c.onAccent,
+                          backgroundColor: c.accent.withValues(alpha: 0.8),
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        formatRoomTimestamp(context, event.originServerTs),
-                        style: TextStyle(color: c.muted, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text.rich(
-                    highlightTerms(
-                      text,
-                      terms,
-                      TextStyle(color: c.text, fontSize: 14),
-                      TextStyle(
-                        color: c.onAccent,
-                        backgroundColor: c.accent.withValues(alpha: 0.8),
-                        fontWeight: FontWeight.w600,
-                      ),
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (event.relationshipType == RelationshipTypes.thread)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        'In a thread',
-                        style: TextStyle(color: c.muted, fontSize: 12),
+                    if (event.relationshipType == RelationshipTypes.thread)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          'In a thread',
+                          style: TextStyle(color: c.muted, fontSize: 12),
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
       ),
     );
   }

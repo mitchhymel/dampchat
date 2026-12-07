@@ -150,11 +150,7 @@ class _HomePageState extends State<HomePage> {
       });
       return;
     }
-    final target = await openSearch(
-      context,
-      client,
-      initialQuery: query,
-    );
+    final target = await openSearch(context, client, initialQuery: query);
     if (target == null || !mounted) return;
     if (room == null) _lastQuery = target.query;
     _openRoomById(target.roomId, eventId: target.eventId);
