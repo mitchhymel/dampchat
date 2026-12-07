@@ -10,6 +10,7 @@ import '../media/attachment_sender.dart';
 import '../media/file_drop.dart';
 import '../media/gif_picker.dart';
 import '../settings/appearance_settings.dart';
+import '../rooms/room_background.dart';
 import '../rooms/member_colors.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/message_input.dart';
@@ -675,51 +676,56 @@ class _ThreadPageState extends State<ThreadPage> {
         child: Column(
           children: [
             Expanded(
-              child: MessageList(
-                events: replies,
-                scope: scope,
-                controller: _scroll,
-                jumper: _jumper,
-                highlightedId: _highlighted,
-                topTime: root.originServerTs,
-                top: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SizedBox(height: 8),
-                    MessageRow(
-                      event: root,
-                      showHeader: true,
-                      scope: scope,
-                      highlighted: _highlighted == root.eventId,
-                      card:
-                          AppearancePrefs.messageListStyle.value ==
-                          MessageListStyle.cards,
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                      child: Row(
-                        children: [
-                          Text(
-                            _loading && replies.isEmpty
-                                ? 'Loading replies…'
-                                : count == 0
-                                ? 'No replies yet'
-                                : _replies(count),
-                            style: TextStyle(
-                              color: c.muted,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
+              child: Stack(
+                children: [
+                  Positioned.fill(child: RoomBackground(room: room)),
+                  MessageList(
+                    events: replies,
+                    scope: scope,
+                    controller: _scroll,
+                    jumper: _jumper,
+                    highlightedId: _highlighted,
+                    topTime: root.originServerTs,
+                    top: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SizedBox(height: 8),
+                        MessageRow(
+                          event: root,
+                          showHeader: true,
+                          scope: scope,
+                          highlighted: _highlighted == root.eventId,
+                          card:
+                              AppearancePrefs.messageListStyle.value ==
+                              MessageListStyle.cards,
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                          child: Row(
+                            children: [
+                              Text(
+                                _loading && replies.isEmpty
+                                    ? 'Loading replies…'
+                                    : count == 0
+                                    ? 'No replies yet'
+                                    : _replies(count),
+                                style: TextStyle(
+                                  color: c.muted,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Divider(color: c.selected, height: 1),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Divider(color: c.selected, height: 1),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
             TypingIndicator(room: room),

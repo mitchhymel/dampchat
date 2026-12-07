@@ -9,6 +9,7 @@ import 'encryption/key_verification_dialog.dart';
 import 'home/home_page.dart';
 import 'pages/login_page.dart';
 import 'theme/dampchat_theme.dart';
+import 'theme/theme_prefs.dart';
 import 'updates/app_updater.dart';
 import 'updates/update_ui.dart';
 
@@ -63,19 +64,46 @@ class _DampchatAppState extends State<DampchatApp> {
   @override
   Widget build(BuildContext context) {
     final client = widget.client;
-    return MaterialApp(
-      title: 'dampchat',
-      navigatorKey: _navigatorKey,
-      theme: buildDampTheme(Brightness.light),
-      darkTheme: buildDampTheme(Brightness.dark),
-      // Dark by default; a light/system toggle can come with settings.
-      themeMode: ThemeMode.dark,
-      // Swap between login and the home layout whenever the login state changes.
-      home: StreamBuilder(
-        stream: client.onLoginStateChanged.stream,
-        builder: (context, _) => client.isLogged()
-            ? HomePage(client: client)
-            : LoginPage(client: client),
+    return ValueListenableBuilder<ThemeConfig>(
+      valueListenable: ThemePrefs.config,
+      builder: (context, theme, _) => MaterialApp(
+        title: 'dampchat',
+        navigatorKey: _navigatorKey,
+        theme: buildDampTheme(
+          Brightness.light,
+          colors: theme.light,
+          style: theme.style,
+          fontFamily: theme.fontFamily,
+        ),
+        darkTheme: buildDampTheme(
+          Brightness.dark,
+          colors: theme.dark,
+          style: theme.style,
+          fontFamily: theme.fontFamily,
+        ),
+        themeMode: theme.mode,
+        // Settings › Appearance › Text size scales every text in the app,
+        // on top of the system's own text scaling.
+        builder: (context, child) {
+          final mq = MediaQuery.of(context);
+          final system = mq.textScaler.scale(ThemeConfig.defaultFontSize);
+          return MediaQuery(
+            data: mq.copyWith(
+              textScaler: TextScaler.linear(
+                system / ThemeConfig.defaultFontSize * theme.textScale,
+              ),
+            ),
+            child: child!,
+          );
+        },
+        // Swap between login and the home layout whenever the login state
+        // changes.
+        home: StreamBuilder(
+          stream: client.onLoginStateChanged.stream,
+          builder: (context, _) => client.isLogged()
+              ? HomePage(client: client)
+              : LoginPage(client: client),
+        ),
       ),
     );
   }

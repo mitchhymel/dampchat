@@ -128,6 +128,30 @@ rooms.
 - **Remove** your own messages (or others', as a moderator), copy text, and
   jump to the latest message.
 
+### Themes and appearance
+
+All in Settings > Appearance, saved on the device unless noted:
+
+- **Light, dark or system** mode, each with its own palette.
+- **Built-in themes** (Damp, Midnight, Forest, Dusk, Ember, Ocean, Graphite,
+  High contrast; Damp light, Paper, Sky, Blossom, Mint, High contrast light),
+  a **make a theme from one color** generator, and **every color editable**
+  (accent, text on accent, chat, room list, menus, composer, message cards,
+  hover, selected, dividers, text, secondary text, links, emoji shortcodes,
+  success, danger) with a color picker that shows text contrast.
+- **Text size** from 8 to 32 pt for the whole app, and a **font** (any font
+  installed on the device).
+- **Corner roundness** of cards, the composer, buttons, dialogs and menus,
+  and **avatar shape** (circle, rounded or square).
+- **Chat backgrounds**: a color or an image (with dim and blur) behind
+  messages, as a default for all rooms and per room (Room settings >
+  Background). The Matrix spec has no room background, so these live in
+  your own account data (`com.dampchat.chat_background`, global and per
+  room): only you see them and they follow you to your other devices.
+  Images are uploaded to your homeserver unencrypted.
+- **Copy theme / Paste theme** shares a theme as JSON between devices or
+  people; **Reset theme** goes back to the defaults.
+
 ### Search
 
 - **Message search** across all your chats, including encrypted ones
