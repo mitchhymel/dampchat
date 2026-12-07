@@ -178,6 +178,16 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
+    testWidgets('space menu carries search on Home', (t) async {
+      await t.pumpWidget(panel(collapsed: true));
+      await t.tap(find.byType(PopupMenuButton<String>));
+      await t.pumpAndSettle();
+      expect(find.text('Search messages'), findsOneWidget);
+      // Home has no settings or threads.
+      expect(find.text('Space settings'), findsNothing);
+      expect(find.textContaining('threads in room list'), findsNothing);
+    });
+
     testWidgets('phones get no collapse button', (t) async {
       await t.pumpWidget(panel(collapsed: true));
       expect(find.byTooltip('Expand sidebar'), findsNothing);

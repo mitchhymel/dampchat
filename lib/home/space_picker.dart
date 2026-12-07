@@ -10,6 +10,9 @@ const _home = '';
 const _create = '+create';
 const _join = '+join';
 const _newChat = '+chat';
+const _search = '+search';
+const _spaceSettings = '+settings';
+const _threads = '+threads';
 
 /// The room list's header: the selected space's avatar and name, which open
 /// its settings. Beside them, a chevron button opens a menu to switch to Home
@@ -94,6 +97,13 @@ class SpacePickerHeader extends StatelessWidget {
         if (id != null) onSelect(id);
       case _newChat:
         onNewChat();
+      case _search:
+        onSearch();
+      case _spaceSettings:
+        final space = spaceId == null ? null : client.getRoomById(spaceId!);
+        if (space != null) onOpenSpaceSettings(space);
+      case _threads:
+        onToggleThreads?.call();
       default:
         onSelect(value);
     }
@@ -117,6 +127,23 @@ class SpacePickerHeader extends StatelessWidget {
 
     const menuConstraints = BoxConstraints(minWidth: 280, maxWidth: 340);
     List<PopupMenuEntry<String>> items(BuildContext _) => [
+      // The collapsed rail has no room for the header's buttons, so its
+      // menu carries them.
+      if (collapsed) ...[
+        _action(context, _search, Icons.search, 'Search messages'),
+        if (space != null)
+          _action(context, _spaceSettings, Icons.settings, 'Space settings'),
+        if (space != null && onToggleThreads != null)
+          _action(
+            context,
+            _threads,
+            threadsShown ? Icons.forum : Icons.forum_outlined,
+            threadsShown
+                ? 'Hide threads in room list'
+                : 'Show threads in room list',
+          ),
+        const PopupMenuDivider(),
+      ],
       _item(
         context,
         value: _home,
@@ -322,6 +349,21 @@ class SpacePickerHeader extends StatelessWidget {
       ),
     );
   }
+
+  PopupMenuItem<String> _action(
+    BuildContext context,
+    String value,
+    IconData icon,
+    String label,
+  ) => PopupMenuItem(
+    value: value,
+    child: ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon, color: DampColors.of(context).muted),
+      title: Text(label),
+    ),
+  );
 
   PopupMenuItem<String> _item(
     BuildContext context, {

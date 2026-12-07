@@ -114,7 +114,7 @@ class RoomListPanel extends StatelessWidget {
   );
 
   Widget _build(BuildContext context, bool showThreads) {
-    if (collapsed) return _buildRail(context);
+    if (collapsed) return _buildRail(context, showThreads);
     final c = DampColors.of(context);
     final space = spaceId == null ? null : client.getRoomById(spaceId!);
     final rooms = roomsFor(client, space);
@@ -214,7 +214,7 @@ class RoomListPanel extends StatelessWidget {
 
   /// The collapsed sidebar: the space switcher, then one avatar per room
   /// with its unread badge, then expand and settings.
-  Widget _buildRail(BuildContext context) {
+  Widget _buildRail(BuildContext context, bool showThreads) {
     final c = DampColors.of(context);
     final space = spaceId == null ? null : client.getRoomById(spaceId!);
     final rooms = sortedRooms(client, space);
@@ -231,6 +231,9 @@ class RoomListPanel extends StatelessWidget {
               client: client,
               spaceId: space?.id,
               onSelect: onSelectSpace,
+              threadsShown: showThreads,
+              onToggleThreads: () =>
+                  AppearancePrefs.setShowSpaceThreads(!showThreads),
               onNewChat: onNewChat,
               onSearch: onSearch,
               onOpenSpaceSettings: (space) =>
