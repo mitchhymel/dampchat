@@ -6,15 +6,15 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart' as wf;
 import 'package:webview_flutter_windows/webview_flutter_windows.dart' as win;
 
-import '../tweet_embed_html.dart';
+import '../post_embeds.dart';
 import 'webview2_env.dart';
 
 Future<bool>? _supported;
 
-/// Whether X's embed can show here: Android, iOS and macOS have a system
-/// webview; Windows needs the WebView2 runtime. Elsewhere (Linux) the app
-/// draws the post itself.
-Future<bool> tweetEmbedSupported() => _supported ??= () async {
+/// Whether embedded posts can show here: Android, iOS and macOS have a
+/// system webview; Windows needs the WebView2 runtime. Elsewhere (Linux)
+/// post links get a website preview instead.
+Future<bool> postEmbedSupported() => _supported ??= () async {
   if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS) return true;
   if (Platform.isWindows) {
     try {
@@ -30,17 +30,17 @@ void _openOutside(String url) {
   launchUrl(uri, mode: LaunchMode.externalApplication);
 }
 
-/// X's embedded post for [id] in a webview. Fills its parent; reports the
-/// height the post needs through [onHeight], so the card can size itself
-/// to it. Links in the post open in the browser.
-class TweetEmbedView extends StatelessWidget {
-  final String id;
+/// [post]'s embed page in a webview. Fills its parent; reports the height
+/// the post needs through [onHeight], so the card can size itself to it.
+/// Links in the post open in the browser.
+class PostEmbedView extends StatelessWidget {
+  final PostEmbed post;
   final bool dark;
   final ValueChanged<double> onHeight;
   final VoidCallback onFailed;
 
-  const TweetEmbedView({
-    required this.id,
+  const PostEmbedView({
+    required this.post,
     required this.dark,
     required this.onHeight,
     required this.onFailed,
@@ -49,10 +49,20 @@ class TweetEmbedView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final src = tweetEmbedUri(id, dark: dark);
+    final src = post.embedUri(dark: dark);
     return Platform.isWindows
-        ? _WindowsEmbed(src: src, onHeight: onHeight, onFailed: onFailed)
-        : _SystemEmbed(src: src, onHeight: onHeight, onFailed: onFailed);
+        ? _WindowsEmbed(
+            src: src,
+            prefix: post.embedPrefix,
+            onHeight: onHeight,
+            onFailed: onFailed,
+          )
+        : _SystemEmbed(
+            src: src,
+            prefix: post.embedPrefix,
+            onHeight: onHeight,
+            onFailed: onFailed,
+          );
   }
 }
 
@@ -69,11 +79,13 @@ double? _height(Object? message) {
 
 class _SystemEmbed extends StatefulWidget {
   final Uri src;
+  final String prefix;
   final ValueChanged<double> onHeight;
   final VoidCallback onFailed;
 
   const _SystemEmbed({
     required this.src,
+    required this.prefix,
     required this.onHeight,
     required this.onFailed,
   });
@@ -92,7 +104,7 @@ class _SystemEmbedState extends State<_SystemEmbed> {
       ..setJavaScriptMode(wf.JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.transparent)
       ..addJavaScriptChannel(
-        'DampTweet',
+        'DampEmbed',
         onMessageReceived: (m) {
           final h = _height(m.message);
           if (h != null && mounted) widget.onHeight(h);
@@ -101,7 +113,7 @@ class _SystemEmbedState extends State<_SystemEmbed> {
       ..setNavigationDelegate(
         wf.NavigationDelegate(
           onNavigationRequest: (r) {
-            if (!r.isMainFrame || r.url.startsWith(tweetEmbedPrefix)) {
+            if (!r.isMainFrame || r.url.startsWith(widget.prefix)) {
               return wf.NavigationDecision.navigate;
             }
             // A link in the post (the author, the date, "Read replies"):
@@ -110,7 +122,7 @@ class _SystemEmbedState extends State<_SystemEmbed> {
             return wf.NavigationDecision.prevent;
           },
           onPageFinished: (_) =>
-              _ctl.runJavaScript(tweetEmbedMeasureScript('DampTweet')),
+              _ctl.runJavaScript(embedMeasureScript('DampEmbed')),
           onWebResourceError: (e) {
             if (e.isForMainFrame ?? false) widget.onFailed();
           },
@@ -127,11 +139,13 @@ class _SystemEmbedState extends State<_SystemEmbed> {
 
 class _WindowsEmbed extends StatefulWidget {
   final Uri src;
+  final String prefix;
   final ValueChanged<double> onHeight;
   final VoidCallback onFailed;
 
   const _WindowsEmbed({
     required this.src,
+    required this.prefix,
     required this.onHeight,
     required this.onFailed,
   });
@@ -164,9 +178,7 @@ class _WindowsEmbedState extends State<_WindowsEmbed> {
       await _ctl.setPopupWindowPolicy(win.WebviewPopupWindowPolicy.sameWindow);
       await _ctl.setDefaultContextMenusEnabled(false);
       await _ctl.setZoomControlEnabled(false);
-      await _ctl.addScriptToExecuteOnDocumentCreated(
-        tweetEmbedMeasureScript(null),
-      );
+      await _ctl.addScriptToExecuteOnDocumentCreated(embedMeasureScript(null));
       _subs
         ..add(
           _ctl.webMessage.listen((m) {
@@ -178,7 +190,7 @@ class _WindowsEmbedState extends State<_WindowsEmbed> {
           _ctl.url.listen((url) {
             if (url.isEmpty ||
                 url == 'about:blank' ||
-                url.startsWith(tweetEmbedPrefix)) {
+                url.startsWith(widget.prefix)) {
               return;
             }
             _openOutside(url);

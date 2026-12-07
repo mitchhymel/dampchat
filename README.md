@@ -109,9 +109,8 @@ rooms.
   which you can turn off in Settings > Privacy.
 - **Link previews** that play in the app: Spotify, Apple Music and YouTube
   Music cards, YouTube videos inline or in a full window, and X (Twitter)
-  posts shown like they look on X (author, text, photos, playable videos
-  and GIFs, polls, quoted posts, date and counts; loaded through
-  FxTwitter, with vxTwitter as a backup). Other
+  and Reddit posts shown with the site's own embed in a webview (a
+  website preview where that can't load). Other
   website links get a card with the site, title, description and picture,
   fetched by your homeserver so the site never sees your IP. Each kind can
   be turned off in Settings > Media, and website previews separately for
@@ -197,7 +196,7 @@ lib/
   pages/                login and room pages
   messages/             timeline, reactions, replies, pins, threads, receipts
   formatting/           Markdown to Matrix HTML and back
-  media/                attachments, viewers, GIFs, music, YouTube and X cards
+  media/                attachments, viewers, GIFs, music, YouTube, X/Reddit cards
   emotes/               MSC2545 image packs
   search/               message search and filters
   rooms/                room and space settings, roles

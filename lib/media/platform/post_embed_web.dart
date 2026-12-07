@@ -5,21 +5,21 @@ import 'dart:ui_web' as ui_web;
 import 'package:material_ui/material_ui.dart';
 import 'package:web/web.dart' as web;
 
-import '../tweet_embed_html.dart';
+import '../post_embeds.dart';
 
-Future<bool> tweetEmbedSupported() async => true;
+Future<bool> postEmbedSupported() async => true;
 
-/// X's embedded post for [id] in an iframe. The embed page tells its parent
-/// how tall it is (`twttr.private.resize`), the same message X's
-/// widgets.js listens for, which goes to [onHeight].
-class TweetEmbedView extends StatefulWidget {
-  final String id;
+/// [post]'s embed page in an iframe. The embed page tells its parent how
+/// tall it is (X: `twttr.private.resize`, Reddit: `resize.embed`), which
+/// goes to [onHeight].
+class PostEmbedView extends StatefulWidget {
+  final PostEmbed post;
   final bool dark;
   final ValueChanged<double> onHeight;
   final VoidCallback onFailed;
 
-  const TweetEmbedView({
-    required this.id,
+  const PostEmbedView({
+    required this.post,
     required this.dark,
     required this.onHeight,
     required this.onFailed,
@@ -27,10 +27,10 @@ class TweetEmbedView extends StatefulWidget {
   });
 
   @override
-  State<TweetEmbedView> createState() => _TweetEmbedViewState();
+  State<PostEmbedView> createState() => _PostEmbedViewState();
 }
 
-class _TweetEmbedViewState extends State<TweetEmbedView> {
+class _PostEmbedViewState extends State<PostEmbedView> {
   static final _registered = <String>{};
 
   web.HTMLIFrameElement? _frame;
@@ -55,14 +55,14 @@ class _TweetEmbedViewState extends State<TweetEmbedView> {
     if (source == null || !source.strictEquals(frame.contentWindow).toDart) {
       return;
     }
-    final h = tweetEmbedHeightFromMessage(e.data.dartify());
+    final h = embedHeightFromMessage(e.data.dartify());
     if (h != null && mounted) widget.onHeight(h);
   }
 
   @override
   Widget build(BuildContext context) {
-    final src = tweetEmbedUri(widget.id, dark: widget.dark);
-    final viewType = 'dampchat-tweet:$src';
+    final src = widget.post.embedUri(dark: widget.dark);
+    final viewType = 'dampchat-post:$src';
     if (_registered.add(viewType)) {
       ui_web.platformViewRegistry.registerViewFactory(viewType, (int _) {
         final frame = web.HTMLIFrameElement()
