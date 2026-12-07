@@ -37,7 +37,7 @@ rooms.
   between the room list and the chat to resize it (double-click resets),
   or collapse it to a rail of room avatars with unread badges and name
   tooltips (button by Settings, Ctrl+Shift+D, or drag it closed); the
-  rail's space menu also holds search, space settings and the threads
+  rail's space menu also holds search, the inbox, space settings and the threads
   toggle. Width and
   collapsed state are remembered per device.
 - **Room actions** (long-press or right-click): favourite, mark as read or
@@ -138,6 +138,22 @@ rooms.
   after another; the last one opened is highlighted. Escape or the » button
   closes it. Phones and narrower windows open search full screen.
 
+### Inbox
+
+- **Inbox** of the times someone @mentioned you, replied to one of your
+  messages, or posted in a thread you started, newest first, across every
+  room. Encrypted rooms are covered: messages are checked on the device
+  after decryption (what it has stored, the server's notification list,
+  and new messages as they arrive), and "Look further back" reads older
+  history.
+- Unread items are tinted, bold and dotted, and the inbox button (room
+  list header, and the collapsed rail) shows the unread count. Items turn
+  read when you read that room or thread, when you open them, or by hand
+  (the dot toggles read/unread; Mark all as read). Filter by Mentions,
+  Replies or Unread only.
+- Tapping an item opens its room at that message, or its thread. On wide
+  windows the inbox opens as a panel beside the chat and stays open.
+
 ### Keyboard shortcuts (desktop and web)
 
 - **Ctrl+K** (⌘K on Mac) opens a quick switcher to jump to any room,
@@ -146,7 +162,8 @@ rooms.
   previous or next unread room (in other spaces too).
 - **Esc** marks the room read and jumps to the newest message;
   **Shift+Esc** marks every room in the space read.
-- **Ctrl+F** searches the room, **Ctrl+Shift+F** all chats, **Ctrl+,**
+- **Ctrl+F** searches the room, **Ctrl+Shift+F** all chats,
+  **Ctrl+Shift+I** opens the inbox, **Ctrl+,**
   opens Settings, **Ctrl+Shift+U** uploads a file, **Ctrl+Shift+D**
   collapses or expands the room list, and typing anywhere starts a message.
 - **Ctrl+/** (or Settings > Keyboard shortcuts) lists them all, along with
@@ -210,6 +227,7 @@ lib/
   media/                attachments, viewers, GIFs, music, YouTube, X/Reddit cards
   emotes/               MSC2545 image packs
   search/               message search and filters
+  inbox/                mentions and replies inbox
   rooms/                room and space settings, roles
   notifications/        local notifications and push
   calls/                MatrixRTC calls

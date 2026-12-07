@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../encryption/encryption_banner.dart';
 import '../encryption/encryption_page.dart';
+import '../inbox/inbox.dart';
+import '../inbox/inbox_page.dart';
 import '../notifications/notification_actions.dart';
 import '../notifications/notification_service.dart';
 import '../pages/room_page.dart';
@@ -60,12 +62,13 @@ class _HomePageState extends State<HomePage> {
   /// The last search from the room list, shown again next time.
   String _lastQuery = '';
 
-  /// Search shows as a panel right of the chat on wide layouts, so its
-  /// results stay while the user opens them one by one. It shares the
-  /// right side with the member list: one at a time.
+  /// Search or the inbox shows as a panel right of the chat on wide
+  /// layouts, so it stays while the user opens results one by one. The
+  /// right side holds one of search, the inbox or the member list.
   bool _searchOpen = false;
   String _searchSeed = '';
   final _searchKey = GlobalKey<SearchPageState>();
+  bool _inboxOpen = false;
 
   /// The open room's actions for keyboard shortcuts.
   final _roomKeys = RoomShortcutTarget();
@@ -82,6 +85,8 @@ class _HomePageState extends State<HomePage> {
     _openRoomSub = _notifications.openRoomRequests.listen(_openRoomById);
     _restoreLastSpace();
     SidebarPrefs.load();
+    // Starts collecting mentions and replies for the inbox badge.
+    Inbox.of(client);
     FocusManager.instance.addEarlyKeyEventHandler(_onKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final pending = _notifications.takePendingRoom();
@@ -147,6 +152,7 @@ class _HomePageState extends State<HomePage> {
         _searchSeed = query;
         _searchOpen = true;
         _membersOpen = false;
+        _inboxOpen = false;
       });
       return;
     }
@@ -179,7 +185,44 @@ class _HomePageState extends State<HomePage> {
     ),
   );
 
-  void _openRoomById(String roomId, {String? eventId}) {
+  /// Opens the inbox: beside the chat on wide layouts (again to close it),
+  /// full screen otherwise.
+  Future<void> _openInbox() async {
+    if (MediaQuery.sizeOf(context).width >= _wideWidth) {
+      setState(() {
+        _inboxOpen = !_inboxOpen;
+        if (_inboxOpen) {
+          _membersOpen = false;
+          _searchOpen = false;
+        }
+      });
+      return;
+    }
+    final item = await openInbox(context, client);
+    if (item != null && mounted) _openInboxItem(item);
+  }
+
+  /// Opens an inbox message: its thread, or its room scrolled to it.
+  Future<void> _openInboxItem(InboxItem item) async {
+    final rootId = item.threadRootId;
+    if (rootId == null) {
+      _openRoomById(item.room.id, eventId: item.eventId);
+      return;
+    }
+    Event? root;
+    try {
+      root = await item.room.getEventById(rootId);
+    } catch (e) {
+      debugPrint('Could not load thread root $rootId: $e');
+    }
+    if (!mounted) return;
+    _openRoomById(
+      item.room.id,
+      jump: root == null ? JumpRequest(item.eventId) : JumpRequest.thread(root),
+    );
+  }
+
+  void _openRoomById(String roomId, {String? eventId, JumpRequest? jump}) {
     _notifications.pendingRoomId = null;
     final room = client.getRoomById(roomId);
     if (room == null || !mounted) return;
@@ -192,8 +235,9 @@ class _HomePageState extends State<HomePage> {
       if (!inSpace) _spaceId = null;
       _roomId = roomId;
       _lastRoom[_spaceId] = roomId;
-      if (eventId != null) {
-        _jump = JumpRequest(eventId);
+      jump ??= eventId == null ? null : JumpRequest(eventId);
+      if (jump != null) {
+        _jump = jump;
         _jumpRoomId = roomId;
       }
     });
@@ -239,6 +283,10 @@ class _HomePageState extends State<HomePage> {
       shift: true,
     ): () =>
         _stepRoom(1, unreadOnly: true),
+    primaryShortcut(LogicalKeyboardKey.keyI, shift: true): () {
+      _openInbox();
+      return true;
+    },
     primaryShortcut(LogicalKeyboardKey.keyD, shift: true): () {
       if (MediaQuery.sizeOf(context).width < _narrowWidth) return false;
       _toggleSidebar();
@@ -534,6 +582,7 @@ class _HomePageState extends State<HomePage> {
         onNewChat: _newChat,
         onOpenSettings: _openSettings,
         onSearch: _openSearch,
+        onInbox: _openInbox,
         onSelectSpace: _selectSpace,
         onLeft: _leftRoom,
         banner: EncryptionBanner(client: client, onTap: _openEncryption),
@@ -568,8 +617,9 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildWide(Room? room, bool inlineMembers, double windowWidth) {
     final c = DampColors.of(context);
-    // Narrower windows open search as a full page instead.
+    // Narrower windows open search and the inbox as full pages instead.
     final searchShown = _searchOpen && inlineMembers;
+    final inboxShown = _inboxOpen && inlineMembers && !searchShown;
     return Scaffold(
       key: _scaffoldKey,
       // Members open from the room header's overflow menu, not a swipe.
@@ -591,7 +641,11 @@ class _HomePageState extends State<HomePage> {
               final collapsed = SidebarPrefs.collapsed.value;
               final maxWidth = SidebarPrefs.maxFor(
                 windowWidth,
-                reserved: searchShown ? searchPanelWidth + 1 : 0,
+                reserved: searchShown
+                    ? searchPanelWidth + 1
+                    : inboxShown
+                    ? inboxPanelWidth + 1
+                    : 0,
               );
               final width = collapsed
                   ? SidebarPrefs.railWidth
@@ -624,11 +678,18 @@ class _HomePageState extends State<HomePage> {
                       onSearch: () => _openSearch(room: room),
                       jumpTo: _jumpFor(room),
                       membersShown:
-                          inlineMembers && _membersOpen && !searchShown,
+                          inlineMembers &&
+                          _membersOpen &&
+                          !searchShown &&
+                          !inboxShown,
                       onToggleMembers: inlineMembers
                           ? () => setState(() {
-                              _membersOpen = searchShown || !_membersOpen;
-                              if (_membersOpen) _searchOpen = false;
+                              _membersOpen =
+                                  searchShown || inboxShown || !_membersOpen;
+                              if (_membersOpen) {
+                                _searchOpen = false;
+                                _inboxOpen = false;
+                              }
                             })
                           : () => _scaffoldKey.currentState?.openEndDrawer(),
                     ),
@@ -637,6 +698,16 @@ class _HomePageState extends State<HomePage> {
           if (searchShown) ...[
             VerticalDivider(width: 1, color: c.divider),
             _searchPanel(),
+          ] else if (inboxShown) ...[
+            VerticalDivider(width: 1, color: c.divider),
+            SizedBox(
+              width: inboxPanelWidth,
+              child: InboxPage(
+                client: client,
+                onOpen: _openInboxItem,
+                onClose: () => setState(() => _inboxOpen = false),
+              ),
+            ),
           ] else if (room != null && inlineMembers && _membersOpen) ...[
             VerticalDivider(width: 1, color: c.divider),
             MemberPanel(room: room, onOpenRoom: _openRoomById),

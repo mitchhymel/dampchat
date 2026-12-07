@@ -2,6 +2,7 @@
 // ignore_for_file: depend_on_referenced_packages
 
 import 'package:dampchat/home/room_list_panel.dart';
+import 'package:dampchat/inbox/inbox.dart';
 import 'package:dampchat/home/sidebar_prefs.dart';
 import 'package:dampchat/home/sidebar_resize_handle.dart';
 import 'package:dampchat/theme/dampchat_theme.dart';
@@ -143,6 +144,9 @@ void main() {
         ),
         Room(id: '!b:localhost', client: client, membership: Membership.join),
       ]);
+      // The inbox badge starts the inbox; start it outside the widget
+      // tests' fake clock so its loading doesn't leave timers behind.
+      Inbox.of(client);
     });
 
     Widget panel({required bool collapsed, VoidCallback? onToggle}) =>
@@ -162,6 +166,7 @@ void main() {
                 onNewChat: () {},
                 onOpenSettings: () {},
                 onSearch: () {},
+                onInbox: () {},
                 onSelectSpace: (_) {},
                 onLeft: (_) {},
               ),
@@ -186,6 +191,7 @@ void main() {
       await t.tap(find.byType(PopupMenuButton<String>));
       await t.pumpAndSettle();
       expect(find.text('Search messages'), findsOneWidget);
+      expect(find.text('Inbox'), findsOneWidget);
       // Home has no settings or threads.
       expect(find.text('Space settings'), findsNothing);
       expect(find.textContaining('threads in room list'), findsNothing);
