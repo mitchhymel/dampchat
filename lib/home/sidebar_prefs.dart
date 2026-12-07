@@ -37,9 +37,10 @@ class SidebarPrefs {
     }
   }();
 
-  /// The widest the list may be in a window [windowWidth] wide.
-  static double maxFor(double windowWidth) =>
-      (windowWidth - minChatWidth).clamp(minWidth, maxWidth);
+  /// The widest the list may be in a window [windowWidth] wide, with
+  /// [reserved] taken by a panel right of the chat (search).
+  static double maxFor(double windowWidth, {double reserved = 0}) =>
+      (windowWidth - minChatWidth - reserved).clamp(minWidth, maxWidth);
 
   static void setWidth(double value) {
     width.value = value.clamp(minWidth, maxWidth);

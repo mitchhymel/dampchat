@@ -56,6 +56,9 @@ void main() {
     expect(SidebarPrefs.maxFor(2000), SidebarPrefs.maxWidth);
     expect(SidebarPrefs.maxFor(800), 420);
     expect(SidebarPrefs.maxFor(600), SidebarPrefs.minWidth);
+    // The search panel takes its width from the list, not the chat.
+    expect(SidebarPrefs.maxFor(1200, reserved: 381), 439);
+    expect(SidebarPrefs.maxFor(1100, reserved: 381), 339);
   });
 
   testWidgets('dragging resizes within limits and saves', (t) async {
