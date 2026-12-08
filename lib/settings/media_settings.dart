@@ -4,7 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import 'package:url_launcher/url_launcher.dart';
+
+import '../media/gif_search.dart';
 import '../theme/dampchat_theme.dart';
+import 'gif_provider_prefs.dart';
 import 'setting_anchor.dart';
 
 /// Account data holding how GIFs show in the timeline, so the choice
@@ -231,6 +235,7 @@ class MediaSettings extends StatelessWidget {
                 ),
               ),
             ),
+            const GifProviderSettings(),
             SettingAnchor(
               id: 'media.animate-emotes',
               child: SwitchListTile(
@@ -345,4 +350,214 @@ class MediaSettings extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Settings › Media › GIF search: which service the GIF picker uses, and the
+/// user's own GIPHY API key. Per device (the key never leaves it).
+class GifProviderSettings extends StatefulWidget {
+  const GifProviderSettings({super.key});
+
+  @override
+  State<GifProviderSettings> createState() => _GifProviderSettingsState();
+}
+
+class _GifProviderSettingsState extends State<GifProviderSettings> {
+  final _prefs = GifProviderPrefs.instance;
+  late final _loaded = _prefs.ensureLoaded();
+
+  void _error(String what, Object e) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text("Couldn't $what (${e.runtimeType})")),
+    );
+  }
+
+  Future<void> _editKey() async {
+    final key = await showDialog<String>(
+      context: context,
+      builder: (context) => const _GiphyKeyDialog(),
+    );
+    if (key == null || key.trim().isEmpty) return;
+    try {
+      await _prefs.setGiphyKey(key);
+      if (_prefs.provider.value != GifProviderId.giphy) {
+        await _prefs.setProvider(GifProviderId.giphy);
+      }
+    } catch (e) {
+      _error('save the key', e);
+    }
+  }
+
+  Future<void> _removeKey() async {
+    try {
+      await _prefs.setGiphyKey('');
+    } catch (e) {
+      _error('remove the key', e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return FutureBuilder<void>(
+      future: _loaded,
+      builder: (context, snap) => ListenableBuilder(
+        listenable: Listenable.merge([_prefs.provider, _prefs.giphyKey]),
+        builder: (context, _) {
+          final provider = _prefs.provider.value;
+          final hasKey = _prefs.giphyKey.value.isNotEmpty;
+          final klipyBuilt = KlipyClient().configured;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SettingAnchor(
+                id: 'media.gif-provider',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      child: Text(
+                        'GIF search',
+                        style: TextStyle(color: c.text, fontSize: 16),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+                      child: Text(
+                        'Which service the GIF button searches. Saved on '
+                        'this device only.',
+                        style: TextStyle(color: c.muted, fontSize: 13),
+                      ),
+                    ),
+                    RadioGroup<GifProviderId>(
+                      groupValue: provider,
+                      onChanged: (v) {
+                        if (v != null) _prefs.setProvider(v);
+                      },
+                      child: Column(
+                        children: [
+                          RadioListTile<GifProviderId>(
+                            value: GifProviderId.klipy,
+                            title: const Text('KLIPY'),
+                            subtitle: Text(
+                              klipyBuilt
+                                  ? 'Built in, nothing to set up.'
+                                  : 'This build has no KLIPY key, so search '
+                                        "won't work.",
+                            ),
+                          ),
+                          RadioListTile<GifProviderId>(
+                            value: GifProviderId.giphy,
+                            title: const Text('GIPHY'),
+                            subtitle: Text(
+                              hasKey
+                                  ? 'Uses your API key.'
+                                  : 'Needs your own API key (below).',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SettingAnchor(
+                id: 'media.giphy-key',
+                child: ListTile(
+                  leading: const Icon(Icons.key_outlined),
+                  title: const Text('GIPHY API key'),
+                  subtitle: Text(
+                    hasKey
+                        ? 'Saved securely on this device.'
+                        : 'Create a free app on the GIPHY developer '
+                              'dashboard and paste its API key. Free (beta) '
+                              'keys allow 100 searches an hour.',
+                  ),
+                  trailing: Wrap(
+                    spacing: 4,
+                    children: [
+                      if (hasKey)
+                        TextButton(
+                          onPressed: _removeKey,
+                          child: const Text('Remove'),
+                        ),
+                      FilledButton.tonal(
+                        onPressed: _editKey,
+                        child: Text(hasKey ? 'Change' : 'Add key'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 16, 4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: const Text('Open the GIPHY developer dashboard'),
+                    onPressed: () => launchUrl(
+                      GiphyClient.dashboard,
+                      mode: LaunchMode.externalApplication,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Asks for the GIPHY key, hidden like a password.
+class _GiphyKeyDialog extends StatefulWidget {
+  const _GiphyKeyDialog();
+
+  @override
+  State<_GiphyKeyDialog> createState() => _GiphyKeyDialogState();
+}
+
+class _GiphyKeyDialogState extends State<_GiphyKeyDialog> {
+  final _field = TextEditingController();
+  bool _show = false;
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('GIPHY API key'),
+    content: TextField(
+      controller: _field,
+      autofocus: true,
+      obscureText: !_show,
+      autocorrect: false,
+      enableSuggestions: false,
+      onSubmitted: (v) => Navigator.pop(context, v),
+      decoration: InputDecoration(
+        hintText: 'Paste your key',
+        suffixIcon: IconButton(
+          tooltip: _show ? 'Hide' : 'Show',
+          icon: Icon(_show ? Icons.visibility_off : Icons.visibility),
+          onPressed: () => setState(() => _show = !_show),
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, _field.text),
+        child: const Text('Save'),
+      ),
+    ],
+  );
 }

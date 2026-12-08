@@ -3,30 +3,39 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import 'package:url_launcher/url_launcher.dart';
+
 import '../formatting/send_formatted.dart';
+import '../settings/gif_provider_prefs.dart';
 import '../settings/media_settings.dart';
 import '../theme/dampchat_theme.dart';
 import 'gif_search.dart';
 
-/// What the user picked, and the search that found it (for KLIPY's share
-/// trigger).
+/// What the user picked, the search that found it, and the service it came
+/// from (for the provider's share/sent trigger).
 class PickedGif {
-  final KlipyGif gif;
+  final PickerGif gif;
   final String? query;
+  final GifProvider? provider;
 
-  const PickedGif(this.gif, this.query);
+  const PickedGif(this.gif, this.query, [this.provider]);
 }
 
-/// Opens the GIF picker: trending GIFs, and a KLIPY search box. A dialog on
-/// wide windows, a sheet from the bottom on phones, like the emoji picker.
+/// Opens the GIF picker: trending GIFs, and a search box for the provider
+/// chosen in Settings › Media (KLIPY or GIPHY). A dialog on wide windows, a
+/// sheet from the bottom on phones, like the emoji picker.
+///
+/// [provider] overrides the chosen one (tests).
 Future<PickedGif?> showGifPicker(
   BuildContext context, {
   required Client client,
-  KlipyClient? klipy,
-}) {
+  GifProvider? provider,
+}) async {
+  await GifProviderPrefs.instance.ensureLoaded();
+  if (!context.mounted) return null;
   final c = DampColors.of(context);
   final wide = MediaQuery.sizeOf(context).width >= 600;
-  final api = klipy ?? KlipyClient();
+  final api = provider;
   if (wide) {
     return showDialog<PickedGif>(
       context: context,
@@ -38,7 +47,7 @@ Future<PickedGif?> showGifPicker(
           height: 520,
           child: GifPicker(
             client: client,
-            klipy: api,
+            provider: api,
             onPicked: (gif) => Navigator.pop(context, gif),
           ),
         ),
@@ -57,7 +66,7 @@ Future<PickedGif?> showGifPicker(
         height: MediaQuery.sizeOf(context).height * 0.7,
         child: GifPicker(
           client: client,
-          klipy: api,
+          provider: api,
           onPicked: (gif) => Navigator.pop(context, gif),
         ),
       ),
@@ -67,13 +76,15 @@ Future<PickedGif?> showGifPicker(
 
 class GifPicker extends StatefulWidget {
   final Client client;
-  final KlipyClient klipy;
+
+  /// Fixed provider (tests); null follows Settings › Media.
+  final GifProvider? provider;
   final ValueChanged<PickedGif> onPicked;
 
   const GifPicker({
     required this.client,
-    required this.klipy,
     required this.onPicked,
+    this.provider,
     super.key,
   });
 
@@ -82,13 +93,17 @@ class GifPicker extends StatefulWidget {
 }
 
 class _GifPickerState extends State<GifPicker> {
+  final _prefs = GifProviderPrefs.instance;
+  late GifProvider _api = widget.provider ?? _prefs.current();
   final _search = TextEditingController();
+  final _keyField = TextEditingController();
+  bool _savingKey = false;
   final _scroll = ScrollController();
   Timer? _debounce;
 
   /// The query the shown results are for ('' is trending).
   String _query = '';
-  final _gifs = <KlipyGif>[];
+  final _gifs = <PickerGif>[];
   int _page = 0;
   bool _hasNext = true;
   bool _loading = false;
@@ -101,12 +116,29 @@ class _GifPickerState extends State<GifPicker> {
   void initState() {
     super.initState();
     _scroll.addListener(_maybeLoadMore);
-    if (widget.klipy.configured) _load();
+    if (widget.provider == null) {
+      _prefs.provider.addListener(_providerChanged);
+      _prefs.giphyKey.addListener(_providerChanged);
+    }
+    if (_api.configured) _load();
+  }
+
+  /// The provider or key changed (here or in Settings): start over with it.
+  void _providerChanged() {
+    final next = _prefs.current();
+    String? key(GifProvider p) => p is GiphyClient ? p.apiKey : null;
+    if (next.id == _api.id && key(next) == key(_api)) return;
+    setState(() => _api = next);
+    _gifs.clear();
+    _restart(_search.text.trim(), force: true);
   }
 
   @override
   void dispose() {
+    _prefs.provider.removeListener(_providerChanged);
+    _prefs.giphyKey.removeListener(_providerChanged);
     _debounce?.cancel();
+    _keyField.dispose();
     _search.dispose();
     _scroll.dispose();
     super.dispose();
@@ -121,8 +153,8 @@ class _GifPickerState extends State<GifPicker> {
     setState(() {});
   }
 
-  void _restart(String query) {
-    if (query == _query && _gifs.isNotEmpty) return;
+  void _restart(String query, {bool force = false}) {
+    if (!force && query == _query && _gifs.isNotEmpty) return;
     _generation++;
     setState(() {
       _query = query;
@@ -133,18 +165,18 @@ class _GifPickerState extends State<GifPicker> {
       _error = null;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
-    _load();
+    if (_api.configured) _load();
   }
 
   Future<void> _load() async {
-    if (_loading || !_hasNext) return;
+    if (_loading || !_hasNext || !_api.configured) return;
     final gen = _generation;
     setState(() => _loading = true);
     try {
       final next = _page + 1;
       final page = _query.isEmpty
-          ? await widget.klipy.trending(page: next)
-          : await widget.klipy.search(_query, page: next);
+          ? await _api.trending(page: next)
+          : await _api.search(_query, page: next);
       if (!mounted || gen != _generation) return;
       setState(() {
         _gifs.addAll(page.gifs);
@@ -168,8 +200,26 @@ class _GifPickerState extends State<GifPicker> {
     if (pos.pixels > pos.maxScrollExtent - 600) _load();
   }
 
-  void _pick(KlipyGif gif) =>
-      widget.onPicked(PickedGif(gif, _query.isEmpty ? null : _query));
+  void _pick(PickerGif gif) =>
+      widget.onPicked(PickedGif(gif, _query.isEmpty ? null : _query, _api));
+
+  Future<void> _saveKey() async {
+    final key = _keyField.text.trim();
+    if (key.isEmpty) return;
+    setState(() => _savingKey = true);
+    try {
+      await _prefs.setGiphyKey(key);
+      _keyField.clear();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Couldn't save the key: ${e.runtimeType}")),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingKey = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -181,7 +231,7 @@ class _GifPickerState extends State<GifPicker> {
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
           child: TextField(
             controller: _search,
-            enabled: widget.klipy.configured,
+            enabled: _api.configured,
             autofocus: MediaQuery.sizeOf(context).width >= 600,
             onChanged: _onChanged,
             onSubmitted: (text) {
@@ -192,7 +242,7 @@ class _GifPickerState extends State<GifPicker> {
             style: TextStyle(color: c.text),
             decoration: InputDecoration(
               // KLIPY requires this placeholder.
-              hintText: 'Search KLIPY',
+              hintText: _api.searchHint,
               hintStyle: TextStyle(color: c.muted),
               prefixIcon: Icon(Icons.search, color: c.muted),
               suffixIcon: _search.text.isEmpty
@@ -216,39 +266,88 @@ class _GifPickerState extends State<GifPicker> {
             ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
-          child: Text(
-            _query.isEmpty ? 'Trending' : 'Results for "$_query"',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: c.muted,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
+        if (_api.configured)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+            child: Text(
+              _query.isEmpty ? 'Trending' : 'Results for "$_query"',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: c.muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
-        ),
         Expanded(child: _body(c)),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-          child: Text(
-            'Powered by KLIPY',
-            textAlign: TextAlign.end,
-            style: TextStyle(color: c.muted, fontSize: 11),
+          padding: const EdgeInsets.fromLTRB(8, 0, 16, 4),
+          child: Row(
+            children: [
+              if (widget.provider == null) _providerMenu(c),
+              const Spacer(),
+              // Both KLIPY's and GIPHY's terms require this line.
+              Text(
+                _api.attribution,
+                style: TextStyle(color: c.muted, fontSize: 11),
+              ),
+            ],
           ),
         ),
       ],
     );
   }
 
+  /// Switches the provider for this device, same as Settings › Media.
+  Widget _providerMenu(DampColors c) => PopupMenuButton<GifProviderId>(
+    tooltip: 'GIF provider',
+    initialValue: _api.id,
+    onSelected: _prefs.setProvider,
+    itemBuilder: (context) => [
+      for (final id in GifProviderId.values)
+        CheckedPopupMenuItem(
+          value: id,
+          checked: id == _api.id,
+          child: Text(id.label),
+        ),
+    ],
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            _api.id.label,
+            style: TextStyle(
+              color: c.muted,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          Icon(Icons.arrow_drop_down, size: 16, color: c.muted),
+        ],
+      ),
+    ),
+  );
+
   Widget _body(DampColors c) {
-    if (!widget.klipy.configured) {
-      return _Message(
-        c,
-        'GIF search needs a KLIPY API key. Build with '
-        '--dart-define=KLIPY_API_KEY=<your key>.',
-      );
+    if (!_api.configured) {
+      return switch (_api.id) {
+        GifProviderId.giphy => _giphyKeyPrompt(c),
+        GifProviderId.klipy => _Message(
+          c,
+          'This build has no KLIPY API key (build with '
+          '--dart-define=KLIPY_API_KEY=<your key>). You can use GIPHY with '
+          'your own key instead.',
+          action: widget.provider == null
+              ? TextButton(
+                  onPressed: () => _prefs.setProvider(GifProviderId.giphy),
+                  child: const Text('Use GIPHY'),
+                )
+              : null,
+        ),
+      };
     }
     if (_gifs.isEmpty) {
       if (_error != null) {
@@ -308,8 +407,85 @@ class _GifPickerState extends State<GifPicker> {
   }
 }
 
+extension on _GifPickerState {
+  /// GIPHY is chosen but there's no key: explain, link to GIPHY's dashboard
+  /// and take the key right here.
+  Widget _giphyKeyPrompt(DampColors c) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'GIPHY needs your own API key',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: c.text,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Create a free app on the GIPHY developer dashboard, choose '
+              'API, and paste its key here. It stays on this device. Free '
+              '(beta) keys allow 100 searches an hour.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: c.muted, fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.open_in_new, size: 16),
+              label: const Text('Get a key from GIPHY'),
+              onPressed: () => launchUrl(
+                GiphyClient.dashboard,
+                mode: LaunchMode.externalApplication,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _keyField,
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              onSubmitted: (_) => _saveKey(),
+              style: TextStyle(color: c.text),
+              decoration: InputDecoration(
+                hintText: 'GIPHY API key',
+                hintStyle: TextStyle(color: c.muted),
+                filled: true,
+                fillColor: c.input,
+                isDense: true,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            FilledButton(
+              onPressed: _savingKey ? null : _saveKey,
+              child: const Text('Save key'),
+            ),
+            if (KlipyClient().configured) ...[
+              const SizedBox(height: 4),
+              TextButton(
+                onPressed: () => _prefs.setProvider(GifProviderId.klipy),
+                child: const Text('Use KLIPY instead'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class _GifCell extends StatelessWidget {
-  final KlipyGif gif;
+  final PickerGif gif;
   final bool animate;
   final VoidCallback onTap;
 
@@ -353,8 +529,9 @@ class _Message extends StatelessWidget {
   final DampColors c;
   final String text;
   final VoidCallback? onRetry;
+  final Widget? action;
 
-  const _Message(this.c, this.text, {this.onRetry});
+  const _Message(this.c, this.text, {this.onRetry, this.action});
 
   @override
   Widget build(BuildContext context) => Center(
@@ -370,21 +547,21 @@ class _Message extends StatelessWidget {
           ),
           if (onRetry != null)
             TextButton(onPressed: onRetry, child: const Text('Try again')),
+          ?action,
         ],
       ),
     ),
   );
 }
 
-/// Sends a picked GIF as its KLIPY link (KLIPY's rules don't allow
-/// re-hosting its media, so it isn't uploaded). dampchat shows a message
+/// Sends a picked GIF as its KLIPY or GIPHY link (neither provider's rules
+/// allow re-hosting its media, so it isn't uploaded). dampchat shows a message
 /// that is only a GIF link as the GIF itself.
 Future<void> sendGifLink(
   BuildContext context,
   Room room,
   PickedGif picked, {
   MessageTarget target = MessageTarget.none,
-  KlipyClient? klipy,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
   final relatesTo = target.relatesTo;
@@ -400,7 +577,10 @@ Future<void> sendGifLink(
       'm.relates_to': ?relatesTo,
     });
     unawaited(
-      (klipy ?? KlipyClient()).registerShare(picked.gif, query: picked.query),
+      (picked.provider ?? KlipyClient()).registerShare(
+        picked.gif,
+        query: picked.query,
+      ),
     );
   } catch (e, s) {
     Logs().w('Sending GIF failed', e, s);

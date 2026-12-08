@@ -64,10 +64,18 @@ GifSource? gifSourceFor(String link) {
     return null;
   }
   // Giphy media in other formats (giphy.webp, giphy.mp4): ask for the GIF.
+  // A .gif rendition (giphy-downsized-medium.gif from the picker) is used
+  // as it is.
   if (host.endsWith('.giphy.com') &&
       segments.length >= 2 &&
       segments.first == 'media' &&
-      RegExp(r'\.(gif|webp|mp4)$').hasMatch(lower)) {
+      lower.endsWith('.gif')) {
+    return DirectGif(uri);
+  }
+  if (host.endsWith('.giphy.com') &&
+      segments.length >= 2 &&
+      segments.first == 'media' &&
+      RegExp(r'\.(webp|mp4)$').hasMatch(lower)) {
     final dir = segments.sublist(0, segments.length - 1).join('/');
     return DirectGif(Uri.https(host, '/$dir/giphy.gif'));
   }

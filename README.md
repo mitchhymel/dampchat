@@ -121,7 +121,9 @@ rooms.
   time it was sent (and edited). **View source** shows the event JSON, with
   the decrypted and the original encrypted event in separate tabs for
   encrypted messages, each with a Copy button.
-- **GIF search** in the composer through KLIPY.
+- **GIF search** in the composer through KLIPY (built in) or GIPHY with
+  your own API key, chosen in Settings > Media. The GIPHY key is kept in
+  the platform's secure storage on that device only.
 - **Reactions** with an emoji picker and recent emoji, **replies**,
   **pinned messages**, and **threads** (create, reply and view).
 - **Edit your sent messages** (in rooms and threads) from the hover toolbar,
@@ -388,7 +390,7 @@ Optional features are switched on at build time with `--dart-define`:
 
 | Define | Turns on |
 |---|---|
-| `KLIPY_API_KEY` | GIF search in the composer |
+| `KLIPY_API_KEY` | KLIPY GIF search in the composer (GIPHY needs no define: users add their own key in Settings) |
 | `PUSH_GATEWAY_URL` | Firebase background push (needs a Sygnal gateway) |
 | `LIVEKIT_SERVICE_URL` | Calls on homeservers that don't advertise a call server |
 
@@ -400,7 +402,8 @@ Platform notes:
   Firebase push needs `google-services.json` / `GoogleService-Info.plist`.
 - **Windows / Linux**: the SDK database uses `sqflite_common_ffi`.
   `flutter_vodozemac` is vendored in `third_party/` with a patched cargokit
-  script for Windows.
+  script for Windows. Linux builds need `libsecret-1-dev` (secure storage
+  for the GIPHY key); at runtime a keyring such as GNOME Keyring or KWallet.
 - **Web**: the database is IndexedDB. The vodozemac wasm in `web/pkg/` must
   match the `vodozemac` version in `pubspec.lock`. To refresh it:
 
