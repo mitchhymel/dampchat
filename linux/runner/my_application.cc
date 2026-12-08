@@ -243,11 +243,23 @@ static FlMethodResponse* set_launcher_badge(FlValue* args) {
   return FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
 }
 
+static gboolean quit_idle_cb(gpointer user_data) {
+  g_application_quit(G_APPLICATION(user_data));
+  return G_SOURCE_REMOVE;
+}
+
 static void app_method_cb(FlMethodChannel* channel, FlMethodCall* method_call,
                           gpointer user_data) {
   g_autoptr(FlMethodResponse) response = nullptr;
-  if (strcmp(fl_method_call_get_name(method_call), "setLauncherBadge") == 0) {
+  const gchar* name = fl_method_call_get_name(method_call);
+  if (strcmp(name, "setLauncherBadge") == 0) {
     response = set_launcher_badge(fl_method_call_get_args(method_call));
+  } else if (strcmp(name, "closeWindow") == 0) {
+    // Quits the app (shutdown saves the window placement), after the
+    // reply reaches Dart. Used by the updater before the new version
+    // starts.
+    g_idle_add(quit_idle_cb, user_data);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   } else {
     response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
   }
@@ -311,7 +323,7 @@ static void my_application_activate(GApplication* application) {
       fl_engine_get_binary_messenger(fl_view_get_engine(view)), "dampchat/app",
       FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(self->app_channel, app_method_cb,
-                                            nullptr, nullptr);
+                                            self, nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

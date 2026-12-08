@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../formatting/links.dart';
 import 'app_updater.dart';
+import 'linux_desktop_entry.dart';
 
 /// Asks whether to install [release] now, then shows the download.
 Future<void> showUpdateDialog(BuildContext context, AppRelease release) {
@@ -86,7 +89,7 @@ class _UpdateDialog extends StatelessWidget {
   }
 }
 
-/// The Updates part of Settings › App info (Windows only).
+/// The Updates part of Settings › App info (Windows and Linux).
 class UpdateSettingsTiles extends StatelessWidget {
   const UpdateSettingsTiles({super.key});
 
@@ -116,6 +119,10 @@ class UpdateSettingsTiles extends StatelessWidget {
           case UpdateStatus.idle:
             subtitle = canInstall
                 ? 'dampchat checks for new versions on GitHub.'
+                : Platform.isLinux
+                ? 'This copy isn\'t running from the dampchat AppImage, so '
+                      'it can\'t update itself. Use the .AppImage from the '
+                      'releases page.'
                 : 'This copy wasn\'t installed with the dampchat installer, '
                       'so it can\'t update itself. Use the setup.exe from '
                       'the releases page.';
@@ -154,6 +161,49 @@ class UpdateSettingsTiles extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Settings › App info switch that keeps the AppImage in the Linux app
+/// menu. Shown only when running from an AppImage.
+class AppMenuEntryTile extends StatefulWidget {
+  const AppMenuEntryTile({super.key});
+
+  static bool get available => LinuxDesktopEntry.appImagePath != null;
+
+  @override
+  State<AppMenuEntryTile> createState() => _AppMenuEntryTileState();
+}
+
+class _AppMenuEntryTileState extends State<AppMenuEntryTile> {
+  bool? _enabled;
+
+  @override
+  void initState() {
+    super.initState();
+    LinuxDesktopEntry.isEnabled().then((value) {
+      if (mounted) setState(() => _enabled = value);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!AppMenuEntryTile.available) return const SizedBox.shrink();
+    return SwitchListTile(
+      secondary: const Icon(Icons.apps),
+      title: const Text('Show in app menu'),
+      subtitle: const Text(
+        'Adds dampchat to your desktop\'s application menu, so you can '
+        'launch and pin it. Follows the AppImage if you move it.',
+      ),
+      value: _enabled ?? true,
+      onChanged: _enabled == null
+          ? null
+          : (value) async {
+              setState(() => _enabled = value);
+              await LinuxDesktopEntry.setEnabled(value);
+            },
     );
   }
 }

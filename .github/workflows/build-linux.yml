@@ -1,4 +1,5 @@
-# Builds a release of dampchat for Linux (x64) as a .tar.gz.
+# Builds a release of dampchat for Linux (x64): an AppImage, which updates
+# itself (see docs/releases.md > Linux AppImage and updates), and a .tar.gz.
 #
 # Runs only when started by hand (Actions > Linux build > Run workflow), or as part
 # of "Release builds", which builds every platform and publishes a GitHub
@@ -35,6 +36,10 @@ env:
   KLIPY_API_KEY: ${{ secrets.KLIPY_API_KEY }}
   PUSH_GATEWAY_URL: ${{ vars.PUSH_GATEWAY_URL }}
   LIVEKIT_SERVICE_URL: ${{ vars.LIVEKIT_SERVICE_URL }}
+  # Where the app looks for updates, and a read-only token to read releases
+  # (the repo is private). See docs/releases.md > Windows installer and updates.
+  UPDATE_REPO: ${{ github.repository }}
+  UPDATE_TOKEN: ${{ secrets.UPDATE_TOKEN }}
 
 defaults:
   run:
@@ -63,7 +68,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config \
-            libgtk-3-dev liblzma-dev libwebkit2gtk-4.1-dev
+            libgtk-3-dev liblzma-dev libwebkit2gtk-4.1-dev \
+            desktop-file-utils
           pc=/usr/lib/x86_64-linux-gnu/pkgconfig
           sed 's/^Name:.*/Name: webkit2gtk-4.0/' $pc/webkit2gtk-4.1.pc | sudo tee $pc/webkit2gtk-4.0.pc > /dev/null
       - uses: subosito/flutter-action@v2
@@ -74,15 +80,24 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Build
         run: |
+          if [ -z "$UPDATE_TOKEN" ]; then
+            echo "::warning::UPDATE_TOKEN secret not set: this build can't check for updates (the repo is private)."
+          fi
           flutter build linux --release \
             --build-name=${{ steps.version.outputs.name }} \
             --build-number=${{ steps.version.outputs.number }} \
             --dart-define=KLIPY_API_KEY="$KLIPY_API_KEY" \
             --dart-define=PUSH_GATEWAY_URL="$PUSH_GATEWAY_URL" \
-            --dart-define=LIVEKIT_SERVICE_URL="$LIVEKIT_SERVICE_URL"
+            --dart-define=LIVEKIT_SERVICE_URL="$LIVEKIT_SERVICE_URL" \
+            --dart-define=UPDATE_REPO="$UPDATE_REPO" \
+            --dart-define=UPDATE_TOKEN="$UPDATE_TOKEN"
           mkdir -p dist
           tar -czf "dist/dampchat-${{ steps.version.outputs.tag }}-linux-x64.tar.gz" \
             -C build/linux/x64/release/bundle .
+      - name: Package AppImage
+        run: |
+          bash tool/ci/build_appimage.sh build/linux/x64/release/bundle \
+            "dist/dampchat-${{ steps.version.outputs.tag }}-linux-x64.AppImage"
       - uses: actions/upload-artifact@v4
         with:
           name: linux
