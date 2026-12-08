@@ -109,14 +109,62 @@ class TypingIndicator extends StatelessWidget {
       builder: (context, _) {
         final me = room.client.userID;
         final users = room.typingUsers.where((u) => u.id != me).toList();
-        return AnimatedSize(
-          duration: const Duration(milliseconds: 150),
-          alignment: Alignment.bottomCenter,
-          child: users.isEmpty
-              ? const SizedBox(width: double.infinity)
-              : _TypingLine(client: room.client, users: users),
+        // The line's space is always reserved (an invisible copy of it sits
+        // underneath), so messages above never shift when someone starts or
+        // stops typing. The copy uses the same text style, so the slot grows
+        // with the user's text size.
+        return Stack(
+          children: [
+            const _TypingPlaceholder(),
+            Positioned.fill(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 150),
+                child: users.isEmpty
+                    ? const SizedBox.shrink()
+                    : _TypingLine(client: room.client, users: users),
+              ),
+            ),
+          ],
         );
       },
+    );
+  }
+}
+
+/// Shared look of the typing line, so the placeholder and the real line are
+/// always the same height.
+const _linePadding = EdgeInsets.fromLTRB(16, 2, 16, 2);
+const _avatarSize = 16.0;
+const _lineFontSize = 12.5;
+
+/// Invisible stand-in that holds the typing line's height.
+class _TypingPlaceholder extends StatelessWidget {
+  const _TypingPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return const ExcludeSemantics(
+      child: Opacity(
+        opacity: 0,
+        child: Padding(
+          padding: _linePadding,
+          child: Row(
+            children: [
+              SizedBox(width: _avatarSize, height: _avatarSize),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    text: 'Someone is typing',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  maxLines: 1,
+                  style: TextStyle(fontSize: _lineFontSize),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -132,7 +180,7 @@ class _TypingLine extends StatelessWidget {
     final c = DampColors.of(context);
     final avatars = users.take(3).toList();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
+      padding: _linePadding,
       child: Row(
         children: [
           for (final u in avatars)
@@ -142,7 +190,7 @@ class _TypingLine extends StatelessWidget {
                 client: client,
                 mxc: u.avatarUrl,
                 name: u.calcDisplayname(),
-                size: 16,
+                size: _avatarSize,
               ),
             ),
           const SizedBox(width: 4),
@@ -164,7 +212,7 @@ class _TypingLine extends StatelessWidget {
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: c.muted, fontSize: 12.5),
+              style: TextStyle(color: c.muted, fontSize: _lineFontSize),
             ),
           ),
         ],
