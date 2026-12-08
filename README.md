@@ -55,7 +55,7 @@ rooms.
   leave.
 - **New chat**: start a DM by user ID, join a room by `#alias` or `!id`, or
   create a new encrypted room.
-- **Room and space settings**: name, topic, avatar, addresses, room
+- **Room and space settings**: name, topic, picture (tap it to upload a new one, shrunk to 512px, or remove it), addresses, room
   directory visibility, guest access, history visibility, encryption, the
   rooms in a space, image packs, and roles and permissions, including a
   **Give someone a role** screen with member search. Tap a room's name in
