@@ -84,8 +84,13 @@ List<(String, List<_Entry>)> _sections() {
           ['Esc'],
         ], 'Cancel the reply or edit'),
         _Entry([
+          ['←'],
+          ['→'],
+        ], 'Pick an :emoji: suggestion'),
+        _Entry([
           ['Tab'],
-        ], 'Complete an :emoji: suggestion'),
+          ['Enter'],
+        ], 'Insert the picked :emoji: suggestion'),
         _Entry([
           [mod, shift, 'U'],
         ], 'Upload a file'),
