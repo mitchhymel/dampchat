@@ -46,6 +46,10 @@ rooms.
   rail's space menu also holds search, the inbox, space settings and the threads
   toggle. Width and
   collapsed state are remembered per device.
+- **Picks up where you left off**: the app reopens the space you last had
+  selected and, on wide windows, the room you last had open in it.
+  Switching spaces lands on the last room you used there. Phones open to
+  the room list.
 - **Room actions** (long-press or right-click): favourite, mark as read or
   unread, notification level, room settings, accept or decline invites,
   leave.

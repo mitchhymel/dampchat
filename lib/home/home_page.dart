@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -103,25 +104,66 @@ class _HomePageState extends State<HomePage> {
   }
 
   String get _lastSpaceKey => 'home.lastSpace.${client.userID}';
+  String get _lastRoomsKey => 'home.lastRooms.${client.userID}';
 
-  /// Opens the space the user had selected last time.
+  /// Reopens the space the user had selected last time and, on wide
+  /// layouts, the room they last had open in it. Phones stay on the list.
   Future<void> _restoreLastSpace() async {
+    final store = SharedPreferencesAsync();
+    String? spaceId;
     try {
-      final id = await SharedPreferencesAsync().getString(_lastSpaceKey);
-      if (id == null || !mounted || _spaceId != null || _roomId != null) {
-        return;
+      spaceId = await store.getString(_lastSpaceKey);
+      final saved = await store.getString(_lastRoomsKey);
+      if (saved != null) {
+        final map = jsonDecode(saved) as Map<String, dynamic>;
+        for (final e in map.entries) {
+          if (e.value is! String) continue;
+          // Rooms opened before the restore finished win.
+          _lastRoom.putIfAbsent(
+            e.key.isEmpty ? null : e.key,
+            () => e.value as String,
+          );
+        }
       }
-      // The first sync may not be in yet; wait for the space to show up.
-      if (client.getRoomById(id) == null) {
-        await client.onSync.stream
-            .firstWhere((_) => client.getRoomById(id) != null)
-            .timeout(const Duration(seconds: 30));
+    } catch (e) {
+      debugPrint('Could not read last space/room: $e');
+    }
+    if (!mounted || _spaceId != null || _roomId != null) return;
+
+    if (spaceId != null) {
+      try {
+        // The first sync may not be in yet; wait for the space to show up.
+        if (client.getRoomById(spaceId) == null) {
+          await client.onSync.stream
+              .firstWhere((_) => client.getRoomById(spaceId!) != null)
+              .timeout(const Duration(seconds: 30));
+        }
+      } catch (_) {
+        // It never appeared (left elsewhere): stay on Home.
+        spaceId = null;
       }
       if (!mounted || _spaceId != null || _roomId != null) return;
-      setState(() => _spaceId = id);
-    } catch (_) {
-      // No saved space, or it never appeared: stay on Home.
+      if (spaceId != null) setState(() => _spaceId = spaceId);
     }
+
+    final roomId = _lastRoom[spaceId];
+    if (roomId == null) return;
+    bool joined() => client.getRoomById(roomId)?.membership == Membership.join;
+    if (!joined()) {
+      try {
+        await client.onSync.stream
+            .firstWhere((_) => joined())
+            .timeout(const Duration(seconds: 15));
+      } catch (_) {
+        // Left or gone: forget it and keep showing the list.
+        _setLastRoom(spaceId, null);
+        return;
+      }
+    }
+    // Only if the user hasn't picked something meanwhile.
+    if (!mounted || _spaceId != spaceId || _roomId != null) return;
+    if (MediaQuery.sizeOf(context).width < _narrowWidth) return;
+    setState(() => _roomId = roomId);
   }
 
   void _rememberSpace(String? spaceId) {
@@ -130,6 +172,24 @@ class _HomePageState extends State<HomePage> {
             ? store.remove(_lastSpaceKey)
             : store.setString(_lastSpaceKey, spaceId))
         .catchError((Object e) => debugPrint('Could not save space: $e'));
+  }
+
+  /// Records [roomId] as the last room open in [spaceId] (null = Home;
+  /// null room forgets it) and saves the map for the next launch.
+  void _setLastRoom(String? spaceId, String? roomId) {
+    if (roomId == null) {
+      if (!_lastRoom.containsKey(spaceId)) return;
+      _lastRoom.remove(spaceId);
+    } else {
+      if (_lastRoom[spaceId] == roomId) return;
+      _lastRoom[spaceId] = roomId;
+    }
+    final json = jsonEncode({
+      for (final e in _lastRoom.entries) e.key ?? '': e.value,
+    });
+    SharedPreferencesAsync()
+        .setString(_lastRoomsKey, json)
+        .catchError((Object e) => debugPrint('Could not save last room: $e'));
   }
 
   /// Opens search; from a room, limited to that room. Tapping a result
@@ -234,7 +294,7 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       if (!inSpace) _spaceId = null;
       _roomId = roomId;
-      _lastRoom[_spaceId] = roomId;
+      _setLastRoom(_spaceId, roomId);
       jump ??= eventId == null ? null : JumpRequest(eventId);
       if (jump != null) {
         _jump = jump;
@@ -440,7 +500,7 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       _spaceId = spaceId;
       _roomId = roomId;
-      _lastRoom[spaceId] = roomId;
+      _setLastRoom(spaceId, roomId);
     });
     _scaffoldKey.currentState?.closeDrawer();
   }
@@ -504,7 +564,10 @@ class _HomePageState extends State<HomePage> {
       final last = _lastRoom[spaceId];
       final wide = MediaQuery.sizeOf(context).width >= _narrowWidth;
       // On phones, picking a space shows its room list rather than a chat.
-      _roomId = wide && last != null && client.getRoomById(last) != null
+      _roomId =
+          wide &&
+              last != null &&
+              client.getRoomById(last)?.membership == Membership.join
           ? last
           : null;
     });
@@ -513,7 +576,7 @@ class _HomePageState extends State<HomePage> {
   void _openRoom(Room room) {
     setState(() {
       _roomId = room.id;
-      _lastRoom[_spaceId] = room.id;
+      _setLastRoom(_spaceId, room.id);
     });
     _scaffoldKey.currentState?.closeDrawer();
   }
@@ -523,7 +586,7 @@ class _HomePageState extends State<HomePage> {
   void _openThread(Room room, Event root) {
     setState(() {
       _roomId = room.id;
-      _lastRoom[_spaceId] = room.id;
+      _setLastRoom(_spaceId, room.id);
       _jump = JumpRequest.thread(root);
       _jumpRoomId = room.id;
     });
@@ -537,7 +600,7 @@ class _HomePageState extends State<HomePage> {
 
   void _closeRoom() {
     setState(() {
-      _lastRoom.remove(_spaceId);
+      _setLastRoom(_spaceId, null);
       _roomId = null;
     });
   }
@@ -562,7 +625,7 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       if (!inSpace) _spaceId = null;
       _roomId = roomId;
-      _lastRoom[_spaceId] = roomId;
+      _setLastRoom(_spaceId, roomId);
     });
     _scaffoldKey.currentState?.closeDrawer();
   }
