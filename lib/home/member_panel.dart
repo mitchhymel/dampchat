@@ -5,6 +5,9 @@ import '../messages/user_sheet.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 
+/// Width of the member list beside the chat.
+const memberPanelWidth = 240.0;
+
 /// Right-hand list of a room's members, grouped by power level. Large rooms
 /// lazy-load members, so the full list is fetched on open.
 class MemberPanel extends StatefulWidget {
@@ -13,7 +16,16 @@ class MemberPanel extends StatefulWidget {
   /// Opens a room, e.g. a direct chat from a member's profile sheet.
   final ValueChanged<String>? onOpenRoom;
 
-  const MemberPanel({required this.room, this.onOpenRoom, super.key});
+  /// Collapses the panel (shown beside the chat). Null hides the header's
+  /// close button, e.g. in a drawer.
+  final VoidCallback? onClose;
+
+  const MemberPanel({
+    required this.room,
+    this.onOpenRoom,
+    this.onClose,
+    super.key,
+  });
 
   @override
   State<MemberPanel> createState() => _MemberPanelState();
@@ -40,7 +52,7 @@ class _MemberPanelState extends State<MemberPanel> {
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
     return Container(
-      width: 240,
+      width: memberPanelWidth,
       color: c.sidebar,
       child: FutureBuilder<List<User>>(
         future: _members,
@@ -65,7 +77,7 @@ class _MemberPanelState extends State<MemberPanel> {
             groups.putIfAbsent(group, () => []).add(m);
           }
           const order = ['Admins', 'Moderators', 'Members', 'Invited'];
-          return ListView(
+          final list = ListView(
             padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
             children: [
               for (final g in order)
@@ -85,6 +97,43 @@ class _MemberPanelState extends State<MemberPanel> {
                   for (final u in users)
                     _MemberTile(user: u, onOpenRoom: widget.onOpenRoom),
                 ],
+            ],
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 48,
+                child: Row(
+                  children: [
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Text(
+                        'Members — ${members.length}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.text,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    if (widget.onClose != null)
+                      IconButton(
+                        tooltip: 'Hide members',
+                        icon: Icon(
+                          Icons.keyboard_double_arrow_right,
+                          color: c.muted,
+                        ),
+                        onPressed: widget.onClose,
+                      ),
+                    const SizedBox(width: 4),
+                  ],
+                ),
+              ),
+              Divider(height: 1, color: c.divider),
+              Expanded(child: list),
             ],
           );
         },

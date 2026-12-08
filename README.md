@@ -176,6 +176,12 @@ All in Settings > Appearance, saved on the device unless noted:
   chat**, in place of the member list. Results stay while you open them one
   after another; the last one opened is highlighted. Escape or the » button
   closes it. Phones and narrower windows open search full screen.
+- The **right side panel** on wide windows also holds the member list,
+  room media, pinned messages, a room's threads and single threads, one at a
+  time. Media, pins and threads follow you when you switch rooms. A thread
+  opened from the threads list, search or the inbox stacks on top, and its
+  back arrow returns to where you were. The » button (or Escape) collapses
+  the panel; narrower windows open these full screen.
 
 ### Inbox
 

@@ -57,6 +57,26 @@ class JumpRequest {
   JumpRequest.thread(Event root) : eventId = root.eventId, threadRoot = root;
 }
 
+/// The room panels that can open right of the chat on wide layouts.
+enum RoomPanelKind { media, pins, threads, thread }
+
+/// A room panel for the home screen to show beside the chat.
+class RoomPanel {
+  final RoomPanelKind kind;
+  final String roomId;
+
+  /// The thread shown, for [RoomPanelKind.thread].
+  final String? threadRootId;
+  final Widget child;
+
+  const RoomPanel({
+    required this.kind,
+    required this.roomId,
+    required this.child,
+    this.threadRootId,
+  });
+}
+
 /// A room's header, timeline (newest at the bottom) and composer, sized to
 /// sit inside the home layout. Messages in encrypted rooms are decrypted by
 /// the SDK before they reach the timeline.
@@ -87,6 +107,17 @@ class RoomView extends StatefulWidget {
   /// Lets the home screen's keyboard shortcuts reach this room.
   final RoomShortcutTarget? keys;
 
+  /// Shows media, pinned messages, threads or a thread beside the chat
+  /// (wide layouts). Null opens them as full-screen pages.
+  final ValueChanged<RoomPanel>? onShowPanel;
+
+  /// The room panel showing beside the chat, to mark its header button.
+  final RoomPanelKind? openPanel;
+
+  /// Opened once the timeline loads: the same panel was open for the
+  /// previous room, so it follows the user to this one.
+  final RoomPanelKind? initialPanel;
+
   const RoomView({
     required this.room,
     this.keys,
@@ -97,6 +128,9 @@ class RoomView extends StatefulWidget {
     this.leading,
     this.membersShown = false,
     this.onToggleMembers,
+    this.onShowPanel,
+    this.openPanel,
+    this.initialPanel,
     super.key,
   });
 
@@ -113,6 +147,9 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
   /// Tells open thread pages that the timeline changed.
   final _updates = _Updates();
   Timeline? _timeline;
+
+  /// [_timeline] for thread panels beside the chat, which outlive a reload.
+  final _liveTimeline = ValueNotifier<Timeline?>(null);
   bool _loadingHistory = false;
   bool _loadingFuture = false;
 
@@ -211,6 +248,17 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
   Future<void> _openTimeline() async {
     _checkThreads();
     await _loadTimeline();
+    if (!mounted) return;
+    switch (widget.initialPanel) {
+      case RoomPanelKind.media:
+        _openMedia();
+      case RoomPanelKind.pins:
+        if (room.pinnedEventIds.isNotEmpty) _openPinned();
+      case RoomPanelKind.threads:
+        _openThreads();
+      case RoomPanelKind.thread || null:
+        break;
+    }
     final jump = widget.jumpTo;
     if (jump != null && mounted) _handleJump(jump);
   }
@@ -239,6 +287,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     if (!mounted) return t.cancelSubscriptions();
     _timeline?.cancelSubscriptions();
     setState(() => _timeline = t);
+    _liveTimeline.value = t;
     _markRead();
     // Fetch missing keys from the backup, or ask our other sessions.
     t.requestKeys(onlineKeyBackupOnly: false);
@@ -312,6 +361,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     _timeline?.cancelSubscriptions();
     _highlightTimer?.cancel();
     _updates.dispose();
+    _liveTimeline.dispose();
     _scroll.dispose();
     _focus.dispose();
     _input.dispose();
@@ -455,6 +505,28 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     final t = _timeline;
     if (t == null) return;
     setState(() => _serverHasThreads = true);
+    final show = widget.onShowPanel;
+    if (show != null) {
+      show(
+        RoomPanel(
+          kind: RoomPanelKind.thread,
+          roomId: room.id,
+          threadRootId: root.eventId,
+          child: ValueListenableBuilder<Timeline?>(
+            valueListenable: _liveTimeline,
+            builder: (context, timeline, _) => ThreadPage(
+              key: ValueKey(root.eventId),
+              room: room,
+              root: root,
+              timeline: timeline ?? t,
+              updates: _updates,
+              onOpenRoom: widget.onOpenRoom,
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ThreadPage(
@@ -468,14 +540,27 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     );
   }
 
+  /// Opens [page] beside the chat when the home screen allows it, or as a
+  /// full-screen page.
+  void _openPage(RoomPanelKind kind, Widget Function() page) {
+    final show = widget.onShowPanel;
+    if (show != null) {
+      show(RoomPanel(kind: kind, roomId: room.id, child: page()));
+      return;
+    }
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page()));
+  }
+
   void _openThreads() {
     final t = _timeline;
     if (t == null) return;
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ThreadsPage(
+    _openPage(
+      RoomPanelKind.threads,
+      () => ValueListenableBuilder<Timeline?>(
+        valueListenable: _liveTimeline,
+        builder: (context, timeline, _) => ThreadsPage(
           room: room,
-          timeline: t,
+          timeline: timeline ?? t,
           updates: _updates,
           onOpenThread: _openThread,
         ),
@@ -483,21 +568,15 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     );
   }
 
-  void _openMedia() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => RoomMediaPage(room: room, onJumpTo: _jumpTo),
-      ),
-    );
-  }
+  void _openMedia() => _openPage(
+    RoomPanelKind.media,
+    () => RoomMediaPage(room: room, onJumpTo: _jumpTo),
+  );
 
-  void _openPinned() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => PinnedMessagesPage(room: room, onJumpTo: _jumpTo),
-      ),
-    );
-  }
+  void _openPinned() => _openPage(
+    RoomPanelKind.pins,
+    () => PinnedMessagesPage(room: room, onJumpTo: _jumpTo),
+  );
 
   void _reply(Event event) {
     setState(() {
@@ -638,6 +717,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
               room: room,
               leading: widget.leading,
               membersShown: widget.membersShown,
+              openPanel: widget.openPanel,
               onToggleMembers: widget.onToggleMembers,
               onEnableEncryption: _enableEncryption,
               onLeave: _leave,
@@ -840,6 +920,7 @@ class _RoomHeader extends StatelessWidget {
   final Room room;
   final Widget? leading;
   final bool membersShown;
+  final RoomPanelKind? openPanel;
   final VoidCallback? onToggleMembers;
   final VoidCallback onEnableEncryption;
   final VoidCallback onLeave;
@@ -858,6 +939,7 @@ class _RoomHeader extends StatelessWidget {
     required this.room,
     required this.leading,
     required this.membersShown,
+    this.openPanel,
     required this.onToggleMembers,
     required this.onEnableEncryption,
     required this.onLeave,
@@ -955,13 +1037,19 @@ class _RoomHeader extends StatelessWidget {
               if (onOpenPinned != null)
                 IconButton(
                   tooltip: 'Pinned messages',
-                  icon: Icon(Icons.push_pin_outlined, color: c.muted),
+                  icon: openPanel == RoomPanelKind.pins
+                      ? Icon(Icons.push_pin, color: c.accent)
+                      : Icon(Icons.push_pin_outlined, color: c.muted),
                   onPressed: onOpenPinned,
                 ),
               if (onOpenThreads != null)
                 IconButton(
                   tooltip: 'Threads',
-                  icon: Icon(Icons.forum_outlined, color: c.muted),
+                  icon:
+                      openPanel == RoomPanelKind.threads ||
+                          openPanel == RoomPanelKind.thread
+                      ? Icon(Icons.forum, color: c.accent)
+                      : Icon(Icons.forum_outlined, color: c.muted),
                   onPressed: onOpenThreads,
                 ),
               CallStateBuilder(
@@ -999,7 +1087,9 @@ class _RoomHeader extends StatelessWidget {
                           _menuItem(
                             context,
                             icon: Icons.photo_library_outlined,
-                            label: 'View media',
+                            label: openPanel == RoomPanelKind.media
+                                ? 'Hide media'
+                                : 'View media',
                             onTap: onOpenMedia!,
                           ),
                         if (onToggleMembers != null)
