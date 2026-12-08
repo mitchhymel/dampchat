@@ -479,34 +479,17 @@ class _MessageRowState extends State<MessageRow> {
     ];
 
     // Cards style: only the text goes in the card. Avatar, name, media,
-    // GIFs, link previews, reactions and threads stay outside it. Cards
-    // span the full width; follow-up messages show their time at the
-    // bottom right of the card on hover, as there's no avatar column.
-    final hoverTime = card && !widget.showHeader && _hover;
+    // GIFs, link previews, reactions and threads stay outside it. No time
+    // appears on hover: adding it inside the card reflowed the text.
     Widget inCard(Widget text) => _MessageCard(
       hover: _hover,
       highlighted: widget.highlighted,
       tint: memberColor,
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: text),
-                ...trailing,
-              ],
-            ),
-          ),
-          if (hoverTime)
-            Padding(
-              padding: const EdgeInsets.only(left: 8, bottom: 1),
-              child: Text(
-                TimeOfDay.fromDateTime(ts).format(context),
-                style: TextStyle(color: c.muted, fontSize: 10.5),
-              ),
-            ),
+          Expanded(child: text),
+          ...trailing,
         ],
       ),
     );
