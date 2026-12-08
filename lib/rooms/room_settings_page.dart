@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:mime/mime.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart' hide Visibility;
 import 'package:matrix/matrix.dart' as mx show Visibility;
@@ -152,6 +153,20 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
     }
   }
 
+  /// Avatar picked or removed here but not synced back yet: shown right
+  /// away instead of the old picture. [_avatarWas] is the avatar when the
+  /// change was sent; once the room's avatar differs, sync caught up.
+  Uint8List? _avatarPreview;
+  bool _avatarRemoving = false;
+  Uri? _avatarWas;
+  bool _avatarBusy = false;
+
+  bool get _avatarPending =>
+      (_avatarPreview != null || _avatarRemoving) && room.avatar == _avatarWas;
+
+  /// Picks an image, shrinks it to avatar size and sets it as the room's
+  /// m.room.avatar, with the image info the spec allows (mimetype, size,
+  /// width, height).
   Future<void> _changeAvatar() async {
     final List<PlatformFile> picked;
     try {
@@ -162,15 +177,73 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
     }
     if (picked.isEmpty) return;
     final file = picked.first;
-    final bytes = await file.readAsBytes();
-    await _run(
-      'the avatar',
-      () => room.setAvatar(MatrixImageFile(bytes: bytes, name: file.name)),
-    );
+    final Uint8List bytes;
+    try {
+      bytes = await file.readAsBytes();
+    } catch (e) {
+      _snack("Couldn't read ${file.name}: $e");
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _avatarWas = room.avatar;
+      _avatarPreview = bytes;
+      _avatarRemoving = false;
+      _avatarBusy = true;
+    });
+    try {
+      // Avatars show at 96px at most; 512px keeps them sharp on high-DPI
+      // screens without uploading a multi-megabyte photo.
+      final image = await MatrixImageFile.shrink(
+        bytes: bytes,
+        name: file.name,
+        mimeType: lookupMimeType(file.name, headerBytes: bytes),
+        maxDimension: 512,
+        nativeImplementations: client.nativeImplementations,
+      );
+      final url = await client.uploadContent(
+        image.bytes,
+        filename: image.name,
+        contentType: image.mimeType,
+      );
+      await client.setRoomStateWithKey(room.id, EventTypes.RoomAvatar, '', {
+        'url': url.toString(),
+        'info': {
+          'mimetype': image.mimeType,
+          'size': image.size,
+          if (image.width != null) 'w': image.width,
+          if (image.height != null) 'h': image.height,
+        },
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() => _avatarPreview = null);
+        _snack('Could not change the avatar: ${_errorText(e)}');
+      }
+    } finally {
+      if (mounted) setState(() => _avatarBusy = false);
+    }
   }
 
-  Future<void> _removeAvatar() =>
-      _run('the avatar', () => room.setAvatar(null));
+  Future<void> _removeAvatar() async {
+    setState(() {
+      _avatarWas = room.avatar;
+      _avatarPreview = null;
+      _avatarRemoving = true;
+      _avatarBusy = true;
+    });
+    try {
+      // An m.room.avatar without a url removes the avatar (spec).
+      await client.setRoomStateWithKey(room.id, EventTypes.RoomAvatar, '', {});
+    } catch (e) {
+      if (mounted) {
+        setState(() => _avatarRemoving = false);
+        _snack('Could not remove the avatar: ${_errorText(e)}');
+      }
+    } finally {
+      if (mounted) setState(() => _avatarBusy = false);
+    }
+  }
 
   Future<void> _setJoinRule(JoinRules rule) async {
     final parents = _parentSpaceIds;
@@ -363,6 +436,96 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
     );
   }
 
+  /// The room picture. With permission, tapping it (or the button under
+  /// it) picks a new one; "Remove" clears it.
+  Widget _avatarEditor(DampColors c, String name, bool canAvatar) {
+    const size = 96.0;
+    final radius = room.isDirectChat ? null : 28.0;
+    final pending = _avatarPending;
+    final preview = pending ? _avatarPreview : null;
+    final hasAvatar = pending ? preview != null : room.avatar != null;
+    Widget picture = preview != null
+        ? ClipRRect(
+            borderRadius: BorderRadius.circular(radius ?? size / 2),
+            child: Image.memory(
+              preview,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+            ),
+          )
+        : MxcAvatar(
+            client: client,
+            mxc: pending && _avatarRemoving ? null : room.avatar,
+            name: name,
+            size: size,
+            radius: radius,
+          );
+    if (_avatarBusy) {
+      picture = Stack(
+        alignment: Alignment.center,
+        children: [
+          Opacity(opacity: 0.5, child: picture),
+          const SizedBox.square(
+            dimension: 32,
+            child: CircularProgressIndicator(strokeWidth: 3),
+          ),
+        ],
+      );
+    }
+    if (!canAvatar) return picture;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Tooltip(
+          message: 'Change $_noun picture',
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              onTap: _avatarBusy ? null : _changeAvatar,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  picture,
+                  Positioned(
+                    right: -2,
+                    bottom: -2,
+                    child: CircleAvatar(
+                      radius: 16,
+                      backgroundColor: c.accent,
+                      child: Icon(
+                        Icons.photo_camera,
+                        size: 17,
+                        color: c.onAccent,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextButton.icon(
+              onPressed: _avatarBusy ? null : _changeAvatar,
+              icon: const Icon(Icons.upload, size: 18),
+              label: Text(hasAvatar ? 'Change picture' : 'Add picture'),
+            ),
+            if (hasAvatar)
+              TextButton.icon(
+                onPressed: _avatarBusy ? null : _removeAvatar,
+                icon: const Icon(Icons.delete_outline, size: 18),
+                label: const Text('Remove'),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget _details(DampColors c) {
     final canName = room.canChangeStateEvent(EventTypes.RoomName);
     final canTopic = room.canChangeStateEvent(EventTypes.RoomTopic);
@@ -373,47 +536,7 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(
-            child: Stack(
-              children: [
-                MxcAvatar(
-                  client: client,
-                  mxc: room.avatar,
-                  name: name,
-                  size: 96,
-                  radius: room.isDirectChat ? null : 28,
-                ),
-                if (canAvatar)
-                  Positioned(
-                    right: -4,
-                    bottom: -4,
-                    child: PopupMenuButton<void>(
-                      tooltip: 'Change avatar',
-                      icon: CircleAvatar(
-                        radius: 16,
-                        backgroundColor: c.accent,
-                        child: Icon(
-                          Icons.photo_camera,
-                          size: 17,
-                          color: c.onAccent,
-                        ),
-                      ),
-                      itemBuilder: (_) => [
-                        PopupMenuItem(
-                          onTap: _changeAvatar,
-                          child: const Text('Upload a new avatar'),
-                        ),
-                        if (room.avatar != null)
-                          PopupMenuItem(
-                            onTap: _removeAvatar,
-                            child: const Text('Remove avatar'),
-                          ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          Center(child: _avatarEditor(c, name, canAvatar)),
           const SizedBox(height: 20),
           TextField(
             controller: _name,
