@@ -231,6 +231,15 @@ All in Settings > Appearance, saved on the device unless noted:
   Settings > App info > Updates has **Check now** and an automatic-check
   switch. See [docs/releases.md](docs/releases.md#windows-installer-and-updates).
 
+### Linux AppImage and updates
+
+- Release builds include a Linux **AppImage**: one file, no root needed.
+  Run it from a folder you own and it adds itself to the app menu
+  (Settings > App info > **Show in app menu** turns that off).
+- It **updates itself** the same way as Windows: checks GitHub Releases,
+  asks, swaps in the new AppImage and reopens. See
+  [docs/releases.md](docs/releases.md#linux-appimage-and-updates).
+
 ### Notifications
 
 - Notifications follow your account's **Matrix push rules**, which

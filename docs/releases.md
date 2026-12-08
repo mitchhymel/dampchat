@@ -28,7 +28,8 @@ release workflows publish through `publish-release.yml`.
 | `dampchat-<tag>-android.apk` | Android (one APK for all phones) |
 | `dampchat-<tag>-windows-x64-setup.exe` | Windows 10/11 installer; updates itself (see [Windows installer and updates](#windows-installer-and-updates)) |
 | `dampchat-<tag>-windows-x64.zip` | Windows 10/11 portable, unzip and run `dampchat.exe` (doesn't update itself) |
-| `dampchat-<tag>-linux-x64.tar.gz` | Linux x64, unpack and run `./dampchat` |
+| `dampchat-<tag>-linux-x64.AppImage` | Linux x64, one file; updates itself (see [Linux AppImage and updates](#linux-appimage-and-updates)) |
+| `dampchat-<tag>-linux-x64.tar.gz` | Linux x64, unpack and run `./dampchat` (doesn't update itself) |
 | `dampchat-<tag>-ios.ipa` | iOS, signed for TestFlight, with push (see [iOS](#ios)) |
 | `dampchat-<tag>-ios-unsigned.ipa` | iOS, unsigned, to sign yourself (no push) |
 
@@ -346,8 +347,12 @@ new profile too). Certificates and profiles expire after a year.
   warns the first time; choose **More info > Run anyway**. After that the
   app updates itself. Or unzip the `.zip` anywhere and run `dampchat.exe`
   (portable, no self-update).
-- **Linux:** unpack and run `./dampchat`. Needs GTK 3 and WebKitGTK 4.1
-  (`libgtk-3-0`, `libwebkit2gtk-4.1-0` on Debian/Ubuntu).
+- **Linux:** put the `.AppImage` in a folder you own (for example
+  `~/Applications`), make it executable (file manager > Properties >
+  Allow executing, or `chmod +x`) and run it. It adds itself to the app
+  menu and updates itself. Or unpack the `.tar.gz` and run `./dampchat`
+  (no self-update). Both need GTK 3 and WebKitGTK 4.1 (`libgtk-3-0`,
+  `libwebkit2gtk-4.1-0` on Debian/Ubuntu).
 - **iOS:** through TestFlight (see [iOS](#ios), step 7), with push. Or
   sign `-ios-unsigned.ipa` with Sideloadly or AltStore (no push). The
   signed `-ios.ipa` is App Store signed, so it doesn't install directly.
@@ -371,7 +376,7 @@ doesn't trigger SmartScreen; only the first manual install does.
 **Update token (needed while the repo is private).** The app reads
 `https://api.github.com/repos/mitchhymel/dampchat/releases/latest`, which
 a private repo only answers with a token. CI bakes a read-only token into
-the Windows build from the `UPDATE_TOKEN` secret (without it the build
+the Windows and Linux builds from the `UPDATE_TOKEN` secret (without it the build
 still works, with a warning, but can't check for updates):
 
 1. **GitHub Settings > Developer settings > Personal access tokens >
@@ -393,6 +398,51 @@ then need a manual reinstall.
 **Code signing.** The installer and exe are unsigned. Signing them (for
 example with Azure Trusted Signing, about $10 a month) would remove the
 SmartScreen warning on the first install. It isn't set up.
+
+## Linux AppImage and updates
+
+The Linux build packs the same Flutter bundle as the `.tar.gz` into an
+[AppImage](https://appimage.org/) with `tool/ci/build_appimage.sh`
+(appimagetool, pinned in the script). GTK 3 and WebKitGTK 4.1 come from
+the system, as with the tar.gz. AppImages built by current appimagetool
+use a static runtime, so they don't need `libfuse2`; on a system with no
+FUSE at all, run it with `--appimage-extract-and-run`.
+
+**App menu.** When dampchat runs from the AppImage it writes
+`~/.local/share/applications/com.dampchat.dampchat.desktop` (and its icon)
+pointing at the AppImage, and rewrites it if the file moves. Docks use it
+to pin the app and show the unread count. Settings > App info > **Show in
+app menu** turns it off (and removes it). An entry with the same name that
+dampchat didn't write (from `install-desktop-entry.sh` in the tar.gz, or
+AppImageLauncher) is left alone.
+
+**Updates.** Same checks as Windows (20 seconds after start, then every 6
+hours, Settings > App info > Updates, same `UPDATE_TOKEN`). **Update now**
+downloads the release's `-linux-x64.AppImage` into a hidden file next to
+the running one, checks its SHA-256, makes it executable and renames it
+over the old file (same name and path, so the menu entry and pins keep
+working). dampchat then quits, and a small `sh` loop waits for it to exit
+and starts the new file. The running copy isn't disturbed by the swap: it
+keeps the old file open until it exits. The AppImage's folder must be
+writable by you; one in `/opt` or `/usr` can't update itself (it says so).
+Chats, keys and settings live in `~/.local/share/com.dampchat.dampchat`
+and `~/.config`, not in the AppImage, so they're kept.
+
+**Why AppImage.** It's the one common format that a normal user can
+replace without root:
+
+- **.deb / .rpm** install system-wide with `sudo`; the app can't update
+  itself without a password prompt, and proper updates need an apt/dnf
+  repository to host (and sign). One package per distro family.
+- **Flatpak** updates well through Flathub or a self-hosted repo, but the
+  app can't update itself (updates come from `flatpak update` or the
+  software centre), and it needs a manifest, a runtime and a hosted repo.
+  The sandbox also needs portals for notifications, files and calls.
+- **Snap** updates through the Snap Store only.
+- **AppImage** is one file the user owns, runs on most distros, and the
+  app can swap it in place, like the Windows installer. Downsides: no
+  sandbox, relies on the system's GTK/WebKitGTK, and no automatic menu
+  entry (dampchat writes its own, above).
 
 ## Cost
 

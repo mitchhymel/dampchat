@@ -67,6 +67,10 @@ class AppInfoSettings extends StatelessWidget {
                 id: 'app-info.updates',
                 child: const UpdateSettingsTiles(),
               ),
+              SettingAnchor(
+                id: 'app-info.app-menu',
+                child: const AppMenuEntryTile(),
+              ),
             ],
           );
         },

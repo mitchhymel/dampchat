@@ -4,6 +4,7 @@ import '../notifications/notification_service.dart';
 import '../notifications/push_rule_categories.dart';
 import '../notifications/taskbar_badge.dart';
 import '../updates/app_updater.dart';
+import '../updates/linux_desktop_entry.dart';
 
 /// One thing Settings search can find.
 ///
@@ -707,6 +708,24 @@ final List<SettingEntry> settingEntries = [
       'latest',
     ],
     available: () => AppUpdater.instance.supported,
+  ),
+  SettingEntry(
+    id: 'app-info.app-menu',
+    section: 'app-info',
+    title: 'Show in app menu',
+    description: 'Add the dampchat AppImage to the Linux application menu',
+    keywords: const [
+      'appimage',
+      'desktop entry',
+      'launcher',
+      'shortcut',
+      'menu',
+      'pin',
+      'dock',
+      'install',
+      'linux',
+    ],
+    available: () => LinuxDesktopEntry.appImagePath != null,
   ),
 
   // ── Sidebar links ──

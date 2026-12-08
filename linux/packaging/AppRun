@@ -1,0 +1,7 @@
+#!/bin/sh
+# Entry point of the dampchat AppImage. The AppImage runtime mounts the
+# image and sets APPDIR (where it's mounted) and APPIMAGE (the .AppImage
+# file, which the in-app updater replaces). The Flutter bundle finds its
+# own lib/ and data/ next to the binary.
+here="${APPDIR:-$(dirname "$(readlink -f "$0")")}"
+exec "$here/dampchat" "$@"
