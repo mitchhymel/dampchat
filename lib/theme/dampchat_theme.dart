@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'emoji_font.dart';
+
 /// dampchat's palette: cool slate panels with a "damp" teal accent. Panels
 /// get darker the further left they sit (rail, then room list, then chat).
 ///
@@ -413,6 +415,8 @@ ThemeData buildDampTheme(
   return ThemeData(
     colorScheme: scheme,
     fontFamily: fontFamily,
+    // Emoji the main font lacks come from the bundled Noto Color Emoji.
+    fontFamilyFallback: EmojiFont.fallback,
     scaffoldBackgroundColor: c.chat,
     canvasColor: c.chat,
     dividerColor: c.divider,

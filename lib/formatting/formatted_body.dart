@@ -10,11 +10,17 @@ import '../emotes/emote_image.dart';
 import '../settings/emote_size_prefs.dart';
 import '../settings/media_settings.dart';
 import '../theme/dampchat_theme.dart';
+import '../theme/emoji_font.dart';
 import 'links.dart';
 
 /// Monospace for code, bundled in assets/fonts so it's the same everywhere.
 const monoFamily = 'JetBrains Mono';
-const monoFallback = ['monospace', 'Consolas', 'Menlo'];
+List<String> get monoFallback => [
+  'monospace',
+  'Consolas',
+  'Menlo',
+  ...EmojiFont.fallback,
+];
 
 /// Message types whose body is text we can format.
 const _textTypes = {MessageTypes.Text, MessageTypes.Notice, MessageTypes.Emote};

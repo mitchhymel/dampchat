@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app.dart';
 import 'matrix/client_setup.dart';
 import 'notifications/notification_service.dart';
+import 'theme/emoji_font.dart';
 import 'theme/theme_prefs.dart';
 
 Future<void> main(List<String> args) async {
@@ -26,5 +27,6 @@ Future<void> main(List<String> args) async {
 
   // Read the saved theme first so the app doesn't flash the default one.
   await ThemePrefs.load();
+  await EmojiFont.load();
   runApp(DampchatApp(client: client));
 }
