@@ -9,6 +9,7 @@ import '../rooms/room_background.dart';
 import '../theme/dampchat_theme.dart';
 import '../theme/theme_colors_page.dart';
 import '../theme/theme_prefs.dart';
+import 'setting_anchor.dart';
 
 /// How much room each row of the room list gets.
 enum RoomListDensity {
@@ -170,79 +171,88 @@ class AppearanceSettings extends StatelessWidget {
           ThemeSettingsSection(client: client),
           const SizedBox(height: 8),
           _Heading('Room list'),
-          ValueListenableBuilder<RoomListDensity>(
-            valueListenable: AppearancePrefs.roomListDensity,
-            builder: (context, density, _) => RadioGroup<RoomListDensity>(
-              groupValue: density,
-              onChanged: (v) {
-                if (v != null) AppearancePrefs.setRoomListDensity(v);
-              },
-              child: const Column(
-                children: [
-                  RadioListTile<RoomListDensity>(
-                    value: RoomListDensity.comfortable,
-                    title: Text('Comfortable'),
-                    subtitle: Text(
-                      'More space around each room’s picture, name and '
-                      'latest message.',
+          SettingAnchor(
+            id: 'appearance.room-list-density',
+            child: ValueListenableBuilder<RoomListDensity>(
+              valueListenable: AppearancePrefs.roomListDensity,
+              builder: (context, density, _) => RadioGroup<RoomListDensity>(
+                groupValue: density,
+                onChanged: (v) {
+                  if (v != null) AppearancePrefs.setRoomListDensity(v);
+                },
+                child: const Column(
+                  children: [
+                    RadioListTile<RoomListDensity>(
+                      value: RoomListDensity.comfortable,
+                      title: Text('Comfortable'),
+                      subtitle: Text(
+                        'More space around each room’s picture, name and '
+                        'latest message.',
+                      ),
                     ),
-                  ),
-                  RadioListTile<RoomListDensity>(
-                    value: RoomListDensity.compact,
-                    title: Text('Compact'),
-                    subtitle: Text(
-                      'Tighter rows, so more rooms fit on screen.',
+                    RadioListTile<RoomListDensity>(
+                      value: RoomListDensity.compact,
+                      title: Text('Compact'),
+                      subtitle: Text(
+                        'Tighter rows, so more rooms fit on screen.',
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
           const SizedBox(height: 8),
           _Heading('Messages'),
-          ValueListenableBuilder<MessageListStyle>(
-            valueListenable: AppearancePrefs.messageListStyle,
-            builder: (context, style, _) => RadioGroup<MessageListStyle>(
-              groupValue: style,
-              onChanged: (v) {
-                if (v != null) AppearancePrefs.setMessageListStyle(v);
-              },
-              child: const Column(
-                children: [
-                  RadioListTile<MessageListStyle>(
-                    value: MessageListStyle.flat,
-                    title: Text('Flat'),
-                    subtitle: Text(
-                      'Messages sit straight on the background, grouped '
-                      'under each sender’s name.',
+          SettingAnchor(
+            id: 'appearance.message-style',
+            child: ValueListenableBuilder<MessageListStyle>(
+              valueListenable: AppearancePrefs.messageListStyle,
+              builder: (context, style, _) => RadioGroup<MessageListStyle>(
+                groupValue: style,
+                onChanged: (v) {
+                  if (v != null) AppearancePrefs.setMessageListStyle(v);
+                },
+                child: const Column(
+                  children: [
+                    RadioListTile<MessageListStyle>(
+                      value: MessageListStyle.flat,
+                      title: Text('Flat'),
+                      subtitle: Text(
+                        'Messages sit straight on the background, grouped '
+                        'under each sender’s name.',
+                      ),
                     ),
-                  ),
-                  RadioListTile<MessageListStyle>(
-                    value: MessageListStyle.cards,
-                    title: Text('Cards'),
-                    subtitle: Text(
-                      'Each message gets its own card, so it’s easy to see '
-                      'where one ends and the next begins.',
+                    RadioListTile<MessageListStyle>(
+                      value: MessageListStyle.cards,
+                      title: Text('Cards'),
+                      subtitle: Text(
+                        'Each message gets its own card, so it’s easy to see '
+                        'where one ends and the next begins.',
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-          ValueListenableBuilder<MessageListStyle>(
-            valueListenable: AppearancePrefs.messageListStyle,
-            builder: (context, style, _) => ValueListenableBuilder<bool>(
-              valueListenable: AppearancePrefs.tintCards,
-              builder: (context, tint, _) => SwitchListTile(
-                title: const Text('Color cards with member colors'),
-                subtitle: const Text(
-                  'Cards of members a space gave a color (Space settings › '
-                  'Member colors) are tinted with it.',
+          SettingAnchor(
+            id: 'appearance.tint-cards',
+            child: ValueListenableBuilder<MessageListStyle>(
+              valueListenable: AppearancePrefs.messageListStyle,
+              builder: (context, style, _) => ValueListenableBuilder<bool>(
+                valueListenable: AppearancePrefs.tintCards,
+                builder: (context, tint, _) => SwitchListTile(
+                  title: const Text('Color cards with member colors'),
+                  subtitle: const Text(
+                    'Cards of members a space gave a color (Space settings › '
+                    'Member colors) are tinted with it.',
+                  ),
+                  value: tint,
+                  onChanged: style == MessageListStyle.cards
+                      ? AppearancePrefs.setTintCards
+                      : null,
                 ),
-                value: tint,
-                onChanged: style == MessageListStyle.cards
-                    ? AppearancePrefs.setTintCards
-                    : null,
               ),
             ),
           ),
@@ -410,223 +420,267 @@ class ThemeSettingsSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _Heading('Theme'),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: SegmentedButton<ThemeMode>(
-                segments: const [
-                  ButtonSegment(
-                    value: ThemeMode.system,
-                    label: Text('System'),
-                    icon: Icon(Icons.brightness_auto_outlined),
-                  ),
-                  ButtonSegment(
-                    value: ThemeMode.light,
-                    label: Text('Light'),
-                    icon: Icon(Icons.light_mode_outlined),
-                  ),
-                  ButtonSegment(
-                    value: ThemeMode.dark,
-                    label: Text('Dark'),
-                    icon: Icon(Icons.dark_mode_outlined),
-                  ),
-                ],
-                selected: {config.mode},
-                onSelectionChanged: (s) =>
-                    ThemePrefs.update((t) => t.copyWith(mode: s.first)),
+            SettingAnchor(
+              id: 'appearance.theme-mode',
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: SegmentedButton<ThemeMode>(
+                  segments: const [
+                    ButtonSegment(
+                      value: ThemeMode.system,
+                      label: Text('System'),
+                      icon: Icon(Icons.brightness_auto_outlined),
+                    ),
+                    ButtonSegment(
+                      value: ThemeMode.light,
+                      label: Text('Light'),
+                      icon: Icon(Icons.light_mode_outlined),
+                    ),
+                    ButtonSegment(
+                      value: ThemeMode.dark,
+                      label: Text('Dark'),
+                      icon: Icon(Icons.dark_mode_outlined),
+                    ),
+                  ],
+                  selected: {config.mode},
+                  onSelectionChanged: (s) =>
+                      ThemePrefs.update((t) => t.copyWith(mode: s.first)),
+                ),
               ),
             ),
-            for (final b in [Brightness.dark, Brightness.light])
-              ListTile(
-                leading: _PaletteDots(config.colorsFor(b)),
-                title: Text(
-                  b == Brightness.dark
-                      ? 'Dark theme colors'
-                      : 'Light theme colors',
-                ),
-                subtitle: Text(
-                  '${config.presetName(b) ?? 'Custom'}'
-                  '${b == brightness ? ' · in use' : ''}',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => ThemeColorsPage(initial: b),
-                  ),
-                ),
-              ),
-            const SizedBox(height: 8),
-            _Heading('Text'),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-              child: Row(
+            SettingAnchor(
+              id: 'appearance.theme-colors',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Expanded(child: Text('Text size')),
-                  Text(
-                    '${config.fontSize.round()} pt',
-                    style: TextStyle(color: c.muted),
-                  ),
-                  if (config.fontSize != ThemeConfig.defaultFontSize)
-                    IconButton(
-                      tooltip: 'Back to 14 pt',
-                      icon: const Icon(Icons.restart_alt, size: 20),
-                      onPressed: () => ThemePrefs.update(
-                        (t) =>
-                            t.copyWith(fontSize: ThemeConfig.defaultFontSize),
+                  for (final b in [Brightness.dark, Brightness.light])
+                    ListTile(
+                      leading: _PaletteDots(config.colorsFor(b)),
+                      title: Text(
+                        b == Brightness.dark
+                            ? 'Dark theme colors'
+                            : 'Light theme colors',
+                      ),
+                      subtitle: Text(
+                        '${config.presetName(b) ?? 'Custom'}'
+                        '${b == brightness ? ' · in use' : ''}',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ThemeColorsPage(initial: b),
+                        ),
                       ),
                     ),
                 ],
               ),
             ),
-            _FontSizeSlider(value: config.fontSize),
-            ListTile(
-              title: const Text('Font'),
-              subtitle: Text(family ?? 'System default'),
-              trailing: PopupMenuButton<String>(
-                tooltip: 'Choose a font',
-                icon: const Icon(Icons.arrow_drop_down),
-                onSelected: (v) {
-                  if (v == '\u0000custom') {
-                    _customFont(context, family);
-                  } else {
-                    ThemePrefs.update(
-                      (t) => t.copyWith(fontFamily: () => v.isEmpty ? null : v),
-                    );
-                  }
-                },
-                itemBuilder: (_) => [
-                  const PopupMenuItem(value: '', child: Text('System default')),
-                  for (final f in fonts)
-                    PopupMenuItem(
-                      value: f,
-                      child: Text(f, style: TextStyle(fontFamily: f)),
+            const SizedBox(height: 8),
+            _Heading('Text'),
+            SettingAnchor(
+              id: 'appearance.text-size',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+                    child: Row(
+                      children: [
+                        const Expanded(child: Text('Text size')),
+                        Text(
+                          '${config.fontSize.round()} pt',
+                          style: TextStyle(color: c.muted),
+                        ),
+                        if (config.fontSize != ThemeConfig.defaultFontSize)
+                          IconButton(
+                            tooltip: 'Back to 14 pt',
+                            icon: const Icon(Icons.restart_alt, size: 20),
+                            onPressed: () => ThemePrefs.update(
+                              (t) => t.copyWith(
+                                fontSize: ThemeConfig.defaultFontSize,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                  const PopupMenuItem(
-                    value: '\u0000custom',
-                    child: Text('Other font…'),
                   ),
+                  _FontSizeSlider(value: config.fontSize),
                 ],
               ),
-              onTap: () => _customFont(context, family),
+            ),
+            SettingAnchor(
+              id: 'appearance.font',
+              child: ListTile(
+                title: const Text('Font'),
+                subtitle: Text(family ?? 'System default'),
+                trailing: PopupMenuButton<String>(
+                  tooltip: 'Choose a font',
+                  icon: const Icon(Icons.arrow_drop_down),
+                  onSelected: (v) {
+                    if (v == '\u0000custom') {
+                      _customFont(context, family);
+                    } else {
+                      ThemePrefs.update(
+                        (t) =>
+                            t.copyWith(fontFamily: () => v.isEmpty ? null : v),
+                      );
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
+                      value: '',
+                      child: Text('System default'),
+                    ),
+                    for (final f in fonts)
+                      PopupMenuItem(
+                        value: f,
+                        child: Text(f, style: TextStyle(fontFamily: f)),
+                      ),
+                    const PopupMenuItem(
+                      value: '\u0000custom',
+                      child: Text('Other font…'),
+                    ),
+                  ],
+                ),
+                onTap: () => _customFont(context, family),
+              ),
             ),
             const SizedBox(height: 8),
             _Heading('Shape'),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-              child: Row(
+            SettingAnchor(
+              id: 'appearance.corners',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Expanded(child: Text('Corner roundness')),
-                  Text(
-                    config.style.radius == 0
-                        ? 'Square'
-                        : config.style.radius.round().toString(),
-                    style: TextStyle(color: c.muted),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+                    child: Row(
+                      children: [
+                        const Expanded(child: Text('Corner roundness')),
+                        Text(
+                          config.style.radius == 0
+                              ? 'Square'
+                              : config.style.radius.round().toString(),
+                          style: TextStyle(color: c.muted),
+                        ),
+                      ],
+                    ),
                   ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Slider(
-                value: config.style.radius,
-                max: ThemeConfig.maxRadius,
-                divisions: ThemeConfig.maxRadius.round(),
-                label: config.style.radius.round().toString(),
-                onChanged: (v) => ThemePrefs.update(
-                  (t) => t.copyWith(style: t.style.copyWith(radius: v)),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text(
-                'Message cards, the composer, buttons, dialogs and menus.',
-                style: TextStyle(color: c.muted, fontSize: 13),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Row(
-                children: [
-                  const Expanded(child: Text('Avatars')),
-                  SegmentedButton<AvatarShape>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(
-                        value: AvatarShape.circle,
-                        label: Text('Circle'),
-                      ),
-                      ButtonSegment(
-                        value: AvatarShape.rounded,
-                        label: Text('Rounded'),
-                      ),
-                      ButtonSegment(
-                        value: AvatarShape.square,
-                        label: Text('Square'),
-                      ),
-                    ],
-                    selected: {config.style.avatarShape},
-                    onSelectionChanged: (s) => ThemePrefs.update(
-                      (t) => t.copyWith(
-                        style: t.style.copyWith(avatarShape: s.first),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Slider(
+                      value: config.style.radius,
+                      max: ThemeConfig.maxRadius,
+                      divisions: ThemeConfig.maxRadius.round(),
+                      label: config.style.radius.round().toString(),
+                      onChanged: (v) => ThemePrefs.update(
+                        (t) => t.copyWith(style: t.style.copyWith(radius: v)),
                       ),
                     ),
                   ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Text(
+                      'Message cards, the composer, buttons, dialogs and menus.',
+                      style: TextStyle(color: c.muted, fontSize: 13),
+                    ),
+                  ),
                 ],
+              ),
+            ),
+            SettingAnchor(
+              id: 'appearance.avatars',
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Row(
+                  children: [
+                    const Expanded(child: Text('Avatars')),
+                    SegmentedButton<AvatarShape>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(
+                          value: AvatarShape.circle,
+                          label: Text('Circle'),
+                        ),
+                        ButtonSegment(
+                          value: AvatarShape.rounded,
+                          label: Text('Rounded'),
+                        ),
+                        ButtonSegment(
+                          value: AvatarShape.square,
+                          label: Text('Square'),
+                        ),
+                      ],
+                      selected: {config.style.avatarShape},
+                      onSelectionChanged: (s) => ThemePrefs.update(
+                        (t) => t.copyWith(
+                          style: t.style.copyWith(avatarShape: s.first),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             if (client != null) ...[
               const SizedBox(height: 8),
               _Heading('Chat background'),
-              ListTile(
-                leading: const Icon(Icons.wallpaper_outlined),
-                title: const Text('Default background for all rooms'),
-                subtitle: const Text(
-                  'A color or image behind messages. A room can have its '
-                  'own in Room settings › Background.',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => ChatBackgroundPage(client: client!),
+              SettingAnchor(
+                id: 'appearance.chat-background',
+                child: ListTile(
+                  leading: const Icon(Icons.wallpaper_outlined),
+                  title: const Text('Default background for all rooms'),
+                  subtitle: const Text(
+                    'A color or image behind messages. A room can have its '
+                    'own in Room settings › Background.',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ChatBackgroundPage(client: client!),
+                    ),
                   ),
                 ),
               ),
             ],
             const SizedBox(height: 8),
             _Heading('Share or reset'),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.copy, size: 18),
-                    label: const Text('Copy theme'),
-                    onPressed: () async {
-                      await Clipboard.setData(
-                        ClipboardData(text: ThemePrefs.export()),
-                      );
-                      if (context.mounted) {
-                        _snack(
-                          context,
-                          'Theme copied. Paste it on another device or send '
-                          'it to a friend.',
+            SettingAnchor(
+              id: 'appearance.share-theme',
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.copy, size: 18),
+                      label: const Text('Copy theme'),
+                      onPressed: () async {
+                        await Clipboard.setData(
+                          ClipboardData(text: ThemePrefs.export()),
                         );
-                      }
-                    },
-                  ),
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.content_paste, size: 18),
-                    label: const Text('Paste theme'),
-                    onPressed: () => _import(context),
-                  ),
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.restart_alt, size: 18),
-                    label: const Text('Reset theme'),
-                    onPressed: () => _reset(context),
-                  ),
-                ],
+                        if (context.mounted) {
+                          _snack(
+                            context,
+                            'Theme copied. Paste it on another device or send '
+                            'it to a friend.',
+                          );
+                        }
+                      },
+                    ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.content_paste, size: 18),
+                      label: const Text('Paste theme'),
+                      onPressed: () => _import(context),
+                    ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.restart_alt, size: 18),
+                      label: const Text('Reset theme'),
+                      onPressed: () => _reset(context),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../theme/dampchat_theme.dart';
+import 'setting_anchor.dart';
 
 /// Account data holding what the user shares with others while chatting,
 /// so the choice follows them to their other devices.
@@ -108,21 +109,27 @@ class _PrivacySettingsState extends State<PrivacySettings> {
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
-          SwitchListTile(
-            value: p.readReceipts,
-            onChanged: (v) => _save(p.copyWith(readReceipts: v)),
-            title: const Text('Send read receipts'),
-            subtitle: const Text(
-              'Show others which messages you have seen. When off, your '
-              'avatar stays where it was in their timelines, and your other '
-              'devices still know what you have read.',
+          SettingAnchor(
+            id: 'privacy.read-receipts',
+            child: SwitchListTile(
+              value: p.readReceipts,
+              onChanged: (v) => _save(p.copyWith(readReceipts: v)),
+              title: const Text('Send read receipts'),
+              subtitle: const Text(
+                'Show others which messages you have seen. When off, your '
+                'avatar stays where it was in their timelines, and your other '
+                'devices still know what you have read.',
+              ),
             ),
           ),
-          SwitchListTile(
-            value: p.typing,
-            onChanged: (v) => _save(p.copyWith(typing: v)),
-            title: const Text('Send typing indicators'),
-            subtitle: const Text('Show others when you are typing a message'),
+          SettingAnchor(
+            id: 'privacy.typing',
+            child: SwitchListTile(
+              value: p.typing,
+              onChanged: (v) => _save(p.copyWith(typing: v)),
+              title: const Text('Send typing indicators'),
+              subtitle: const Text('Show others when you are typing a message'),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),

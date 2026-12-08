@@ -1,0 +1,127 @@
+import 'dart:io';
+
+import 'package:dampchat/settings/settings_registry.dart';
+import 'package:dampchat/settings/settings_search.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Ids of the top results for [query], ignoring platform availability.
+List<String> top(String query, [int n = 3]) {
+  final all = [
+    for (final e in settingEntries)
+      SettingEntry(
+        id: e.id,
+        section: e.section,
+        title: e.title,
+        group: e.group,
+        description: e.description,
+        keywords: e.keywords,
+      ),
+  ];
+  return searchSettings(
+    query,
+    entries: all,
+    sectionTitles: const {
+      'notifications': 'Notifications',
+      'appearance': 'Appearance',
+      'reactions': 'Reactions',
+      'media': 'Media',
+      'privacy': 'Privacy',
+      'encryption': 'Encryption',
+      'app-info': 'App info',
+    },
+  ).take(n).map((m) => m.entry.id).toList();
+}
+
+void main() {
+  group('searchSettings', () {
+    test('finds settings by synonyms', () {
+      expect(top('dark').first, 'appearance.theme-mode');
+      expect(top('dark mode').first, 'appearance.theme-mode');
+      expect(top('night').first, 'appearance.theme-mode');
+      expect(top('ding').first, 'notifications.sound');
+      expect(top('wallpaper').first, 'appearance.chat-background');
+      expect(top('seen').first, 'privacy.read-receipts');
+      expect(top('password').first, SettingsAction.manageAccount);
+      expect(top('logout').first, SettingsAction.signOut);
+      expect(top('spotify').first, 'media.music-previews');
+    });
+
+    test('font finds the font and the text size', () {
+      expect(
+        top('font', 2),
+        containsAll(['appearance.font', 'appearance.text-size']),
+      );
+      expect(top('font size').first, 'appearance.text-size');
+      expect(top('bigger text').first, 'appearance.text-size');
+    });
+
+    test('titles, prefixes, plurals and typos', () {
+      expect(top('typing').first, 'privacy.typing');
+      expect(top('autopl').first, 'media.autoplay-gifs');
+      expect(top('sounds').first, 'notifications.sound');
+      expect(top('notifcation sound').first, 'notifications.sound');
+      expect(top('recieve').isEmpty, isTrue); // Nothing is about receiving.
+      expect(top('youtub').first, 'media.youtube-previews');
+    });
+
+    test('every word must match', () {
+      expect(top('dark spotify'), isEmpty);
+      expect(top('xyzzy'), isEmpty);
+      expect(top('   '), isEmpty);
+    });
+
+    test('section names find their settings', () {
+      final privacy = top('privacy', 10);
+      expect(privacy, containsAll(['privacy.read-receipts', 'privacy.typing']));
+    });
+
+    test('unavailable settings are hidden', () {
+      final hidden = SettingEntry(
+        id: 'x',
+        section: 'media',
+        title: 'Hidden thing',
+        available: () => false,
+      );
+      expect(searchSettings('hidden', entries: [hidden]), isEmpty);
+    });
+  });
+
+  test('registry ids are unique and anchors exist in the code', () {
+    final ids = settingEntries.map((e) => e.id).toList();
+    expect(ids.toSet().length, ids.length, reason: 'duplicate ids');
+
+    final source = Directory('lib')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'))
+        .map((f) => f.readAsStringSync())
+        .join('\n');
+    final anchors = RegExp(r"SettingAnchor\(\s*id: '([^']+)'")
+        .allMatches(source)
+        .map((m) => m.group(1)!)
+        .toSet();
+    const sections = {
+      'notifications',
+      'appearance',
+      'reactions',
+      'media',
+      'privacy',
+      'encryption',
+      'app-info',
+    };
+    for (final e in settingEntries) {
+      if (e.section.startsWith('action:')) continue;
+      expect(sections, contains(e.section), reason: e.id);
+      if (e.id.startsWith('notifications.rule.')) continue; // Interpolated.
+      expect(anchors, contains(e.id), reason: 'no SettingAnchor for ${e.id}');
+    }
+    for (final a in anchors) {
+      if (a.contains(r'$')) continue;
+      expect(
+        ids,
+        contains(a),
+        reason: 'SettingAnchor $a has no registry entry',
+      );
+    }
+  });
+}

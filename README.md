@@ -25,6 +25,12 @@ rooms.
   verified. Your other sessions are listed with their verification state.
 - **Manage account and devices** link in Settings that opens the
   homeserver's account page.
+- **Settings search**: type a word at the top of Settings to find a
+  setting by its name, description or a related word ("dark" finds light
+  or dark mode, "font" finds text size, "ding" finds the notification
+  sound); small typos still match. Picking a result opens its section,
+  scrolls to the setting and flashes it. On desktop the search box is
+  focused when Settings opens, and **Ctrl+F** jumps back to it.
 
 ### Spaces, rooms and chats
 
@@ -291,7 +297,7 @@ lib/
   rooms/                room and space settings, roles
   notifications/        local notifications and push
   calls/                MatrixRTC calls
-  settings/             Settings screens
+  settings/             Settings screens; settings_registry.dart lists what Settings search finds
   shortcuts/            keyboard shortcuts, quick switcher, help dialog
   widgets/              composer and shared widgets
 docs/                   calls, push notifications, release builds

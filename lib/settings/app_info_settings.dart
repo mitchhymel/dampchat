@@ -4,6 +4,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../theme/dampchat_theme.dart';
 import '../updates/update_ui.dart';
+import 'setting_anchor.dart';
 
 /// Settings › App info: the app's version and build number, and on
 /// Windows the update check.
@@ -35,19 +36,24 @@ class AppInfoSettings extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.symmetric(vertical: 8),
             children: [
-              ListTile(
-                leading: const Icon(Icons.info_outline),
-                title: const Text('Version'),
-                subtitle: SelectableText(version),
-                trailing: IconButton(
-                  icon: const Icon(Icons.copy),
-                  tooltip: 'Copy version',
-                  onPressed: () {
-                    Clipboard.setData(ClipboardData(text: 'dampchat $version'));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Version copied')),
-                    );
-                  },
+              SettingAnchor(
+                id: 'app-info.version',
+                child: ListTile(
+                  leading: const Icon(Icons.info_outline),
+                  title: const Text('Version'),
+                  subtitle: SelectableText(version),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.copy),
+                    tooltip: 'Copy version',
+                    onPressed: () {
+                      Clipboard.setData(
+                        ClipboardData(text: 'dampchat $version'),
+                      );
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Version copied')),
+                      );
+                    },
+                  ),
                 ),
               ),
               ListTile(
@@ -57,7 +63,10 @@ class AppInfoSettings extends StatelessWidget {
                   info.packageName.isEmpty ? 'Unknown' : info.packageName,
                 ),
               ),
-              const UpdateSettingsTiles(),
+              SettingAnchor(
+                id: 'app-info.updates',
+                child: const UpdateSettingsTiles(),
+              ),
             ],
           );
         },
