@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:video_player/video_player.dart';
 
+import '../formatting/formatted_body.dart';
 import '../settings/media_settings.dart';
 import '../theme/dampchat_theme.dart';
 import 'audio_player.dart';
@@ -42,7 +43,23 @@ bool isMediaEvent(Event event) {
 class MessageMedia extends StatelessWidget {
   final Event event;
 
-  const MessageMedia({required this.event, super.key});
+  /// Wraps the caption (not the media), e.g. in a card in Cards style.
+  final Widget Function(Widget caption)? wrapCaption;
+
+  /// Lines the caption and media up on the right (the user's own messages
+  /// in Cards style).
+  final bool alignEnd;
+
+  /// Whether the caption's text can be selected with the mouse.
+  final bool selectable;
+
+  const MessageMedia({
+    required this.event,
+    this.wrapCaption,
+    this.alignEnd = false,
+    this.selectable = true,
+    super.key,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -63,16 +80,29 @@ class MessageMedia extends StatelessWidget {
         ? UploadProgress.of(event.eventId)
         : null;
     if (caption == null && upload == null) return media;
+    Widget? captionText;
+    if (caption != null) {
+      // A formatted caption (bold, links, mentions, custom emoji) renders
+      // like any message; a plain one as its text.
+      captionText = isHtmlCaption(event)
+          ? FormattedBody(event: event, selectable: selectable)
+          : selectable
+          ? SelectableText(
+              caption,
+              style: TextStyle(color: c.text, fontSize: 15, height: 1.35),
+            )
+          : Text(
+              caption,
+              style: TextStyle(color: c.text, fontSize: 15, height: 1.35),
+            );
+      captionText = wrapCaption?.call(captionText) ?? captionText;
+    }
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: alignEnd
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
       children: [
-        if (caption != null) ...[
-          SelectableText(
-            caption,
-            style: TextStyle(color: c.text, fontSize: 15, height: 1.35),
-          ),
-          const SizedBox(height: 4),
-        ],
+        if (captionText != null) ...[captionText, const SizedBox(height: 4)],
         media,
         if (upload != null) UploadProgressBar(event: event, progress: upload),
       ],

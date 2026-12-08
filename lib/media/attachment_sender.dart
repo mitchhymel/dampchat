@@ -6,7 +6,6 @@ import 'package:matrix/matrix.dart';
 import 'package:mime/mime.dart';
 
 import '../formatting/send_formatted.dart';
-import 'attachment_preview.dart';
 import 'media_info.dart';
 import 'upload_progress.dart';
 
@@ -17,21 +16,6 @@ enum AttachmentKind {
 
   /// Any file.
   file,
-}
-
-/// Lets the user pick one or more files, shows them in the attachment
-/// preview to confirm (with an optional caption) and sends them to [room].
-/// In encrypted rooms the SDK encrypts each file before uploading it;
-/// images get a thumbnail and their size computed first.
-Future<void> pickAndSendAttachments(
-  BuildContext context,
-  Room room,
-  AttachmentKind kind, {
-  MessageTarget target = MessageTarget.none,
-}) async {
-  final picked = await pickAttachments(context, kind);
-  if (picked.isEmpty || !context.mounted) return;
-  await confirmAndSendAttachments(context, room, picked, target: target);
 }
 
 /// Opens the system file picker. Empty when the user cancels or the picker
@@ -59,34 +43,6 @@ Future<List<AttachmentSource>> pickAttachments(
   ];
 }
 
-/// Shows [files] in the attachment preview, where the user can remove
-/// some, add more, write a caption, and send or cancel. Used for picked,
-/// dropped and pasted files alike.
-Future<void> confirmAndSendAttachments(
-  BuildContext context,
-  Room room,
-  List<AttachmentSource> files, {
-  MessageTarget target = MessageTarget.none,
-}) async {
-  if (files.isEmpty) return;
-  final messenger = ScaffoldMessenger.of(context);
-  final confirmed = await showAttachmentPreview(
-    context,
-    uploadLimit: () async => (await room.client.getConfig()).mUploadSize,
-    roomName: room.getLocalizedDisplayname(),
-    files: files,
-    addMore: () => pickAttachments(context, AttachmentKind.file),
-  );
-  if (confirmed == null) return;
-  await sendAttachments(
-    messenger,
-    room,
-    confirmed.files,
-    target: target,
-    caption: confirmed.caption,
-  );
-}
-
 /// A file to send, read only when its turn comes.
 class AttachmentSource {
   final String name;
@@ -105,8 +61,12 @@ class AttachmentSource {
 
 /// Sends [files] to [room] one after another, in order, telling the user
 /// through [messenger] about any that fail. Each shows in the timeline
-/// with an upload progress bar while it goes up. A non-empty [caption]
-/// goes on the first file.
+/// with an upload progress bar while it goes up.
+///
+/// A non-empty [caption] goes on the first file, so it reads above the
+/// files like a message with attachments. If that file fails, the caption
+/// moves to the next one, and if every file fails it's sent as a text
+/// message so the user's words aren't lost.
 Future<void> sendAttachments(
   ScaffoldMessengerState messenger,
   Room room,
@@ -114,7 +74,8 @@ Future<void> sendAttachments(
   MessageTarget target = MessageTarget.none,
   String caption = '',
 }) async {
-  for (final (i, f) in files.indexed) {
+  String? pendingCaption = caption.trim().isEmpty ? null : caption;
+  for (final f in files) {
     try {
       final bytes = await f.read();
       await sendAttachmentBytes(
@@ -122,8 +83,9 @@ Future<void> sendAttachments(
         bytes: bytes,
         name: f.name,
         target: target,
-        caption: i == 0 ? caption : null,
+        caption: pendingCaption,
       );
+      pendingCaption = null;
     } on FileTooBigMatrixException catch (e) {
       messenger.showSnackBar(
         SnackBar(
@@ -139,6 +101,9 @@ Future<void> sendAttachments(
         SnackBar(content: Text("Couldn't send ${f.name}: $e")),
       );
     }
+  }
+  if (pendingCaption != null) {
+    await sendMarkdownMessage(room, pendingCaption, target: target);
   }
 }
 

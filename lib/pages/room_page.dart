@@ -12,6 +12,7 @@ import '../formatting/send_formatted.dart';
 import '../media/attachment_sender.dart';
 import '../media/file_drop.dart';
 import '../media/gif_picker.dart';
+import '../media/pending_attachments.dart';
 import '../media/room_media_page.dart';
 import '../messages/message_editing.dart';
 import '../messages/message_list.dart';
@@ -141,6 +142,12 @@ class RoomView extends StatefulWidget {
 class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
   final _input = MarkdownEditingController();
   final _focus = FocusNode();
+
+  /// Files attached to the message being written, shown above the
+  /// composer until sent with it.
+  late final _pending = PendingAttachments(
+    uploadLimit: () async => (await room.client.getConfig()).mUploadSize,
+  );
   final _scroll = ScrollController();
   final _jumper = MessageJumper();
 
@@ -365,6 +372,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     _scroll.dispose();
     _focus.dispose();
     _input.dispose();
+    _pending.dispose();
     super.dispose();
   }
 
@@ -603,12 +611,39 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     _focus.requestFocus();
   }
 
+  /// Adds dropped, pasted or picked files to the message being written.
+  Future<void> _attachFiles(List<AttachmentSource> files) async {
+    if (files.isEmpty || !mounted) return;
+    _pending.add(files);
+    _focus.requestFocus();
+  }
+
+  Future<void> _pickFiles(AttachmentKind kind) async {
+    final picked = await pickAttachments(context, kind);
+    await _attachFiles(picked);
+  }
+
   void _send() {
     // Trim blank lines, but keep the first line's indentation (code).
     final text = _input.text.trimRight().replaceFirst(RegExp(r'^(\s*\n)+'), '');
     final timeline = _timeline;
     if (_edit.active && timeline != null) {
       if (_edit.save(text, timeline)) setState(() {});
+      return;
+    }
+    if (_pending.isNotEmpty) {
+      // Files go first-file-captioned with the text, like one message
+      // with attachments.
+      sendAttachments(
+        ScaffoldMessenger.of(context),
+        room,
+        _pending.take(),
+        target: MessageTarget(replyTo: _replyTo),
+        caption: text,
+      );
+      _input.clear();
+      if (_replyTo != null) setState(() => _replyTo = null);
+      if (_showJumpToLatest || _isFragment) _jumpToLatest();
       return;
     }
     if (text.trim().isEmpty) return;
@@ -699,12 +734,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
 
     final sendFiles = editing != null || room.membership != Membership.join
         ? null
-        : (List<AttachmentSource> files) => confirmAndSendAttachments(
-            context,
-            room,
-            files,
-            target: MessageTarget(replyTo: _replyTo),
-          );
+        : _attachFiles;
 
     return ColoredBox(
       color: c.chat,
@@ -816,14 +846,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
                     : _replyTo == null
                     ? null
                     : () => setState(() => _replyTo = null),
-                onAttach: editing != null
-                    ? null
-                    : (kind) => pickAndSendAttachments(
-                        context,
-                        room,
-                        kind,
-                        target: MessageTarget(replyTo: _replyTo),
-                      ),
+                onAttach: editing != null ? null : _pickFiles,
                 onGif: editing != null
                     ? null
                     : (gif) async {
@@ -847,6 +870,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
                         target: MessageTarget(replyTo: _replyTo),
                       ),
                 onFiles: sendFiles,
+                attachments: editing != null ? null : _pending,
               ),
           ],
         ),

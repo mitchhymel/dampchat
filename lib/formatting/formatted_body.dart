@@ -72,7 +72,9 @@ class _FormattedBodyState extends State<FormattedBody> {
 
   void _parse() {
     final event = widget.event;
-    final html = isHtmlFormatted(event) ? event.formattedText : null;
+    final html = isHtmlFormatted(event) || isHtmlCaption(event)
+        ? event.formattedText
+        : null;
     final source = html ?? event.content.tryGet<String>('body') ?? '';
     if (source == _source && html != null) return;
     _source = html != null ? source : 'plain:$source';
@@ -184,6 +186,19 @@ bool isHtmlFormatted(Event event) =>
     _textTypes.contains(event.messageType) &&
     event.content.tryGet<String>('format') == 'org.matrix.custom.html' &&
     event.formattedText.trim().isNotEmpty;
+
+/// Whether [event] is an image, video, audio or file message whose caption
+/// carries Matrix HTML. Since Matrix v1.10 a media message with a
+/// `filename` uses `body` (and `formatted_body`) as its caption.
+bool isHtmlCaption(Event event) {
+  if (_textTypes.contains(event.messageType)) return false;
+  final filename = event.content.tryGet<String>('filename');
+  if (filename == null || filename.isEmpty) return false;
+  final body = event.content.tryGet<String>('body') ?? '';
+  if (body.isEmpty || body == filename) return false;
+  return event.content.tryGet<String>('format') == 'org.matrix.custom.html' &&
+      event.formattedText.trim().isNotEmpty;
+}
 
 /// Inline formatting in effect at a point in the HTML tree.
 @immutable
