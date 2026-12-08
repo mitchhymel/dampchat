@@ -99,3 +99,58 @@ class SidePanelEscape extends StatelessWidget {
     );
   }
 }
+
+/// Hosts [page] in a side panel with its own navigator, so pages it opens
+/// (e.g. room settings' roles or background) slide in inside the panel
+/// instead of covering the whole window. Pushed pages get a back arrow;
+/// their app bars line up with the room header (48 px).
+class SidePanelNavigator extends StatefulWidget {
+  final WidgetBuilder page;
+
+  const SidePanelNavigator({required this.page, super.key});
+
+  @override
+  State<SidePanelNavigator> createState() => _SidePanelNavigatorState();
+}
+
+class _SidePanelNavigatorState extends State<SidePanelNavigator> {
+  final _navigator = GlobalKey<NavigatorState>();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        appBarTheme: theme.appBarTheme.copyWith(
+          toolbarHeight: 48,
+          titleTextStyle: theme.textTheme.titleMedium?.copyWith(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+      // Escape on a pushed page goes back to the page under it.
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            final nav = _navigator.currentState;
+            if (nav != null && nav.canPop()) {
+              nav.pop();
+              return;
+            }
+            final panel = SidePanelScope.maybeOf(context);
+            (panel?.onBack ?? panel?.onClose)?.call();
+          },
+        },
+        child: ClipRect(
+          child: Navigator(
+            key: _navigator,
+            onGenerateInitialRoutes: (navigator, initialRoute) => [
+              MaterialPageRoute(builder: widget.page),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

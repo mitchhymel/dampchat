@@ -43,6 +43,10 @@ class RoomListPanel extends StatelessWidget {
   /// under the phone's status bar.
   final Widget? banner;
 
+  /// Opens a room's or space's settings somewhere else (beside the chat on
+  /// wide layouts). Null pushes the settings page.
+  final ValueChanged<Room>? onOpenRoomSettings;
+
   /// Shows only room avatars in a narrow rail (wide layouts).
   final bool collapsed;
 
@@ -52,6 +56,7 @@ class RoomListPanel extends StatelessWidget {
   const RoomListPanel({
     this.collapsed = false,
     this.onToggleCollapsed,
+    this.onOpenRoomSettings,
     required this.client,
     required this.spaceId,
     required this.selectedRoomId,
@@ -101,6 +106,8 @@ class RoomListPanel extends StatelessWidget {
   }
 
   void _openSpaceSettings(BuildContext context, Room space) {
+    final open = onOpenRoomSettings;
+    if (open != null) return open(space);
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => RoomSettingsPage(
@@ -110,6 +117,11 @@ class RoomListPanel extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  VoidCallback? _settingsFor(Room room) {
+    final open = onOpenRoomSettings;
+    return open == null ? null : () => open(room);
   }
 
   @override
@@ -201,6 +213,7 @@ class RoomListPanel extends StatelessWidget {
                               room,
                               onOpen: () => onOpen(room),
                               onLeft: () => onLeft(room),
+                              onOpenSettings: _settingsFor(room),
                             ),
                           );
                         },
@@ -264,6 +277,7 @@ class RoomListPanel extends StatelessWidget {
                     room,
                     onOpen: () => onOpen(room),
                     onLeft: () => onLeft(room),
+                    onOpenSettings: _settingsFor(room),
                   ),
                 );
               },

@@ -119,7 +119,12 @@ class RoomView extends StatefulWidget {
   /// previous room, so it follows the user to this one.
   final RoomPanelKind? initialPanel;
 
+  /// Opens room settings, e.g. beside the chat on wide layouts. Null
+  /// opens them as a full-screen page.
+  final VoidCallback? onOpenSettings;
+
   const RoomView({
+    this.onOpenSettings,
     required this.room,
     this.keys,
     required this.onLeft,
@@ -759,12 +764,14 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
                   ? _openThreads
                   : null,
               onOpenPinned: room.pinnedEventIds.isNotEmpty ? _openPinned : null,
-              onOpenSettings: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) =>
-                      RoomSettingsPage(room: room, onLeft: widget.onLeft),
-                ),
-              ),
+              onOpenSettings:
+                  widget.onOpenSettings ??
+                  () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          RoomSettingsPage(room: room, onLeft: widget.onLeft),
+                    ),
+                  ),
             ),
             if (room.membership == Membership.join) CallBanner(room: room),
             Expanded(
