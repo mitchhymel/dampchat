@@ -82,3 +82,11 @@ dependencies {
     // FileProvider, for Copy image.
     implementation("androidx.core:core:1.16.0")
 }
+
+// flutter_secure_storage brings in tink-android, and the UnifiedPush connector
+// brings in the plain JVM tink. Both hold the same classes, so release builds
+// fail checkReleaseDuplicateClasses. Keep only the Android build of tink.
+configurations.all {
+    exclude(group = "com.google.crypto.tink", module = "tink")
+    resolutionStrategy.force("com.google.crypto.tink:tink-android:1.24.0")
+}
