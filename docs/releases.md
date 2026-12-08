@@ -455,3 +455,18 @@ you need saves minutes: roughly 15 for Android, 30 for Windows, 5 for
 Linux, and 40 to 80 for each iOS workflow. Check usage at
 **GitHub Settings > Billing and licensing > Usage**. Public repos have no
 limit.
+
+## iOS runners
+
+iOS builds run on GitHub's `xcode-27` runner (Xcode 27.1, iOS 27.1 SDK).
+Apps built with an older SDK are letterboxed on the iPhone Duo's inner
+screen, and the iOS workflows print a warning if the SDK is older than 27.1.
+
+Apple silicon macOS runners sometimes have no free capacity. GitHub then
+cancels the job after about 15 minutes with "The job was not acquired by
+Runner of type hosted even after multiple attempts". In **Release builds**,
+the `ios_retry` job then builds iOS once more on `macos-26-intel`, a
+separate pool of Intel machines. That build uses the iOS 26 SDK
+(letterboxed on iPhone Duo, fine elsewhere), and the release notes say it
+came from the retry. Started by hand, the iOS workflows have a **Runner**
+choice, so you can pick `macos-26-intel` when Apple silicon runners are busy.

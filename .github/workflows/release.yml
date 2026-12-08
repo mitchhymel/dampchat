@@ -107,8 +107,25 @@ jobs:
       include_unsigned: true
     secrets: inherit
 
+  # macOS Apple silicon runners sometimes have no capacity: the job waits
+  # ~15 minutes, then GitHub cancels it ("not acquired by Runner"). Try
+  # once more on an Intel runner (a separate pool). That build uses the
+  # iOS 26 SDK, so it's letterboxed on iPhone Duo but otherwise fine. A
+  # real build failure isn't retried, and neither is a run you cancel.
+  ios_retry:
+    needs: [version, ios]
+    if: ${{ !cancelled() && needs.ios.result == 'cancelled' }}
+    uses: ./.github/workflows/build-ios-testflight.yml
+    with:
+      build_name: ${{ needs.version.outputs.name }}
+      build_number: ${{ needs.version.outputs.number }}
+      ref: ${{ needs.version.outputs.sha }}
+      include_unsigned: true
+      runner: macos-26-intel
+    secrets: inherit
+
   release:
-    needs: [version, android, windows, linux, ios]
+    needs: [version, android, windows, linux, ios, ios_retry]
     # Publish whatever built, so one broken platform doesn't hold back the rest.
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     uses: ./.github/workflows/publish-release.yml
@@ -123,4 +140,4 @@ jobs:
         | Android | ${{ needs.android.result }} |
         | Windows | ${{ needs.windows.result }} |
         | Linux | ${{ needs.linux.result }} |
-        | iOS | ${{ needs.ios.result }} |
+        | iOS | ${{ needs.ios_retry.result != 'skipped' && format('{0} (Intel runner retry, iOS 26 SDK)', needs.ios_retry.result) || needs.ios.result }} |

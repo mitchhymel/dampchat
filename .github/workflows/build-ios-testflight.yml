@@ -16,6 +16,11 @@ on:
         description: Also build the unsigned .ipa (for Sideloadly/AltStore)
         type: boolean
         default: false
+      runner:
+        description: Runner (xcode-27 has the iOS 27.1 SDK; macos-26-intel is a fallback when Apple silicon runners are busy, with the older iOS 26 SDK)
+        type: choice
+        options: [xcode-27, macos-26-intel, macos-latest]
+        default: xcode-27
   workflow_call:
     inputs:
       # Set by "Release builds" so every platform shares one version.
@@ -36,6 +41,12 @@ on:
       include_unsigned:
         type: boolean
         default: false
+      # GitHub runner label. xcode-27 has the iOS 27.1 SDK the iPhone Duo
+      # needs to run full screen; "Release builds" falls back to
+      # macos-26-intel when no Apple silicon runner picks the job up.
+      runner:
+        type: string
+        default: xcode-27
 
 permissions:
   contents: read
@@ -55,7 +66,9 @@ jobs:
     name: iOS (TestFlight)
     # Secrets and variables live in this environment.
     environment: Release
-    runs-on: macos-latest
+    # xcode-27: Xcode 27.1 / iOS 27.1 SDK (older SDKs are letterboxed on
+    # iPhone Duo). Started by hand without a choice: the same.
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
     env:
       IOS_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
       IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
