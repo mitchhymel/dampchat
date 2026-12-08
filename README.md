@@ -221,6 +221,14 @@ All in Settings > Appearance, saved on the device unless noted:
   decrypts the message on the device.
 - While the app is running, Windows, Linux and web show notifications from
   sync.
+- **Taskbar badge** on Windows: the taskbar button gets a red count for
+  mentions, direct messages and invites, a red dot for other unread
+  messages (muted rooms never count), and a green phone while you're in a
+  call. On Linux, docks that support unread counts (Ubuntu Dock, Dash to
+  Dock, KDE Plasma, Plank) show the number of unread messages; run
+  `install-desktop-entry.sh` from the app folder once so the dock can find
+  dampchat. Linux has no dot or call icon. Settings > Notifications sets
+  what the badge counts, or turns it off.
 
 See [docs/push-notifications.md](docs/push-notifications.md) for the setup,
 including the Sygnal push gateway in [deploy/sygnal](deploy/sygnal).

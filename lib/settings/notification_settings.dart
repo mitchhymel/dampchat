@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../notifications/notification_prefs.dart';
 import '../notifications/notification_service.dart';
+import '../notifications/taskbar_badge.dart';
 import '../notifications/push_rule_categories.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
@@ -191,6 +193,41 @@ class _NotificationSettingsState extends State<NotificationSettings> {
             child: const Text('Allow'),
           ),
         ),
+      if (TaskbarBadge.isSupported) ...[
+        ListTile(
+          title: Text(
+            defaultTargetPlatform == TargetPlatform.windows
+                ? 'Taskbar icon badge'
+                : 'Dock icon unread count',
+          ),
+          subtitle: Text(
+            defaultTargetPlatform == TargetPlatform.windows
+                ? 'A red count for mentions, direct messages and invites; a '
+                      'dot for other unread messages. Muted rooms never count.'
+                : 'Shown by docks that support unread counts (Ubuntu Dock, '
+                      'KDE Plasma, Dash to Dock, Plank). Run '
+                      'install-desktop-entry.sh from the app folder once so '
+                      'the dock can find dampchat.',
+          ),
+          trailing: DropdownButton<TaskbarBadgeMode>(
+            value: prefs.taskbarBadge,
+            onChanged: (v) {
+              if (v != null) prefs.setTaskbarBadge(v);
+            },
+            items: [
+              for (final m in TaskbarBadgeMode.values)
+                DropdownMenuItem(value: m, child: Text(m.label)),
+            ],
+          ),
+        ),
+        if (TaskbarBadge.supportsCallIcon)
+          SwitchListTile(
+            title: const Text('Show a call icon on the taskbar'),
+            subtitle: const Text('A green phone while you are in a call'),
+            value: prefs.taskbarCall,
+            onChanged: prefs.setTaskbarCall,
+          ),
+      ],
       if (push.isSupported)
         PushProviderSettings(push: push, prefs: prefs)
       else

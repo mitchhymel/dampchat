@@ -13,6 +13,7 @@ struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
   FlMethodChannel* clipboard_channel;
+  FlMethodChannel* app_channel;
   // Last bounds while neither maximized nor fullscreen, in GDK (logical)
   // pixels, and whether the window is maximized. Saved at shutdown.
   gint x, y, width, height;
@@ -195,6 +196,64 @@ static void clipboard_method_cb(FlMethodChannel* channel,
   fl_method_call_respond(method_call, response, nullptr);
 }
 
+// dampchat/app "setLauncherBadge" {count, urgent}: the unread count on the
+// app's dock/taskbar icon, through the Unity LauncherEntry D-Bus API
+// (Ubuntu Dock / Dash to Dock, KDE Plasma's task manager, Plank and
+// others). The dock matches us by the desktop file named after the app
+// id, so that file has to be installed for anything to show. Count 0
+// hides the badge.
+static FlMethodResponse* set_launcher_badge(FlValue* args) {
+  gint64 count = 0;
+  gboolean urgent = FALSE;
+  if (fl_value_get_type(args) == FL_VALUE_TYPE_MAP) {
+    FlValue* v = fl_value_lookup_string(args, "count");
+    if (v != nullptr && fl_value_get_type(v) == FL_VALUE_TYPE_INT) {
+      count = fl_value_get_int(v);
+    }
+    v = fl_value_lookup_string(args, "urgent");
+    if (v != nullptr && fl_value_get_type(v) == FL_VALUE_TYPE_BOOL) {
+      urgent = fl_value_get_bool(v);
+    }
+  }
+  g_autoptr(GError) error = nullptr;
+  g_autoptr(GDBusConnection) bus =
+      g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
+  if (bus == nullptr) {
+    return FL_METHOD_RESPONSE(fl_method_error_response_new(
+        "no_session_bus", error ? error->message : "No D-Bus session bus",
+        nullptr));
+  }
+  GVariantBuilder props;
+  g_variant_builder_init(&props, G_VARIANT_TYPE("a{sv}"));
+  g_variant_builder_add(&props, "{sv}", "count", g_variant_new_int64(count));
+  g_variant_builder_add(&props, "{sv}", "count-visible",
+                        g_variant_new_boolean(count > 0));
+  g_variant_builder_add(&props, "{sv}", "urgent",
+                        g_variant_new_boolean(urgent));
+  g_dbus_connection_emit_signal(
+      bus, nullptr, "/com/canonical/unity/launcherentry/dampchat",
+      "com.canonical.Unity.LauncherEntry", "Update",
+      g_variant_new("(sa{sv})", "application://" APPLICATION_ID ".desktop",
+                    &props),
+      &error);
+  if (error != nullptr) {
+    return FL_METHOD_RESPONSE(fl_method_error_response_new(
+        "dbus_failed", error->message, nullptr));
+  }
+  return FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+}
+
+static void app_method_cb(FlMethodChannel* channel, FlMethodCall* method_call,
+                          gpointer user_data) {
+  g_autoptr(FlMethodResponse) response = nullptr;
+  if (strcmp(fl_method_call_get_name(method_call), "setLauncherBadge") == 0) {
+    response = set_launcher_badge(fl_method_call_get_args(method_call));
+  } else {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  }
+  fl_method_call_respond(method_call, response, nullptr);
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -247,6 +306,12 @@ static void my_application_activate(GApplication* application) {
       "dampchat/clipboard", FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(
       self->clipboard_channel, clipboard_method_cb, nullptr, nullptr);
+  g_clear_object(&self->app_channel);
+  self->app_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)), "dampchat/app",
+      FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(self->app_channel, app_method_cb,
+                                            nullptr, nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -296,6 +361,7 @@ static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   g_clear_object(&self->clipboard_channel);
+  g_clear_object(&self->app_channel);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 

@@ -8,6 +8,7 @@
 
 #include <memory>
 
+#include "taskbar_badge.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -37,9 +38,12 @@ class FlutterWindow : public Win32Window {
       clipboard_channel_;
 
   // dampchat/app: closeWindow closes the window the normal way (so the
-  // window placement is saved) before an update installs.
+  // window placement is saved) before an update installs; setTaskbarBadge
+  // sets the overlay on the taskbar button (unread, in a call).
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       app_channel_;
+
+  TaskbarBadge taskbar_badge_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_
