@@ -5,6 +5,7 @@ import 'package:matrix/matrix.dart';
 
 import '../encryption/encryption_page.dart';
 import '../formatting/links.dart';
+import '../profile/profile_page.dart';
 import '../shortcuts/key_labels.dart';
 import '../shortcuts/shortcuts_help.dart';
 import '../theme/dampchat_theme.dart';
@@ -37,6 +38,12 @@ class SettingsSection {
 }
 
 final settingsSections = <SettingsSection>[
+  SettingsSection(
+    id: 'profile',
+    title: 'Profile',
+    icon: Icons.account_circle_outlined,
+    builder: (client) => ProfilePage(client: client),
+  ),
   SettingsSection(
     id: 'notifications',
     title: 'Notifications',
