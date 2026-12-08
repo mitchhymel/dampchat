@@ -168,8 +168,9 @@ class _SystemEmbedState extends State<_SystemEmbed> {
                 }
                 // A link in the post (the author, the date, "Read replies"):
                 // open it in the browser and keep the post here.
-                if (!(view.onNavigate?.call(r.url) ?? false))
+                if (!(view.onNavigate?.call(r.url) ?? false)) {
                   _openOutside(r.url);
+                }
                 return wf.NavigationDecision.prevent;
               },
               onUrlChange: (c) {

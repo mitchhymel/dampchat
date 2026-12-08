@@ -44,7 +44,11 @@ void main() {
       expect(top('seen').first, 'privacy.read-receipts');
       expect(top('password').first, SettingsAction.manageAccount);
       expect(top('logout').first, SettingsAction.signOut);
-      expect(top('spotify').first, 'media.music-previews');
+      expect(
+        top('spotify', 2),
+        containsAll(['media.music-previews', 'media.spotify-sign-in']),
+      );
+      expect(top('spotify login').first, 'media.spotify-sign-in');
       expect(top('emote size').first, 'reactions.emote-size-text');
       expect(top('reaction size').first, 'reactions.emote-size-reactions');
       expect(top('pfp').first, 'profile.picture');
