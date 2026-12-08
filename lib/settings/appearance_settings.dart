@@ -123,6 +123,43 @@ class AppearancePrefs {
     await _store.setBool(_tintCardsKey, value);
   }
 
+  static const _cardWidthKey = 'appearance.card_width';
+
+  /// Cards style: the narrowest and widest a card may be, as a fraction of
+  /// the message list's width, and the default.
+  static const minCardWidth = 0.5;
+  static const maxCardWidth = 1.0;
+  static const defaultCardWidth = 0.8;
+  static ValueNotifier<double>? _cardWidth;
+
+  /// Cards style: how much of the message list's width each card takes,
+  /// from [minCardWidth] to [maxCardWidth]. 80% by default.
+  static ValueListenable<double> get cardWidth {
+    var n = _cardWidth;
+    if (n == null) {
+      final created = n = _cardWidth = ValueNotifier(defaultCardWidth);
+      () async {
+        try {
+          final saved = await _store.getDouble(_cardWidthKey);
+          if (saved != null) {
+            created.value = saved.clamp(minCardWidth, maxCardWidth);
+          }
+        } catch (_) {
+          // Keep the default.
+        }
+      }();
+    }
+    return n;
+  }
+
+  /// Shows [value] right away; saves it only when [save] is set (at the end
+  /// of a slider drag).
+  static Future<void> setCardWidth(double value, {bool save = true}) async {
+    cardWidth;
+    _cardWidth!.value = value.clamp(minCardWidth, maxCardWidth);
+    if (save) await _store.setDouble(_cardWidthKey, _cardWidth!.value);
+  }
+
   static const _spaceThreadsKey = 'appearance.space_threads';
   static ValueNotifier<bool>? _spaceThreads;
 
@@ -256,6 +293,14 @@ class AppearanceSettings extends StatelessWidget {
               ),
             ),
           ),
+          SettingAnchor(
+            id: 'appearance.card-width',
+            child: ValueListenableBuilder<MessageListStyle>(
+              valueListenable: AppearancePrefs.messageListStyle,
+              builder: (context, style, _) =>
+                  _CardWidthSlider(enabled: style == MessageListStyle.cards),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Text(
@@ -266,6 +311,71 @@ class AppearanceSettings extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Cards style: how much of the message list's width a card takes. The
+/// messages behind Settings follow the slider as it moves.
+class _CardWidthSlider extends StatelessWidget {
+  final bool enabled;
+
+  const _CardWidthSlider({required this.enabled});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return ValueListenableBuilder<double>(
+      valueListenable: AppearancePrefs.cardWidth,
+      builder: (context, width, _) {
+        final percent = '${(width * 100).round()}%';
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Card width',
+                      style: TextStyle(color: enabled ? null : c.muted),
+                    ),
+                  ),
+                  Text(percent, style: TextStyle(color: c.muted)),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Slider(
+                value: width,
+                min: AppearancePrefs.minCardWidth,
+                max: AppearancePrefs.maxCardWidth,
+                divisions:
+                    ((AppearancePrefs.maxCardWidth -
+                                AppearancePrefs.minCardWidth) *
+                            20)
+                        .round(),
+                label: percent,
+                onChanged: enabled
+                    ? (v) => AppearancePrefs.setCardWidth(v, save: false)
+                    : null,
+                onChangeEnd: enabled ? AppearancePrefs.setCardWidth : null,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                'How much of the chat’s width each message card takes '
+                '(Cards style). The hover toolbar sits beside a card when '
+                'there’s room, otherwise just above it.',
+                style: TextStyle(color: c.muted, fontSize: 13),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
