@@ -88,3 +88,61 @@ class _PostEmbedViewState extends State<PostEmbedView> {
     );
   }
 }
+
+/// A site's embed page [src] in an iframe that fills its parent, sized by
+/// the parent (players with a fixed size, like Spotify's). [onLoaded] runs
+/// once the page has loaded. [prefix], [measure], [onHeight] and
+/// [onFailed] are for the native version; an iframe can't tell whether
+/// the page failed, and links in it open new tabs anyway.
+class WebEmbedView extends StatelessWidget {
+  final Uri src;
+  final String prefix;
+  final bool measure;
+  final ValueChanged<double>? onHeight;
+  final VoidCallback? onLoaded;
+  final VoidCallback onFailed;
+
+  const WebEmbedView({
+    required this.src,
+    required this.prefix,
+    required this.onFailed,
+    this.measure = true,
+    this.onHeight,
+    this.onLoaded,
+    super.key,
+  });
+
+  static final _registered = <String>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final viewType = 'dampchat-embed:$src';
+    if (_registered.add(viewType)) {
+      ui_web.platformViewRegistry.registerViewFactory(viewType, (int _) {
+        final frame = web.HTMLIFrameElement()
+          ..src = src.toString()
+          ..allow =
+              'autoplay; clipboard-write; encrypted-media; fullscreen; '
+              'picture-in-picture'
+          ..referrerPolicy = 'strict-origin-when-cross-origin';
+        frame.style
+          ..border = '0'
+          ..width = '100%'
+          ..height = '100%';
+        return frame;
+      });
+    }
+    return HtmlElementView(
+      viewType: viewType,
+      onPlatformViewCreated: (id) {
+        final el = ui_web.platformViewRegistry.getViewById(id) as JSObject;
+        if (el.isA<web.HTMLIFrameElement>()) {
+          (el as web.HTMLIFrameElement).addEventListener(
+            'load',
+            ((web.Event _) => onLoaded?.call()).toJS,
+          );
+        }
+      },
+    );
+  }
+}

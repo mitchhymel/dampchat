@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart' as wf;
 import 'package:webview_flutter_windows/webview_flutter_windows.dart' as win;
+import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import '../post_embeds.dart';
 import 'webview2_env.dart';
@@ -48,22 +49,44 @@ class PostEmbedView extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final src = post.embedUri(dark: dark);
-    return Platform.isWindows
-        ? _WindowsEmbed(
-            src: src,
-            prefix: post.embedPrefix,
-            onHeight: onHeight,
-            onFailed: onFailed,
-          )
-        : _SystemEmbed(
-            src: src,
-            prefix: post.embedPrefix,
-            onHeight: onHeight,
-            onFailed: onFailed,
-          );
-  }
+  Widget build(BuildContext context) => WebEmbedView(
+    src: post.embedUri(dark: dark),
+    prefix: post.embedPrefix,
+    onHeight: onHeight,
+    onFailed: onFailed,
+  );
+}
+
+/// A site's embed page [src] in a webview that fills its parent: WebView2
+/// on Windows, the system webview elsewhere. Pages starting with [prefix]
+/// stay in it; links to anything else open in the browser.
+///
+/// With [measure], the page's background is cleared, it can't scroll
+/// itself, and its height goes to [onHeight] (embeds that grow to their
+/// content, like posts). Without, the page keeps its own look and the
+/// parent sets the size (players with a fixed size, like Spotify's).
+/// [onLoaded] runs once the page has loaded, [onFailed] if it can't load.
+class WebEmbedView extends StatelessWidget {
+  final Uri src;
+  final String prefix;
+  final bool measure;
+  final ValueChanged<double>? onHeight;
+  final VoidCallback? onLoaded;
+  final VoidCallback onFailed;
+
+  const WebEmbedView({
+    required this.src,
+    required this.prefix,
+    required this.onFailed,
+    this.measure = true,
+    this.onHeight,
+    this.onLoaded,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) =>
+      Platform.isWindows ? _WindowsEmbed(view: this) : _SystemEmbed(view: this);
 }
 
 double? _height(Object? message) {
@@ -78,17 +101,9 @@ double? _height(Object? message) {
 // ---- Android, iOS, macOS: webview_flutter ---------------------------------
 
 class _SystemEmbed extends StatefulWidget {
-  final Uri src;
-  final String prefix;
-  final ValueChanged<double> onHeight;
-  final VoidCallback onFailed;
+  final WebEmbedView view;
 
-  const _SystemEmbed({
-    required this.src,
-    required this.prefix,
-    required this.onHeight,
-    required this.onFailed,
-  });
+  const _SystemEmbed({required this.view});
 
   @override
   State<_SystemEmbed> createState() => _SystemEmbedState();
@@ -100,20 +115,30 @@ class _SystemEmbedState extends State<_SystemEmbed> {
   @override
   void initState() {
     super.initState();
-    _ctl = wf.WebViewController()
+    final view = widget.view;
+    var params = const wf.PlatformWebViewControllerCreationParams();
+    if (wf.WebViewPlatform.instance is WebKitWebViewPlatform) {
+      // Players (Spotify) play in the card, not iOS's full-screen player.
+      params = WebKitWebViewControllerCreationParams(
+        allowsInlineMediaPlayback: true,
+      );
+    }
+    _ctl = wf.WebViewController.fromPlatformCreationParams(params)
       ..setJavaScriptMode(wf.JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.transparent)
       ..addJavaScriptChannel(
         'DampEmbed',
         onMessageReceived: (m) {
           final h = _height(m.message);
-          if (h != null && mounted) widget.onHeight(h);
+          if (h != null && mounted) view.onHeight?.call(h);
         },
       )
       ..setNavigationDelegate(
         wf.NavigationDelegate(
           onNavigationRequest: (r) {
-            if (!r.isMainFrame || r.url.startsWith(widget.prefix)) {
+            if (!r.isMainFrame ||
+                r.url.startsWith(view.prefix) ||
+                r.url == 'about:blank') {
               return wf.NavigationDecision.navigate;
             }
             // A link in the post (the author, the date, "Read replies"):
@@ -121,14 +146,18 @@ class _SystemEmbedState extends State<_SystemEmbed> {
             _openOutside(r.url);
             return wf.NavigationDecision.prevent;
           },
-          onPageFinished: (_) =>
-              _ctl.runJavaScript(embedMeasureScript('DampEmbed')),
+          onPageFinished: (_) {
+            if (view.measure) {
+              _ctl.runJavaScript(embedMeasureScript('DampEmbed'));
+            }
+            if (mounted) view.onLoaded?.call();
+          },
           onWebResourceError: (e) {
-            if (e.isForMainFrame ?? false) widget.onFailed();
+            if (e.isForMainFrame ?? false) view.onFailed();
           },
         ),
       )
-      ..loadRequest(widget.src);
+      ..loadRequest(view.src);
   }
 
   @override
@@ -138,17 +167,9 @@ class _SystemEmbedState extends State<_SystemEmbed> {
 // ---- Windows: WebView2 ----------------------------------------------------
 
 class _WindowsEmbed extends StatefulWidget {
-  final Uri src;
-  final String prefix;
-  final ValueChanged<double> onHeight;
-  final VoidCallback onFailed;
+  final WebEmbedView view;
 
-  const _WindowsEmbed({
-    required this.src,
-    required this.prefix,
-    required this.onHeight,
-    required this.onFailed,
-  });
+  const _WindowsEmbed({required this.view});
 
   @override
   State<_WindowsEmbed> createState() => _WindowsEmbedState();
@@ -178,30 +199,42 @@ class _WindowsEmbedState extends State<_WindowsEmbed> {
       await _ctl.setPopupWindowPolicy(win.WebviewPopupWindowPolicy.sameWindow);
       await _ctl.setDefaultContextMenusEnabled(false);
       await _ctl.setZoomControlEnabled(false);
-      await _ctl.addScriptToExecuteOnDocumentCreated(embedMeasureScript(null));
+      final view = widget.view;
+      if (view.measure) {
+        await _ctl.addScriptToExecuteOnDocumentCreated(
+          embedMeasureScript(null),
+        );
+      }
       _subs
         ..add(
           _ctl.webMessage.listen((m) {
             final h = _height(m);
-            if (h != null && mounted) widget.onHeight(h);
+            if (h != null && mounted) view.onHeight?.call(h);
           }, onError: (_) {}),
+        )
+        ..add(
+          _ctl.loadingState.listen((s) {
+            if (s == win.LoadingState.navigationCompleted && mounted) {
+              view.onLoaded?.call();
+            }
+          }),
         )
         ..add(
           _ctl.url.listen((url) {
             if (url.isEmpty ||
                 url == 'about:blank' ||
-                url.startsWith(widget.prefix)) {
+                url.startsWith(view.prefix)) {
               return;
             }
             _openOutside(url);
-            _ctl.loadUrl(widget.src.toString());
+            _ctl.loadUrl(view.src.toString());
           }),
         )
-        ..add(_ctl.onLoadError.listen((_) => widget.onFailed()));
-      await _ctl.loadUrl(widget.src.toString());
+        ..add(_ctl.onLoadError.listen((_) => view.onFailed()));
+      await _ctl.loadUrl(view.src.toString());
       if (!_disposed && mounted) setState(() => _ready = true);
     } catch (_) {
-      if (!_disposed && mounted) widget.onFailed();
+      if (!_disposed && mounted) widget.view.onFailed();
     }
   }
 

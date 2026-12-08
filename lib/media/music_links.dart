@@ -16,8 +16,9 @@ enum MusicService {
   const MusicService(this.label);
 }
 
-/// What a music link points to.
-enum MusicKind { song, album, playlist }
+/// What a music link points to. Podcast episodes, podcasts (shows) and
+/// artists are Spotify only.
+enum MusicKind { song, album, playlist, episode, show, artist }
 
 /// A link to a song, album or playlist on a music service.
 @immutable
@@ -41,8 +42,9 @@ class MusicLink {
     this.country,
   });
 
-  /// The service's own embeddable player for this item, used on web where
-  /// the browser won't let us read the service's pages ourselves.
+  /// The service's own embeddable player for this item. Spotify links show
+  /// it everywhere there's a webview; the other services only on web,
+  /// where the browser won't let us read their pages ourselves.
   Uri get embedUri => switch (service) {
     MusicService.spotify => Uri.https(
       'open.spotify.com',
@@ -59,7 +61,13 @@ class MusicLink {
 
   /// Height the embed above wants, in logical pixels.
   double get embedHeight => switch (service) {
-    MusicService.spotify => kind == MusicKind.song ? 152 : 352,
+    // The sizes Spotify's own embed code uses: compact for a song,
+    // episode and podcast players, a track list for the rest.
+    MusicService.spotify => switch (kind) {
+      MusicKind.song => 152,
+      MusicKind.episode || MusicKind.show => 232,
+      _ => 352,
+    },
     MusicService.appleMusic => kind == MusicKind.song ? 175 : 450,
     MusicService.youtubeMusic => 202,
   };
@@ -80,10 +88,17 @@ String _spotifyType(MusicKind kind) => switch (kind) {
   MusicKind.song => 'track',
   MusicKind.album => 'album',
   MusicKind.playlist => 'playlist',
+  MusicKind.episode => 'episode',
+  MusicKind.show => 'show',
+  MusicKind.artist => 'artist',
 };
 
+/// Spotify's embed pages; anything else a Spotify player links to opens in
+/// the browser (or the Spotify app).
+const spotifyEmbedPrefix = 'https://open.spotify.com/embed';
+
 /// Links in [text] to songs, albums or playlists on Spotify, Apple Music or
-/// YouTube Music. At most [max], in the order they appear.
+/// YouTube Music, and podcasts, episodes and artists on Spotify. At most [max], in the order they appear.
 List<MusicLink> musicLinksIn(String text, {int max = 3}) {
   final out = <MusicLink>[];
   for (final m in bareUrlPattern.allMatches(text)) {
@@ -109,7 +124,7 @@ MusicLink? musicLinkFor(String url) {
   final host = uri.host.toLowerCase();
   final seg = uri.pathSegments.where((s) => s.isNotEmpty).toList();
 
-  // open.spotify.com/[intl-xx/]track|album|playlist/<id>
+  // open.spotify.com/[intl-xx/]track|album|playlist|episode|show|artist/<id>
   if (host == 'open.spotify.com' || host == 'play.spotify.com') {
     final s = seg.isNotEmpty && seg.first.startsWith('intl-')
         ? seg.sublist(1)
@@ -119,6 +134,9 @@ MusicLink? musicLinkFor(String url) {
       'track' => MusicKind.song,
       'album' => MusicKind.album,
       'playlist' => MusicKind.playlist,
+      'episode' => MusicKind.episode,
+      'show' => MusicKind.show,
+      'artist' => MusicKind.artist,
       _ => null,
     };
     if (kind == null) return null;

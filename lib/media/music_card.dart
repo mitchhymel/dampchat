@@ -7,14 +7,18 @@ import '../theme/dampchat_theme.dart';
 import 'audio_focus.dart';
 import 'music_links.dart';
 import 'platform/music_embed.dart';
+import 'platform/post_embed.dart';
 
 const _cardWidth = 400.0;
 
 /// A card under a message for a Spotify, Apple Music or YouTube Music
-/// link: cover art, song, artist and album, and play / pause / stop for
-/// the service's preview clip. On web it's the service's own player.
-/// Shows nothing if the link can't be loaded (the message still has the
-/// link).
+/// link. Spotify links get Spotify's own embedded player (in a webview, or
+/// an iframe on web). Apple Music and YouTube Music links, and Spotify
+/// links where there's no webview (Linux, Windows without WebView2) or the
+/// player doesn't load, get our own card: cover art, song, artist and
+/// album, and play / pause / stop for the service's preview clip. On web
+/// every service shows its own player. Shows nothing if the link can't be
+/// loaded (the message still has the link).
 class MusicCard extends StatefulWidget {
   final MusicLink link;
 
@@ -30,20 +34,40 @@ class _MusicCardState extends State<MusicCard> {
   @override
   void initState() {
     super.initState();
-    if (!kIsWeb) _preview = MusicPreviewCache.load(widget.link);
+    if (!kIsWeb && widget.link.service != MusicService.spotify) {
+      _preview = MusicPreviewCache.load(widget.link);
+    }
   }
 
   @override
   void didUpdateWidget(MusicCard old) {
     super.didUpdateWidget(old);
     if (old.link != widget.link && !kIsWeb) {
-      _preview = MusicPreviewCache.load(widget.link);
+      _preview = widget.link.service == MusicService.spotify
+          ? null
+          : MusicPreviewCache.load(widget.link);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final link = widget.link;
+    if (!kIsWeb && link.service == MusicService.spotify) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 4, bottom: 2),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _cardWidth),
+          child: _SpotifyPlayer(
+            key: ValueKey(link.url),
+            link: link,
+            fallback: () => _ownCard(
+              _preview ??= MusicPreviewCache.load(link),
+              padded: false,
+            ),
+          ),
+        ),
+      );
+    }
     if (kIsWeb) {
       return Padding(
         padding: const EdgeInsets.only(top: 4, bottom: 2),
@@ -53,18 +77,116 @@ class _MusicCardState extends State<MusicCard> {
         ),
       );
     }
-    return FutureBuilder<MusicPreview>(
-      future: _preview,
-      builder: (context, snap) {
-        if (snap.hasError) return const SizedBox.shrink();
-        return Padding(
-          padding: const EdgeInsets.only(top: 4, bottom: 2),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: _cardWidth),
-            child: _Card(link: link, preview: snap.data),
+    return _ownCard(_preview!, padded: true);
+  }
+
+  Widget _ownCard(Future<MusicPreview> preview, {required bool padded}) =>
+      FutureBuilder<MusicPreview>(
+        future: preview,
+        builder: (context, snap) {
+          if (snap.hasError) return const SizedBox.shrink();
+          final card = _Card(link: widget.link, preview: snap.data);
+          if (!padded) return card;
+          return Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 2),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: _cardWidth),
+              child: card,
+            ),
+          );
+        },
+      );
+}
+
+/// Spotify's embedded player for [link] (open.spotify.com/embed/...), the
+/// one Spotify gives other websites: cover, title, a play button (30
+/// second previews, or whole songs when signed in to Spotify in it), and
+/// the track list for albums, playlists and artists. Links in it ("Open
+/// in Spotify", the title) open in the browser or the Spotify app.
+/// Without a webview, or if the player hasn't loaded after 15 seconds,
+/// shows [fallback] (our own card) instead.
+class _SpotifyPlayer extends StatefulWidget {
+  final MusicLink link;
+  final Widget Function() fallback;
+
+  const _SpotifyPlayer({required this.link, required this.fallback, super.key});
+
+  @override
+  State<_SpotifyPlayer> createState() => _SpotifyPlayerState();
+}
+
+class _SpotifyPlayerState extends State<_SpotifyPlayer> {
+  bool? _supported;
+  bool _loaded = false;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    postEmbedSupported().then((s) {
+      if (mounted) setState(() => _supported = s);
+    });
+    Future.delayed(const Duration(seconds: 15), () {
+      if (mounted && !_loaded) setState(() => _failed = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final supported = _supported;
+    final link = widget.link;
+    if (supported == null) return SizedBox(height: link.embedHeight);
+    if (!supported || _failed) return widget.fallback();
+    final c = DampColors.of(context);
+    return Semantics(
+      container: true,
+      label: 'Spotify player',
+      child: SizedBox(
+        height: link.embedHeight,
+        child: ClipRRect(
+          // Spotify's player has 12 px corners of its own.
+          borderRadius: BorderRadius.circular(12),
+          child: Stack(
+            children: [
+              // Hidden while loading: webviews paint white first.
+              Positioned.fill(
+                child: Opacity(
+                  opacity: _loaded ? 1 : 0,
+                  child: WebEmbedView(
+                    src: link.embedUri,
+                    prefix: spotifyEmbedPrefix,
+                    measure: false,
+                    onLoaded: () {
+                      if (mounted && !_loaded) {
+                        setState(() => _loaded = true);
+                      }
+                    },
+                    onFailed: () {
+                      if (mounted && !_loaded) {
+                        setState(() => _failed = true);
+                      }
+                    },
+                  ),
+                ),
+              ),
+              if (!_loaded)
+                Positioned.fill(
+                  child: Container(
+                    color: c.input,
+                    alignment: Alignment.center,
+                    child: SizedBox.square(
+                      dimension: 24,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: c.muted,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
@@ -89,6 +211,9 @@ class _Card extends StatelessWidget {
       MusicKind.song => 'Song',
       MusicKind.album => 'Album',
       MusicKind.playlist => 'Playlist',
+      MusicKind.episode => 'Episode',
+      MusicKind.show => 'Podcast',
+      MusicKind.artist => 'Artist',
     };
     final count = p?.trackCount;
     return Semantics(

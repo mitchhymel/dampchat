@@ -256,9 +256,10 @@ class MediaSettings extends StatelessWidget {
                 onChanged: (v) => _save(context, p.copyWith(musicPreviews: v)),
                 title: const Text('Music link previews'),
                 subtitle: const Text(
-                  'Under Spotify, Apple Music and YouTube Music links, show the '
-                  'song, artist and album, with a short preview you can play. '
-                  'When off, they stay links.',
+                  "Under Spotify links, show Spotify's own player. Under Apple "
+                  'Music and YouTube Music links, show the song, artist and '
+                  'album, with a short preview you can play. When off, they '
+                  'stay links.',
                 ),
               ),
             ),

@@ -610,8 +610,11 @@ final List<SettingEntry> settingEntries = [
     id: 'media.music-previews',
     section: 'media',
     title: 'Music link previews',
-    description: 'Spotify, Apple Music and YouTube Music cards',
+    description: 'Spotify player, Apple Music and YouTube Music cards',
     keywords: [
+      'podcast',
+      'episode',
+      'artist',
       'spotify',
       'apple music',
       'youtube music',
