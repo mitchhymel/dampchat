@@ -30,6 +30,9 @@ Future<void> showUserSheet(
     backgroundColor: c.sidebar,
     showDragHandle: true,
     isScrollControlled: true,
+    // Full width even when opened from a side panel's own navigator
+    // (room settings on wide windows).
+    useRootNavigator: true,
     builder: (_) => _UserSheet(
       room: room,
       userId: userId,
@@ -374,7 +377,12 @@ class _UserSheetState extends State<_UserSheet> {
         ),
       if (outranked && room.canBan && membership != Membership.ban)
         _Action(icon: Icons.block, label: 'Ban', color: c.danger, onTap: _ban),
-      if (!_isMe && room.canBan && membership == Membership.ban)
+      // Unbanning is a leave sent by you: it needs the ban and kick levels
+      // and a level above theirs.
+      if (outranked &&
+          room.canBan &&
+          room.canKick &&
+          membership == Membership.ban)
         _Action(icon: Icons.undo, label: 'Unban', onTap: _unban),
     ];
 
