@@ -131,7 +131,8 @@ rooms.
   follow the spec's `m.replace` and show "(edited)" to everyone.
 - **Custom emoji and stickers** from MSC2545 image packs: upload your own
   packs for a room or space, use them in messages and reactions, with
-  `:shortcode:` autocomplete. A complete `:shortcode:` (custom or Unicode,
+  `:shortcode:` autocomplete (tap a suggestion, or use Left/Right and
+  Enter or Tab on a keyboard; Esc hides the row). A complete `:shortcode:` (custom or Unicode,
   like `:thumbsup:`) turns amber in the composer to show it will be sent as
   an emoji; Unicode ones are sent as the emoji character. Double-tap a message to react with your chosen
   reaction. Emoji uploaded as GIFs play on repeat in messages, reaction chips

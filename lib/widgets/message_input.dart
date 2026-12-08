@@ -108,6 +108,12 @@ class _MessageInputState extends State<MessageInput> {
   /// Emoji matching the `:name` being typed, shown above the text.
   List<PickerItem> _suggestions = const [];
 
+  /// The emoji picked by Left/Right (Enter and Tab insert it).
+  int _emojiIndex = 0;
+
+  /// The `:name` the emoji row was last built for.
+  String? _emojiQuery;
+
   /// Room members matching the `@name` being typed, shown above the text.
   List<MentionOption> _mentions = const [];
 
@@ -306,6 +312,7 @@ class _MessageInputState extends State<MessageInput> {
     var next = const <PickerItem>[];
     var mentions = const <MentionOption>[];
     String? mentionQuery;
+    String? emojiQuery;
     final room = widget.room;
     if (sel.isValid && sel.isCollapsed) {
       final before = value.text.substring(0, sel.baseOffset);
@@ -319,6 +326,7 @@ class _MessageInputState extends State<MessageInput> {
           mentionQuery = query;
           mentions = matchMentions(room, query.substring(1));
         } else {
+          emojiQuery = query;
           next = _match(query.substring(1).toLowerCase(), room);
         }
       } else if (query == null) {
@@ -333,6 +341,9 @@ class _MessageInputState extends State<MessageInput> {
     }
     setState(() {
       _suggestions = next;
+      if (emojiQuery != _emojiQuery) _emojiIndex = 0;
+      _emojiQuery = emojiQuery;
+      if (_emojiIndex >= next.length) _emojiIndex = 0;
       // A new query starts again from the best match.
       if (mentionQuery != _mentionQuery) _mentionIndex = 0;
       _mentionQuery = mentionQuery;
@@ -366,6 +377,13 @@ class _MessageInputState extends State<MessageInput> {
   void _moveMention(int delta) {
     if (_mentions.isEmpty) return;
     setState(() => _mentionIndex = (_mentionIndex + delta) % _mentions.length);
+  }
+
+  void _moveEmoji(int delta) {
+    if (_suggestions.isEmpty) return;
+    setState(
+      () => _emojiIndex = (_emojiIndex + delta) % _suggestions.length,
+    );
   }
 
   /// Custom emoji first, then Unicode emoji, whose shortcode starts with
@@ -558,15 +576,20 @@ class _MessageInputState extends State<MessageInput> {
             _completeMention(_mentions[_mentionIndex]),
       },
     } else if (_suggestions.isNotEmpty) ...{
-      // Tab (and Enter on desktop) completes, Escape closes the list.
+      // Left/Right pick an emoji, Tab (and Enter on desktop) inserts it,
+      // Escape closes the row.
+      const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+          _moveEmoji(-1),
+      const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+          _moveEmoji(1),
       const SingleActivator(LogicalKeyboardKey.tab): () =>
-          _complete(_suggestions.first),
+          _complete(_suggestions[_emojiIndex]),
       const SingleActivator(LogicalKeyboardKey.escape): _dismissSuggestions,
       if (!_touchFirst) ...{
         const SingleActivator(LogicalKeyboardKey.enter): () =>
-            _complete(_suggestions.first),
+            _complete(_suggestions[_emojiIndex]),
         const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
-            _complete(_suggestions.first),
+            _complete(_suggestions[_emojiIndex]),
       },
     } else if (widget.onEscape != null)
       const SingleActivator(LogicalKeyboardKey.escape): widget.onEscape!,
@@ -710,6 +733,7 @@ class _MessageInputState extends State<MessageInput> {
                   child: ExcludeFocus(
                     child: _EmojiSuggestions(
                       items: _suggestions,
+                      selected: _emojiIndex,
                       client: widget.room?.client,
                       onPick: _complete,
                     ),
@@ -808,28 +832,73 @@ class _MessageInputState extends State<MessageInput> {
   }
 }
 
-/// Emoji matching what's being typed after a colon. Tap one, or press Tab
-/// for the first.
-class _EmojiSuggestions extends StatelessWidget {
+/// Emoji matching what's being typed after a colon. Tap one, or pick one
+/// with Left/Right and press Enter or Tab.
+class _EmojiSuggestions extends StatefulWidget {
   final List<PickerItem> items;
+  final int selected;
   final Client? client;
   final ValueChanged<PickerItem> onPick;
 
   const _EmojiSuggestions({
     required this.items,
+    required this.selected,
     required this.client,
     required this.onPick,
   });
 
   @override
+  State<_EmojiSuggestions> createState() => _EmojiSuggestionsState();
+}
+
+class _EmojiSuggestionsState extends State<_EmojiSuggestions> {
+  final _scroll = ScrollController();
+
+  /// The selected chip, so it can be scrolled into view.
+  final _selectedKey = GlobalKey();
+
+  @override
+  void didUpdateWidget(_EmojiSuggestions old) {
+    super.didUpdateWidget(old);
+    if (old.selected == widget.selected) return;
+    if (widget.selected == 0) {
+      // Wrapped round (or a new query): back to the start.
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      return;
+    }
+    // Chips vary in width, so scroll to the chip after layout. The next
+    // chip along is always built (the list builds a bit past its edge).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _selectedKey.currentContext;
+      if (ctx != null && ctx.mounted) {
+        Scrollable.ensureVisible(
+          ctx,
+          alignmentPolicy: widget.selected > old.selected
+              ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+              : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
+    final items = widget.items;
+    final client = widget.client;
     return Container(
       height: 44,
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: c.selected)),
       ),
       child: ListView.separated(
+        controller: _scroll,
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         itemCount: items.length,
@@ -837,15 +906,17 @@ class _EmojiSuggestions extends StatelessWidget {
         itemBuilder: (context, i) {
           final item = items[i];
           final image = item.image;
+          final selected = i == widget.selected;
           return Tooltip(
+            key: selected ? _selectedKey : null,
             message: item.label,
             waitDuration: const Duration(milliseconds: 400),
             child: HoverInk(
               borderRadius: BorderRadius.circular(6),
-              onTap: () => onPick(item),
+              onTap: () => widget.onPick(item),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: i == 0
+                decoration: selected
                     ? BoxDecoration(
                         color: c.selected,
                         borderRadius: BorderRadius.circular(6),
@@ -856,7 +927,7 @@ class _EmojiSuggestions extends StatelessWidget {
                   children: [
                     if (image != null && client != null)
                       InlineMxcImage(
-                        client: client!,
+                        client: client,
                         mxc: image,
                         height: 22,
                         alt: item.label,
