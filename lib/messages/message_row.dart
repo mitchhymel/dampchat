@@ -25,6 +25,7 @@ import '../settings/appearance_settings.dart';
 import '../settings/media_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
+import 'failed_message.dart';
 import 'message_actions_sheet.dart';
 import 'message_editing.dart';
 import 'message_text.dart';
@@ -213,8 +214,13 @@ class _MessageRowState extends State<MessageRow> {
   );
 
   void _openActions() {
-    if (!widget.event.status.isSent) return;
-    showMessageActions(context, widget.event, widget.scope);
+    final event = widget.event;
+    if (event.status.isError) {
+      showFailedMessageActions(context, event);
+      return;
+    }
+    if (!event.status.isSent) return;
+    showMessageActions(context, event, widget.scope);
   }
 
   bool _isGifOnly(Event display) {
@@ -473,10 +479,27 @@ class _MessageRowState extends State<MessageRow> {
             ),
           ),
         ),
+      // Attachments show upload progress instead.
+      if (event.status.isSending && !media)
+        Tooltip(
+          message: 'Sending…',
+          child: Padding(
+            padding: const EdgeInsets.only(left: 4, top: 2),
+            child: Icon(Icons.schedule, size: 14, color: c.muted),
+          ),
+        ),
       if (event.status.isError)
         Tooltip(
-          message: 'Failed to send',
-          child: Icon(Icons.error_outline, size: 16, color: c.danger),
+          message: 'Not sent: tap for options',
+          child: InkWell(
+            mouseCursor: clickCursor,
+            customBorder: const CircleBorder(),
+            onTap: () => showFailedMessageActions(context, event),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Icon(Icons.error_outline, size: 18, color: c.danger),
+            ),
+          ),
         ),
     ];
 
@@ -714,23 +737,35 @@ class _MessageRowState extends State<MessageRow> {
         onPointerUp: _onPointerUp,
         child: GestureDetector(
           onLongPress: _openActions,
-          child: Opacity(
-            opacity: event.status.isSent ? 1 : 0.5,
-            child: OverlayPortal(
-              controller: _toolbarPortal,
-              overlayChildBuilder: (_) =>
-                  _toolbarOverlay(startsGroup, card: card, own: own),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                color: background,
-                padding: padding,
-                // Cards place the toolbar's anchor on the card itself.
-                child: card
-                    ? content
-                    : CompositedTransformTarget(
-                        link: _toolbarLink,
-                        child: content,
-                      ),
+          child: OverlayPortal(
+            controller: _toolbarPortal,
+            overlayChildBuilder: (_) =>
+                _toolbarOverlay(startsGroup, card: card, own: own),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              color: background,
+              padding: padding,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Faded until the server has it.
+                  Opacity(
+                    opacity: event.status.isSent ? 1 : 0.5,
+                    // Cards place the toolbar's anchor on the card itself.
+                    child: card
+                        ? content
+                        : CompositedTransformTarget(
+                            link: _toolbarLink,
+                            child: content,
+                          ),
+                  ),
+                  // Why it failed, with Retry and Delete, not faded.
+                  if (event.status.isError)
+                    Padding(
+                      padding: EdgeInsets.only(left: card ? 0 : 56),
+                      child: SendFailureBar(event: event, alignEnd: own),
+                    ),
+                ],
               ),
             ),
           ),

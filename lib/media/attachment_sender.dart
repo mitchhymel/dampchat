@@ -6,7 +6,7 @@ import 'package:matrix/matrix.dart';
 import 'package:mime/mime.dart';
 
 import '../formatting/send_formatted.dart';
-import 'media_info.dart';
+import '../messages/send_failures.dart';
 import 'upload_progress.dart';
 
 /// Which picker to open.
@@ -76,6 +76,9 @@ Future<void> sendAttachments(
 }) async {
   String? pendingCaption = caption.trim().isEmpty ? null : caption;
   for (final f in files) {
+    // Once the file shows in the timeline, a failure is shown (with Retry
+    // and Delete) on it, caption included.
+    var shown = false;
     try {
       final bytes = await f.read();
       await sendAttachmentBytes(
@@ -84,21 +87,19 @@ Future<void> sendAttachments(
         name: f.name,
         target: target,
         caption: pendingCaption,
+        onShown: () => shown = true,
       );
       pendingCaption = null;
-    } on FileTooBigMatrixException catch (e) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            '${f.name} is too big for this server (limit '
-            '${formatBytes(e.maxFileSize)}).',
-          ),
-        ),
-      );
     } catch (e, s) {
+      if (shown) {
+        // The caption went with this file and stays with it to retry.
+        pendingCaption = null;
+        continue;
+      }
       Logs().w('Sending ${f.name} failed', e, s);
+      final why = describeSendError(e).reason;
       messenger.showSnackBar(
-        SnackBar(content: Text("Couldn't send ${f.name}: $e")),
+        SnackBar(content: Text("Couldn't send ${f.name}. $why")),
       );
     }
   }
@@ -111,12 +112,20 @@ Future<void> sendAttachments(
 /// its type. A [caption] goes in `body` (Markdown formatted, mentions
 /// included), with the file's name in `filename`, as the spec's media
 /// captions have it.
+///
+/// A retry passes the failed message's [txid] and [extraContent] (caption
+/// and relations) instead. [onShown] runs once the message is in the
+/// timeline, from where a failure can be retried or deleted; failures are
+/// recorded in [SendFailures] and rethrown.
 Future<void> sendAttachmentBytes(
   Room room, {
   required Uint8List bytes,
   required String name,
   MessageTarget target = MessageTarget.none,
   String? caption,
+  String? txid,
+  Map<String, dynamic>? extraContent,
+  VoidCallback? onShown,
 }) async {
   // Trust the extension first: sniffing the header misreads WebM videos as
   // audio/weba, for one.
@@ -143,19 +152,31 @@ Future<void> sendAttachmentBytes(
   final captionContent = caption == null || caption.isEmpty
       ? null
       : (formattedContent(room, caption)..remove('msgtype'));
+  extraContent ??= captionContent == null && relatesTo == null
+      ? null
+      : {...?captionContent, 'm.relates_to': ?relatesTo};
   // Our own transaction id, so the placeholder event can find its upload
-  // progress.
-  final txid = room.client.generateUniqueTransactionId();
-  await UploadProgress.track(
-    txid,
-    () => room.sendFileEvent(
-      file,
-      txid: txid,
-      extraContent: captionContent == null && relatesTo == null
-          ? null
-          : {...?captionContent, 'm.relates_to': ?relatesTo},
-    ),
-  );
+  // progress and, if it fails, its reason and bytes to retry with.
+  final id = txid ?? room.client.generateUniqueTransactionId();
+  SendFailures.keepFile(id, bytes);
+  onShown?.call();
+  final String? eventId;
+  try {
+    eventId = await UploadProgress.track(
+      id,
+      () => room.sendFileEvent(file, txid: id, extraContent: extraContent),
+    );
+  } catch (e) {
+    SendFailures.failed(id, e, client: room.client);
+    rethrow;
+  }
+  if (eventId == null) {
+    // Uploaded, but the message itself wasn't accepted; the SDK doesn't
+    // say why.
+    SendFailures.failed(id, null, client: room.client);
+    throw Exception('The message was not sent');
+  }
+  SendFailures.sent(id);
 }
 
 /// Sends an image from the keyboard or clipboard, telling the user if it
@@ -168,21 +189,25 @@ Future<void> sendInsertedImage(
   MessageTarget target = MessageTarget.none,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
+  var shown = false;
   try {
-    await sendAttachmentBytes(room, bytes: bytes, name: name, target: target);
-  } on FileTooBigMatrixException catch (e) {
+    await sendAttachmentBytes(
+      room,
+      bytes: bytes,
+      name: name,
+      target: target,
+      onShown: () => shown = true,
+    );
+  } catch (e, s) {
+    // A failure in the timeline shows its reason, Retry and Delete there.
+    if (shown) return;
+    Logs().w('Sending $name failed', e, s);
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          'That image is too big for this server (limit '
-          '${formatBytes(e.maxFileSize)}).',
+          "Couldn't send the image. ${describeSendError(e).reason}",
         ),
       ),
-    );
-  } catch (e, s) {
-    Logs().w('Sending $name failed', e, s);
-    messenger.showSnackBar(
-      SnackBar(content: Text("Couldn't send the image: $e")),
     );
   }
 }
