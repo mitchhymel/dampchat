@@ -69,4 +69,51 @@ void main() {
       isNot(SystemMouseCursors.click),
     );
   });
+
+  // Tests run as a desktop app (not web), where Material's own default is
+  // the plain arrow.
+  for (final (label, widget) in <(String, Widget)>[
+    (
+      'IconButton',
+      IconButton(onPressed: () {}, icon: const Icon(Icons.search)),
+    ),
+    ('TextButton', TextButton(onPressed: () {}, child: const Text('Go'))),
+    ('FilledButton', FilledButton(onPressed: () {}, child: const Text('Go'))),
+    (
+      'ListTile',
+      Material(
+        child: ListTile(onTap: () {}, title: const Text('Room')),
+      ),
+    ),
+    (
+      'PopupMenuButton icon',
+      PopupMenuButton<int>(
+        itemBuilder: (_) => const [PopupMenuItem(value: 1, child: Text('A'))],
+      ),
+    ),
+    (
+      'PopupMenuButton child',
+      PopupMenuButton<int>(
+        itemBuilder: (_) => const [PopupMenuItem(value: 1, child: Text('A'))],
+        child: const ClickCursor(child: Text('Home')),
+      ),
+    ),
+    (
+      'InkWell with clickCursor',
+      InkWell(mouseCursor: clickCursor, onTap: () {}, child: const Text('Row')),
+    ),
+  ]) {
+    testWidgets('$label shows the hand cursor on desktop', (tester) async {
+      await pump(tester, Center(child: SizedBox(width: 200, child: widget)));
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await gesture.addPointer(location: Offset.zero);
+      addTearDown(gesture.removePointer);
+      await gesture.moveTo(tester.getCenter(find.byWidget(widget)));
+      await tester.pumpAndSettle();
+      expect(
+        RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
+        SystemMouseCursors.click,
+      );
+    });
+  }
 }

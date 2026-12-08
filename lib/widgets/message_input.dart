@@ -1043,13 +1043,15 @@ class _AttachButton extends StatelessWidget {
           ),
         ),
       ],
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Container(
-          width: 24,
-          height: 24,
-          decoration: BoxDecoration(color: c.muted, shape: BoxShape.circle),
-          child: Icon(Icons.add, size: 18, color: c.input),
+      child: ClickCursor(
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Container(
+            width: 24,
+            height: 24,
+            decoration: BoxDecoration(color: c.muted, shape: BoxShape.circle),
+            child: Icon(Icons.add, size: 18, color: c.input),
+          ),
         ),
       ),
     );

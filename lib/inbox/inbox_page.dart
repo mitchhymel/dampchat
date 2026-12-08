@@ -7,6 +7,7 @@ import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 import 'inbox.dart';
 import 'inbox_match.dart';
+import '../widgets/hover_ink.dart';
 
 /// Width of the inbox panel beside the chat on wide layouts.
 const inboxPanelWidth = 380.0;
@@ -153,6 +154,7 @@ class _FilterBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
     Widget choice(_Filter f, String label) => ChoiceChip(
+      mouseCursor: clickCursor,
       label: Text(label),
       selected: filter == f,
       showCheckmark: false,
@@ -170,6 +172,7 @@ class _FilterBar extends StatelessWidget {
           choice(_Filter.mentions, 'Mentions'),
           choice(_Filter.replies, 'Replies'),
           FilterChip(
+            mouseCursor: clickCursor,
             label: const Text('Unread only'),
             selected: unreadOnly,
             onSelected: onUnreadOnly,
@@ -296,6 +299,7 @@ class _InboxTile extends StatelessWidget {
     return Material(
       color: read ? Colors.transparent : c.accent.withValues(alpha: 0.07),
       child: InkWell(
+        mouseCursor: clickCursor,
         onTap: onTap,
         onLongPress: onToggleRead,
         child: Padding(

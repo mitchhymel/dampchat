@@ -13,6 +13,7 @@ import '../widgets/mxc_avatar.dart';
 import 'notification_sound_page.dart';
 import 'push_provider_settings.dart';
 import 'setting_anchor.dart';
+import '../widgets/hover_ink.dart';
 
 /// Settings › Notifications.
 ///
@@ -235,6 +236,7 @@ class _NotificationSettingsState extends State<NotificationSettings> {
                         'the dock can find dampchat.',
             ),
             trailing: DropdownButton<TaskbarBadgeMode>(
+              mouseCursor: clickCursor,
               value: prefs.taskbarBadge,
               onChanged: (v) {
                 if (v != null) prefs.setTaskbarBadge(v);
@@ -347,6 +349,7 @@ class _NotificationSettingsState extends State<NotificationSettings> {
                 children: [
                   for (final rule in keywords)
                     InputChip(
+                      mouseCursor: clickCursor,
                       label: Text(rule.pattern ?? rule.ruleId),
                       selected: _pending['kw:${rule.ruleId}'] ?? rule.enabled,
                       showCheckmark: false,
@@ -503,6 +506,7 @@ class _RoomNotificationMenuState extends State<RoomNotificationMenu> {
   Widget build(BuildContext context) {
     final state = _pending ?? widget.room.pushRuleState;
     return DropdownButton<PushRuleState>(
+      mouseCursor: clickCursor,
       value: state,
       underline: const SizedBox.shrink(),
       onChanged: (s) {

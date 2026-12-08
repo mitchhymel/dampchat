@@ -10,6 +10,7 @@ import 'media_info.dart';
 import 'media_top_bar.dart';
 import 'platform/video_source.dart';
 import 'save_attachment.dart';
+import '../widgets/hover_ink.dart';
 
 /// Remembered across videos for this app run, like most players do.
 bool _muted = false;
@@ -390,6 +391,7 @@ class _BigPlayButton extends StatelessWidget {
     color: Colors.black.withValues(alpha: 0.55),
     shape: const CircleBorder(),
     child: InkWell(
+      mouseCursor: clickCursor,
       customBorder: const CircleBorder(),
       onTap: onPressed,
       child: const Padding(
@@ -532,16 +534,18 @@ class _ControlBar extends StatelessWidget {
                       for (final s in const [0.5, 1.0, 1.25, 1.5, 2.0])
                         PopupMenuItem(value: s, child: Text('${s}x')),
                     ],
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      child: Text(
-                        '${value.playbackSpeed}x',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
+                    child: ClickCursor(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        child: Text(
+                          '${value.playbackSpeed}x',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),

@@ -9,6 +9,7 @@ import '../widgets/mxc_avatar.dart';
 import 'message_search.dart';
 import 'search_filters.dart';
 import 'search_query.dart';
+import '../widgets/hover_ink.dart';
 
 /// Where a search result lives, returned when the user taps it.
 class SearchTarget {
@@ -313,6 +314,7 @@ class _FilterBar extends StatelessWidget {
             Tooltip(
               message: f.problem ?? '',
               child: InputChip(
+                mouseCursor: clickCursor,
                 avatar: Icon(
                   !f.matched
                       ? Icons.error_outline
@@ -331,11 +333,13 @@ class _FilterBar extends StatelessWidget {
               ),
             ),
           ActionChip(
+            mouseCursor: clickCursor,
             avatar: Icon(Icons.add, size: 18, color: c.muted),
             label: const Text('In room'),
             onPressed: () => onAdd(SearchFilterKey.inRoom),
           ),
           ActionChip(
+            mouseCursor: clickCursor,
             avatar: Icon(Icons.add, size: 18, color: c.muted),
             label: const Text('From person'),
             onPressed: () => onAdd(SearchFilterKey.from),
@@ -677,6 +681,7 @@ class _ResultTile extends StatelessWidget {
     return Material(
       color: selected ? c.selected : Colors.transparent,
       child: InkWell(
+        mouseCursor: clickCursor,
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),

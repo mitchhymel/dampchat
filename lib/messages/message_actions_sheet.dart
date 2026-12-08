@@ -12,6 +12,7 @@ import 'pinned_messages.dart';
 import 'quick_reaction.dart';
 import 'reactions.dart';
 import 'recent_emoji.dart';
+import '../widgets/hover_ink.dart';
 
 /// The sheet a long press (or right-click) on a message opens: who sent it
 /// and exactly when, the user's most used emoji to react with, then reply,
@@ -273,6 +274,7 @@ class _QuickEmoji extends StatelessWidget {
         side: BorderSide(color: selected ? c.accent : c.input),
       ),
       child: InkWell(
+        mouseCursor: clickCursor,
         customBorder: const CircleBorder(),
         onTap: onTap,
         child: SizedBox.square(

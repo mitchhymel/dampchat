@@ -9,6 +9,7 @@ import '../widgets/mxc_avatar.dart';
 import 'call_prejoin_page.dart' show CallToggleButton;
 import 'room_call.dart';
 import 'rtc_membership.dart';
+import '../widgets/hover_ink.dart';
 
 const _callBackground = Color(0xFF111214);
 const _tileBackground = Color(0xFF26272B);
@@ -139,6 +140,7 @@ class _CallPageState extends State<CallPage> {
             children: [
               for (final emoji in reactionNames.keys)
                 InkWell(
+                  mouseCursor: clickCursor,
                   borderRadius: BorderRadius.circular(8),
                   onTap: () => Navigator.pop(context, emoji),
                   child: Padding(
@@ -716,6 +718,7 @@ class _Controls extends StatelessWidget {
               color: const Color(0xFFDA373C),
               shape: const StadiumBorder(),
               child: InkWell(
+                mouseCursor: clickCursor,
                 customBorder: const StadiumBorder(),
                 onTap: onHangUp,
                 child: const Padding(

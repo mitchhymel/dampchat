@@ -273,19 +273,21 @@ class SpacePickerHeader extends StatelessWidget {
           constraints: menuConstraints,
           onSelected: (v) => _onPicked(context, v),
           itemBuilder: items,
-          child: Badge(
-            isLabelVisible: elsewhereUnread,
-            backgroundColor: c.accent,
-            smallSize: 9,
-            child: space == null
-                ? const HomeSpaceIcon(size: 40)
-                : MxcAvatar(
-                    client: client,
-                    mxc: space.avatar,
-                    name: title,
-                    size: 40,
-                    radius: 11,
-                  ),
+          child: ClickCursor(
+            child: Badge(
+              isLabelVisible: elsewhereUnread,
+              backgroundColor: c.accent,
+              smallSize: 9,
+              child: space == null
+                  ? const HomeSpaceIcon(size: 40)
+                  : MxcAvatar(
+                      client: client,
+                      mxc: space.avatar,
+                      name: title,
+                      size: 40,
+                      radius: 11,
+                    ),
+            ),
           ),
         ),
       );
@@ -314,7 +316,7 @@ class SpacePickerHeader extends StatelessWidget {
                         constraints: menuConstraints,
                         onSelected: (v) => _onPicked(context, v),
                         itemBuilder: items,
-                        child: name,
+                        child: ClickCursor(child: name),
                       ),
                     )
                   : Tooltip(

@@ -8,6 +8,7 @@ import '../theme/dampchat_theme.dart';
 import 'attachment_sender.dart';
 import 'media_info.dart';
 import 'platform/video_source.dart';
+import '../widgets/hover_ink.dart';
 
 /// Videos bigger than this get an icon instead of their first frame, so a
 /// huge file doesn't get written to a temp file just for a thumbnail.
@@ -251,6 +252,7 @@ class PendingAttachmentStrip extends StatelessWidget {
                   child: Tooltip(
                     message: 'Add more files',
                     child: InkWell(
+                      mouseCursor: clickCursor,
                       borderRadius: BorderRadius.circular(8),
                       onTap: onAddMore,
                       child: Container(
@@ -366,6 +368,7 @@ class _Tile extends StatelessWidget {
                     color: Colors.black.withValues(alpha: 0.6),
                     shape: const CircleBorder(),
                     child: InkWell(
+                      mouseCursor: clickCursor,
                       customBorder: const CircleBorder(),
                       onTap: onRemove,
                       child: Tooltip(

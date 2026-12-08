@@ -409,6 +409,7 @@ class _RoomTileState extends State<RoomTile> {
           // Right-click on desktop and web opens the same actions sheet.
           onSecondaryTapUp: (_) => widget.onLongPress(),
           child: InkWell(
+            mouseCursor: clickCursor,
             borderRadius: BorderRadius.circular(8),
             onTap: widget.onTap,
             onLongPress: widget.onLongPress,
@@ -831,6 +832,7 @@ class _RoomRailTileState extends State<RoomRailTile> {
             GestureDetector(
               onSecondaryTapUp: (_) => widget.onLongPress(),
               child: InkWell(
+                mouseCursor: clickCursor,
                 borderRadius: BorderRadius.circular(14),
                 onTap: widget.onTap,
                 onLongPress: widget.onLongPress,

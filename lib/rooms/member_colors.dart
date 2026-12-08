@@ -9,6 +9,7 @@ import '../emotes/image_packs.dart';
 import '../settings/appearance_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
+import '../widgets/hover_ink.dart';
 
 /// Space state event (state key "") holding the colors that the space's
 /// admins gave its members: `{"users": {"@alice:example.org": "#E0607E"}}`.
@@ -423,6 +424,7 @@ class _ColorSheetState extends State<_ColorSheet> {
                     button: true,
                     label: hexColor(p),
                     child: InkWell(
+                      mouseCursor: clickCursor,
                       customBorder: const CircleBorder(),
                       onTap: () => _pick(p),
                       child: _Swatch(

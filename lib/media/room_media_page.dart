@@ -12,6 +12,7 @@ import 'media_info.dart';
 import 'media_pager_page.dart';
 import 'message_media.dart' show MediaBadge, MediaErrorTile;
 import 'save_attachment.dart';
+import '../widgets/hover_ink.dart';
 
 /// The tabs of [RoomMediaPage].
 enum RoomMediaKind { visual, audio, file }
@@ -532,6 +533,7 @@ class _MediaTileState extends State<_MediaTile> {
         borderRadius: BorderRadius.circular(6),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
+          mouseCursor: clickCursor,
           onTap: _open,
           onLongPress: () => _openSheet(context, e, widget.onShowInChat),
           onSecondaryTap: () => _openSheet(context, e, widget.onShowInChat),

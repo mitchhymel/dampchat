@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'dampchat_theme.dart';
+import '../widgets/hover_ink.dart';
 
 const _swatches = [
   Color(0xFF000000),
@@ -212,6 +213,7 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                 children: [
                   for (final s in _swatches)
                     InkWell(
+                      mouseCursor: clickCursor,
                       onTap: () => _set(HSLColor.fromColor(s)),
                       borderRadius: BorderRadius.circular(14),
                       child: Container(

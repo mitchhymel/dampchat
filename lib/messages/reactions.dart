@@ -7,6 +7,7 @@ import '../settings/emote_size_prefs.dart';
 import '../theme/dampchat_theme.dart';
 import 'emoji_picker.dart';
 import 'recent_emoji.dart';
+import '../widgets/hover_ink.dart';
 
 /// Everyone who reacted to a message with the same key.
 class ReactionGroup {
@@ -239,6 +240,7 @@ class _ReactionChip extends StatelessWidget {
           side: BorderSide(color: mine ? c.accent : c.input),
         ),
         child: InkWell(
+          mouseCursor: clickCursor,
           borderRadius: BorderRadius.circular(8),
           onTap: onTap,
           child: Padding(
@@ -298,6 +300,7 @@ class _AddReactionChip extends StatelessWidget {
         color: c.input,
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
+          mouseCursor: clickCursor,
           borderRadius: BorderRadius.circular(8),
           onTap: onTap,
           child: Padding(

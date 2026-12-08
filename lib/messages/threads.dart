@@ -119,6 +119,7 @@ class ThreadSummary extends StatelessWidget {
         color: c.input.withValues(alpha: 0.6),
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
+          mouseCursor: clickCursor,
           borderRadius: BorderRadius.circular(8),
           onTap: onTap,
           child: ConstrainedBox(

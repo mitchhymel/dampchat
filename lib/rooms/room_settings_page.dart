@@ -21,6 +21,7 @@ import 'assign_role_page.dart';
 import 'member_colors.dart';
 import 'room_background.dart';
 import 'space_children.dart';
+import '../widgets/hover_ink.dart';
 
 /// Settings for one room, from the room state events the Matrix spec
 /// defines: name, topic and avatar; join rules, guest access and directory
@@ -1222,6 +1223,7 @@ class _LevelPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final levels = {0, 50, 100, value}.toList()..sort();
     return DropdownButton<int>(
+      mouseCursor: clickCursor,
       value: value,
       underline: const SizedBox.shrink(),
       onChanged: enabled
