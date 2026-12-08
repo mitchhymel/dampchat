@@ -11,6 +11,12 @@ name: iOS unsigned build
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner (xcode-27 has the iOS 27.1 SDK; macos-26-intel is a fallback when Apple silicon runners are busy, with the older iOS 26 SDK)
+        type: choice
+        options: [xcode-27, macos-26-intel, macos-latest]
+        default: xcode-27
   workflow_call:
     inputs:
       # For a caller that wants to pin the version.
@@ -26,6 +32,12 @@ on:
       ref:
         type: string
         default: ''
+      # GitHub runner label. xcode-27 has the iOS 27.1 SDK the iPhone Duo
+      # needs to run full screen; "Release builds" falls back to
+      # macos-26-intel when no Apple silicon runner picks the job up.
+      runner:
+        type: string
+        default: xcode-27
 
 permissions:
   contents: read
@@ -45,7 +57,9 @@ jobs:
     name: iOS (unsigned)
     # Secrets and variables live in this environment.
     environment: Release
-    runs-on: macos-latest
+    # xcode-27: Xcode 27.1 / iOS 27.1 SDK (older SDKs are letterboxed on
+    # iPhone Duo). Started by hand without a choice: the same.
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -72,6 +86,15 @@ jobs:
             echo "$GOOGLE_SERVICE_INFO_PLIST_BASE64" | base64 --decode > ios/Runner/GoogleService-Info.plist
           else
             echo "::warning::GOOGLE_SERVICE_INFO_PLIST_BASE64 not set: iOS build has no Firebase push."
+          fi
+      - name: Check iOS SDK (iPhone Duo needs 27.1+)
+        # Apps built with an older SDK run letterboxed on the iPhone Duo's
+        # inner screen; this flags it without failing the build.
+        run: |
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK $sdk"
+          if [ "$(printf '%s\n27.1\n' "$sdk" | sort -V | head -1)" != "27.1" ]; then
+            echo "::warning::iOS SDK $sdk is older than 27.1: the app will be letterboxed on iPhone Duo."
           fi
       - name: Build unsigned .ipa
         run: |

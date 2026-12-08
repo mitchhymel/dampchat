@@ -247,6 +247,21 @@ All in Settings > Appearance, saved on the device unless noted:
   and maximized state come back, since Wayland doesn't let apps place
   their own windows.)
 
+### Foldables and dual-screen phones
+
+- On a foldable opened up (Pixel Fold, Galaxy Z Fold, other Android
+  foldables) or a dual-screen phone spanned across both screens (Surface
+  Duo), the layout splits at the fold: the room list on one half and the
+  open chat on the other, with nothing placed in a hinge gap. Members,
+  search, the inbox, threads, media and room settings open in place of the
+  room list, and Back returns to it.
+- Menus, dialogs and bottom sheets open on one side of a hinge or a
+  half-open fold, and on a spanned dual-screen phone other pages (Settings,
+  sign-in) stay on one screen. Closing a foldable keeps the open chat.
+- Try it on a desktop or web build with
+  `--dart-define=SIMULATE_FOLD=fold` (a fold down the middle) or
+  `--dart-define=SIMULATE_FOLD=hinge` (a 34 px hinge).
+
 ### Windows installer and updates
 
 - Release builds include a Windows **installer** (per user, no admin
@@ -324,6 +339,10 @@ including the Sygnal push gateway in [deploy/sygnal](deploy/sygnal).
   mobile browsers (they can't capture the screen). iOS can still watch.
 - Custom notification sounds for iOS pushes while the app is closed (needs
   a Notification Service Extension).
+- iPhone Duo fold awareness: Flutter doesn't report the iPhone Duo's hinge
+  yet, so on it dampchat uses its normal wide layout (full screen, no
+  letterbox when built with the iOS 27.1 SDK) without splitting at the
+  fold.
 - Pasting copied files (not images) on iOS, Android and Linux, and dropping
   files on iOS. Uploads can't be cancelled yet.
 
