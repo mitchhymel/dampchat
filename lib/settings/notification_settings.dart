@@ -10,6 +10,7 @@ import '../notifications/taskbar_badge.dart';
 import '../notifications/push_rule_categories.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
+import 'notification_sound_page.dart';
 import 'push_provider_settings.dart';
 
 /// Settings › Notifications.
@@ -175,6 +176,18 @@ class _NotificationSettingsState extends State<NotificationSettings> {
         subtitle: const Text('Off shows "New message" instead of the text'),
         value: prefs.showPreview,
         onChanged: prefs.showOnDevice ? prefs.setShowPreview : null,
+      ),
+      ListTile(
+        enabled: prefs.showOnDevice,
+        leading: const Icon(Icons.music_note_outlined),
+        title: const Text('Sound'),
+        subtitle: Text(soundChoiceLabel(prefs)),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const NotificationSoundPage(),
+          ),
+        ),
       ),
       if (prefs.showOnDevice && _permission == false)
         ListTile(
