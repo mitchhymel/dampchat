@@ -69,6 +69,7 @@ void main() {
     expect(a.kind, MusicKind.album);
     expect(a.id, '1559523357');
     expect(a.embedUri.host, 'embed.music.apple.com');
+    expect(a.embedUri.toString(), startsWith(a.embedPrefix));
     expect(
       musicLinkFor('https://music.apple.com/us/song/never-gonna/1559523359')!
           .kind,

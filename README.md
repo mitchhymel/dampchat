@@ -153,10 +153,11 @@ rooms.
   Noto Color Emoji that Flutter web already loads from Google Fonts.
 - **Read receipts** ("seen by" avatars) and **typing indicators**, each of
   which you can turn off in Settings > Privacy.
-- **Link previews** that play in the app: Spotify's own embedded player for
-  songs, albums, playlists, artists, podcasts and episodes (our own card
-  where there's no webview, e.g. Linux), Apple Music and YouTube Music
-  cards, YouTube videos inline or in a full window, and X (Twitter)
+- **Link previews** that play in the app: the services' own embedded
+  players for Spotify (songs, albums, playlists, artists, podcasts and
+  episodes), Apple Music, and YouTube Music songs (the YouTube player);
+  our own music card where there's no webview (e.g. Linux) and for
+  YouTube Music playlists; YouTube videos inline or in a full window, and X (Twitter)
   and Reddit posts shown with the site's own embed in a webview (a
   website preview where that can't load). Other
   website links get a card with the site, title, description and picture,

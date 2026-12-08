@@ -42,9 +42,9 @@ class MusicLink {
     this.country,
   });
 
-  /// The service's own embeddable player for this item. Spotify links show
-  /// it everywhere there's a webview; the other services only on web,
-  /// where the browser won't let us read their pages ourselves.
+  /// The service's own embeddable player for this item. Spotify and Apple
+  /// Music links show it wherever there's a webview; YouTube Music links
+  /// show it on web (the apps use the YouTube card for songs).
   Uri get embedUri => switch (service) {
     MusicService.spotify => Uri.https(
       'open.spotify.com',
@@ -72,6 +72,13 @@ class MusicLink {
     MusicService.youtubeMusic => 202,
   };
 
+  /// Pages starting with this stay in the player's webview.
+  String get embedPrefix => switch (service) {
+    MusicService.spotify => spotifyEmbedPrefix,
+    MusicService.appleMusic => appleMusicEmbedPrefix,
+    MusicService.youtubeMusic => 'https://www.youtube-nocookie.com/embed/',
+  };
+
   Uri _appleEmbed() {
     final u = Uri.parse(url);
     return u.replace(host: 'embed.music.apple.com');
@@ -96,6 +103,9 @@ String _spotifyType(MusicKind kind) => switch (kind) {
 /// Spotify's embed pages; anything else a Spotify player links to opens in
 /// the browser (or the Spotify app).
 const spotifyEmbedPrefix = 'https://open.spotify.com/embed';
+
+/// Apple Music's embed pages, likewise.
+const appleMusicEmbedPrefix = 'https://embed.music.apple.com/';
 
 /// Links in [text] to songs, albums or playlists on Spotify, Apple Music or
 /// YouTube Music, and podcasts, episodes and artists on Spotify. At most [max], in the order they appear.

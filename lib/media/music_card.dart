@@ -8,17 +8,20 @@ import 'audio_focus.dart';
 import 'music_links.dart';
 import 'platform/music_embed.dart';
 import 'platform/post_embed.dart';
+import 'youtube_card.dart';
+import 'youtube_links.dart';
 
 const _cardWidth = 400.0;
 
 /// A card under a message for a Spotify, Apple Music or YouTube Music
-/// link. Spotify links get Spotify's own embedded player (in a webview, or
-/// an iframe on web). Apple Music and YouTube Music links, and Spotify
-/// links where there's no webview (Linux, Windows without WebView2) or the
-/// player doesn't load, get our own card: cover art, song, artist and
-/// album, and play / pause / stop for the service's preview clip. On web
-/// every service shows its own player. Shows nothing if the link can't be
-/// loaded (the message still has the link).
+/// link, showing the service's own embedded player: Spotify's and Apple
+/// Music's in a webview (an iframe on web), and for YouTube Music songs
+/// the YouTube player card (the one YouTube links get). Where there's no
+/// webview (Linux, Windows without WebView2) or the player doesn't load,
+/// and for YouTube Music playlists in the apps, it's our own card instead:
+/// cover art, song, artist and album, and play / pause / stop for the
+/// service's preview clip. Shows nothing if the link can't be loaded (the
+/// message still has the link).
 class MusicCard extends StatefulWidget {
   final MusicLink link;
 
@@ -34,7 +37,7 @@ class _MusicCardState extends State<MusicCard> {
   @override
   void initState() {
     super.initState();
-    if (!kIsWeb && widget.link.service != MusicService.spotify) {
+    if (!kIsWeb && !_hasPlayer(widget.link)) {
       _preview = MusicPreviewCache.load(widget.link);
     }
   }
@@ -43,7 +46,7 @@ class _MusicCardState extends State<MusicCard> {
   void didUpdateWidget(MusicCard old) {
     super.didUpdateWidget(old);
     if (old.link != widget.link && !kIsWeb) {
-      _preview = widget.link.service == MusicService.spotify
+      _preview = _hasPlayer(widget.link)
           ? null
           : MusicPreviewCache.load(widget.link);
     }
@@ -52,12 +55,18 @@ class _MusicCardState extends State<MusicCard> {
   @override
   Widget build(BuildContext context) {
     final link = widget.link;
-    if (!kIsWeb && link.service == MusicService.spotify) {
+    final video = kIsWeb ? null : _youtubeVideo(link);
+    if (video != null) {
+      // YouTube's player, the same card as a YouTube link: plays inline or
+      // in a full window, or opens the browser where there's no webview.
+      return YoutubeCard(link: video);
+    }
+    if (!kIsWeb && _hasPlayer(link)) {
       return Padding(
         padding: const EdgeInsets.only(top: 4, bottom: 2),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: _cardWidth),
-          child: _SpotifyPlayer(
+          child: _ServicePlayer(
             key: ValueKey(link.url),
             link: link,
             fallback: () => _ownCard(
@@ -80,6 +89,17 @@ class _MusicCardState extends State<MusicCard> {
     return _ownCard(_preview!, padded: true);
   }
 
+  /// Native apps show the service's own player for Spotify and Apple Music
+  /// links, and YouTube's for YouTube Music songs.
+  static bool _hasPlayer(MusicLink link) =>
+      link.service != MusicService.youtubeMusic || _youtubeVideo(link) != null;
+
+  /// The YouTube video a YouTube Music song link plays.
+  static YoutubeLink? _youtubeVideo(MusicLink link) =>
+      link.service == MusicService.youtubeMusic && link.kind == MusicKind.song
+      ? YoutubeLink(url: link.url, id: link.id)
+      : null;
+
   Widget _ownCard(Future<MusicPreview> preview, {required bool padded}) =>
       FutureBuilder<MusicPreview>(
         future: preview,
@@ -98,24 +118,25 @@ class _MusicCardState extends State<MusicCard> {
       );
 }
 
-/// Spotify's embedded player for [link] (open.spotify.com/embed/...), the
-/// one Spotify gives other websites: cover, title, a play button (30
-/// second previews, or whole songs when signed in to Spotify in it), and
-/// the track list for albums, playlists and artists. Links in it ("Open
-/// in Spotify", the title) open in the browser or the Spotify app.
-/// Without a webview, or if the player hasn't loaded after 15 seconds,
-/// shows [fallback] (our own card) instead.
-class _SpotifyPlayer extends StatefulWidget {
+/// The service's own embedded player for [link], the one it gives other
+/// websites: Spotify's (open.spotify.com/embed/...) or Apple Music's
+/// (embed.music.apple.com/...), with cover, title, a play button (short
+/// previews, or whole songs when signed in to the service in it), and the
+/// track list for albums and playlists. Links in it ("Open in Spotify",
+/// the title) open in the browser or the service's app. Without a
+/// webview, or if the player hasn't loaded after 15 seconds, shows
+/// [fallback] (our own card) instead.
+class _ServicePlayer extends StatefulWidget {
   final MusicLink link;
   final Widget Function() fallback;
 
-  const _SpotifyPlayer({required this.link, required this.fallback, super.key});
+  const _ServicePlayer({required this.link, required this.fallback, super.key});
 
   @override
-  State<_SpotifyPlayer> createState() => _SpotifyPlayerState();
+  State<_ServicePlayer> createState() => _ServicePlayerState();
 }
 
-class _SpotifyPlayerState extends State<_SpotifyPlayer> {
+class _ServicePlayerState extends State<_ServicePlayer> {
   bool? _supported;
   bool _loaded = false;
   bool _failed = false;
@@ -140,11 +161,11 @@ class _SpotifyPlayerState extends State<_SpotifyPlayer> {
     final c = DampColors.of(context);
     return Semantics(
       container: true,
-      label: 'Spotify player',
+      label: '${link.service.label} player',
       child: SizedBox(
         height: link.embedHeight,
         child: ClipRRect(
-          // Spotify's player has 12 px corners of its own.
+          // Both players have 12 px corners of their own.
           borderRadius: BorderRadius.circular(12),
           child: Stack(
             children: [
@@ -154,7 +175,7 @@ class _SpotifyPlayerState extends State<_SpotifyPlayer> {
                   opacity: _loaded ? 1 : 0,
                   child: WebEmbedView(
                     src: link.embedUri,
-                    prefix: spotifyEmbedPrefix,
+                    prefix: link.embedPrefix,
                     measure: false,
                     onLoaded: () {
                       if (mounted && !_loaded) {
