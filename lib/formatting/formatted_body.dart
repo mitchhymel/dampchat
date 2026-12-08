@@ -7,6 +7,7 @@ import 'package:matrix/matrix.dart';
 
 import '../emotes/big_emoji.dart';
 import '../emotes/emote_image.dart';
+import '../settings/emote_size_prefs.dart';
 import '../settings/media_settings.dart';
 import '../theme/dampchat_theme.dart';
 import 'links.dart';
@@ -651,20 +652,25 @@ class _Blocks {
     }
     final emote = el.attributes.containsKey('data-mx-emoticon');
     final requested = double.tryParse(el.attributes['height'] ?? '');
-    final height = emote
-        ? 24.0 * f.scale
-        : (requested ?? 64).clamp(16, 128).toDouble();
+    Widget image(double height) => InlineMxcImage(
+      client: r.room.client,
+      mxc: mxc,
+      height: height,
+      alt: alt,
+    );
     _spans.add(
       WidgetSpan(
         alignment: PlaceholderAlignment.middle,
         child: Tooltip(
           message: el.attributes['title'] ?? alt,
-          child: InlineMxcImage(
-            client: r.room.client,
-            mxc: mxc,
-            height: height,
-            alt: alt,
-          ),
+          // Custom emoji follow their own size setting (Settings ›
+          // Reactions); other inline images keep the size they were sent at.
+          child: emote
+              ? TextEmoteSize(
+                  scale: f.scale,
+                  builder: (_, height) => image(height),
+                )
+              : image((requested ?? 64).clamp(16, 128).toDouble()),
         ),
       ),
     );

@@ -44,6 +44,8 @@ void main() {
       expect(top('password').first, SettingsAction.manageAccount);
       expect(top('logout').first, SettingsAction.signOut);
       expect(top('spotify').first, 'media.music-previews');
+      expect(top('emote size').first, 'reactions.emote-size-text');
+      expect(top('reaction size').first, 'reactions.emote-size-reactions');
     });
 
     test('font finds the font and the text size', () {
