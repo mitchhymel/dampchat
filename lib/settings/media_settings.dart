@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../theme/dampchat_theme.dart';
+import 'setting_anchor.dart';
 
 /// Account data holding how GIFs show in the timeline, so the choice
 /// follows the user to their other devices.
@@ -204,97 +205,126 @@ class MediaSettings extends StatelessWidget {
         builder: (context, p, _) => ListView(
           padding: const EdgeInsets.symmetric(vertical: 8),
           children: [
-            SwitchListTile(
-              value: p.inlineGifs,
-              onChanged: (v) => _save(context, p.copyWith(inlineGifs: v)),
-              title: const Text('Show GIF links as GIFs'),
-              subtitle: const Text(
-                'When someone sends a link to a GIF (a .gif address, Giphy '
-                'or Tenor), show the GIF in the chat. When off, it stays a '
-                'link.',
+            SettingAnchor(
+              id: 'media.inline-gifs',
+              child: SwitchListTile(
+                value: p.inlineGifs,
+                onChanged: (v) => _save(context, p.copyWith(inlineGifs: v)),
+                title: const Text('Show GIF links as GIFs'),
+                subtitle: const Text(
+                  'When someone sends a link to a GIF (a .gif address, Giphy '
+                  'or Tenor), show the GIF in the chat. When off, it stays a '
+                  'link.',
+                ),
               ),
             ),
-            SwitchListTile(
-              value: p.autoplayGifs,
-              onChanged: (v) => _save(context, p.copyWith(autoplayGifs: v)),
-              title: const Text('Autoplay GIFs'),
-              subtitle: const Text(
-                'Play GIFs on repeat as soon as they appear. When off, tap a '
-                'GIF to play it. Either way, tapping a GIF plays or pauses '
-                'it.',
+            SettingAnchor(
+              id: 'media.autoplay-gifs',
+              child: SwitchListTile(
+                value: p.autoplayGifs,
+                onChanged: (v) => _save(context, p.copyWith(autoplayGifs: v)),
+                title: const Text('Autoplay GIFs'),
+                subtitle: const Text(
+                  'Play GIFs on repeat as soon as they appear. When off, tap a '
+                  'GIF to play it. Either way, tapping a GIF plays or pauses '
+                  'it.',
+                ),
               ),
             ),
-            SwitchListTile(
-              value: p.animateEmotes,
-              onChanged: (v) => _save(context, p.copyWith(animateEmotes: v)),
-              title: const Text('Play animated emoji'),
-              subtitle: const Text(
-                'Custom emoji uploaded as GIFs play on repeat in messages, '
-                'reactions and the emoji picker. When off, they show their '
-                'first frame.',
+            SettingAnchor(
+              id: 'media.animate-emotes',
+              child: SwitchListTile(
+                value: p.animateEmotes,
+                onChanged: (v) => _save(context, p.copyWith(animateEmotes: v)),
+                title: const Text('Play animated emoji'),
+                subtitle: const Text(
+                  'Custom emoji uploaded as GIFs play on repeat in messages, '
+                  'reactions and the emoji picker. When off, they show their '
+                  'first frame.',
+                ),
               ),
             ),
-            SwitchListTile(
-              value: p.musicPreviews,
-              onChanged: (v) => _save(context, p.copyWith(musicPreviews: v)),
-              title: const Text('Music link previews'),
-              subtitle: const Text(
-                'Under Spotify, Apple Music and YouTube Music links, show the '
-                'song, artist and album, with a short preview you can play. '
-                'When off, they stay links.',
+            SettingAnchor(
+              id: 'media.music-previews',
+              child: SwitchListTile(
+                value: p.musicPreviews,
+                onChanged: (v) => _save(context, p.copyWith(musicPreviews: v)),
+                title: const Text('Music link previews'),
+                subtitle: const Text(
+                  'Under Spotify, Apple Music and YouTube Music links, show the '
+                  'song, artist and album, with a short preview you can play. '
+                  'When off, they stay links.',
+                ),
               ),
             ),
-            SwitchListTile(
-              value: p.youtubePreviews,
-              onChanged: (v) => _save(context, p.copyWith(youtubePreviews: v)),
-              title: const Text('YouTube video previews'),
-              subtitle: const Text(
-                'Under YouTube links, show the video\'s thumbnail, title and '
-                'channel, and play it right in the chat or filling the '
-                'window. When off, they stay links.',
+            SettingAnchor(
+              id: 'media.youtube-previews',
+              child: SwitchListTile(
+                value: p.youtubePreviews,
+                onChanged: (v) =>
+                    _save(context, p.copyWith(youtubePreviews: v)),
+                title: const Text('YouTube video previews'),
+                subtitle: const Text(
+                  'Under YouTube links, show the video\'s thumbnail, title and '
+                  'channel, and play it right in the chat or filling the '
+                  'window. When off, they stay links.',
+                ),
               ),
             ),
-            SwitchListTile(
-              value: p.tweetPreviews,
-              onChanged: (v) => _save(context, p.copyWith(tweetPreviews: v)),
-              title: const Text('X (Twitter) post previews'),
-              subtitle: const Text(
-                'Under x.com and twitter.com post links, show the post the '
-                'way X shows it on other websites. If it can\'t load, you '
-                'get a website preview instead.',
+            SettingAnchor(
+              id: 'media.tweet-previews',
+              child: SwitchListTile(
+                value: p.tweetPreviews,
+                onChanged: (v) => _save(context, p.copyWith(tweetPreviews: v)),
+                title: const Text('X (Twitter) post previews'),
+                subtitle: const Text(
+                  'Under x.com and twitter.com post links, show the post the '
+                  'way X shows it on other websites. If it can\'t load, you '
+                  'get a website preview instead.',
+                ),
               ),
             ),
-            SwitchListTile(
-              value: p.redditPreviews,
-              onChanged: (v) => _save(context, p.copyWith(redditPreviews: v)),
-              title: const Text('Reddit post previews'),
-              subtitle: const Text(
-                'Under Reddit post and comment links, show the post the way '
-                'Reddit shows it on other websites. If it can\'t load, you '
-                'get a website preview instead.',
+            SettingAnchor(
+              id: 'media.reddit-previews',
+              child: SwitchListTile(
+                value: p.redditPreviews,
+                onChanged: (v) => _save(context, p.copyWith(redditPreviews: v)),
+                title: const Text('Reddit post previews'),
+                subtitle: const Text(
+                  'Under Reddit post and comment links, show the post the way '
+                  'Reddit shows it on other websites. If it can\'t load, you '
+                  'get a website preview instead.',
+                ),
               ),
             ),
-            SwitchListTile(
-              value: p.linkPreviews,
-              onChanged: (v) => _save(context, p.copyWith(linkPreviews: v)),
-              title: const Text('Website link previews'),
-              subtitle: const Text(
-                'Under links to other websites, show the site, page title, '
-                'description and picture. Your homeserver fetches them, so '
-                'the website never sees your IP address. When off, they '
-                'stay links.',
+            SettingAnchor(
+              id: 'media.link-previews',
+              child: SwitchListTile(
+                value: p.linkPreviews,
+                onChanged: (v) => _save(context, p.copyWith(linkPreviews: v)),
+                title: const Text('Website link previews'),
+                subtitle: const Text(
+                  'Under links to other websites, show the site, page title, '
+                  'description and picture. Your homeserver fetches them, so '
+                  'the website never sees your IP address. When off, they '
+                  'stay links.',
+                ),
               ),
             ),
-            SwitchListTile(
-              value: p.linkPreviewsEncrypted,
-              onChanged: p.linkPreviews
-                  ? (v) => _save(context, p.copyWith(linkPreviewsEncrypted: v))
-                  : null,
-              title: const Text('Website previews in encrypted rooms'),
-              subtitle: const Text(
-                'To make a preview, your homeserver has to be told the link. '
-                'In encrypted rooms it otherwise can\'t read what you share, '
-                'so turn this off to keep links there private from it too.',
+            SettingAnchor(
+              id: 'media.link-previews-encrypted',
+              child: SwitchListTile(
+                value: p.linkPreviewsEncrypted,
+                onChanged: p.linkPreviews
+                    ? (v) =>
+                          _save(context, p.copyWith(linkPreviewsEncrypted: v))
+                    : null,
+                title: const Text('Website previews in encrypted rooms'),
+                subtitle: const Text(
+                  'To make a preview, your homeserver has to be told the link. '
+                  'In encrypted rooms it otherwise can\'t read what you share, '
+                  'so turn this off to keep links there private from it too.',
+                ),
               ),
             ),
             Padding(

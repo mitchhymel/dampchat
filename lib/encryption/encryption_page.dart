@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
+import '../settings/setting_anchor.dart';
 import 'key_verification_dialog.dart';
 
 typedef CryptoIdentityState = ({
@@ -205,11 +206,20 @@ class _EncryptionPageState extends State<EncryptionPage> {
                       ),
                     ),
                   ),
-                ..._statusSection(context, state),
+                SettingAnchor(
+                  id: 'encryption.backup',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _statusSection(context, state),
+                  ),
+                ),
                 const SizedBox(height: 24),
-                Text(
-                  'Your sessions',
-                  style: Theme.of(context).textTheme.titleMedium,
+                SettingAnchor(
+                  id: 'encryption.sessions',
+                  child: Text(
+                    'Your sessions',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 _DeviceList(client: client, onChanged: _load),

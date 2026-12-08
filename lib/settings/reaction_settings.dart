@@ -8,6 +8,7 @@ import '../messages/emoji_picker.dart';
 import '../messages/quick_reaction.dart';
 import '../theme/dampchat_theme.dart';
 import 'emoji_picker_prefs.dart';
+import 'setting_anchor.dart';
 
 /// Settings › Reactions: what double-tapping a message does. Saved in
 /// account data, so it's the same on every device.
@@ -90,40 +91,46 @@ class _ReactionSettingsState extends State<ReactionSettings> {
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
-          SwitchListTile(
-            value: r.enabled,
-            onChanged: (v) => _save(
-              QuickReaction(key: r.key, shortcode: r.shortcode, enabled: v),
-            ),
-            title: const Text('Double-tap to react'),
-            subtitle: const Text(
-              'Double-tap (or double-click) a message to add your reaction',
+          SettingAnchor(
+            id: 'reactions.double-tap',
+            child: SwitchListTile(
+              value: r.enabled,
+              onChanged: (v) => _save(
+                QuickReaction(key: r.key, shortcode: r.shortcode, enabled: v),
+              ),
+              title: const Text('Double-tap to react'),
+              subtitle: const Text(
+                'Double-tap (or double-click) a message to add your reaction',
+              ),
             ),
           ),
-          ListTile(
-            enabled: r.enabled,
-            title: const Text('Double-tap reaction'),
-            subtitle: Text(
-              r.isCustom
-                  ? '${r.label} · custom emoji'
-                  : 'Any emoji, or a custom emoji from one of your packs',
-            ),
-            trailing: Container(
-              width: 48,
-              height: 48,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: c.input,
-                borderRadius: BorderRadius.circular(10),
+          SettingAnchor(
+            id: 'reactions.double-tap-emoji',
+            child: ListTile(
+              enabled: r.enabled,
+              title: const Text('Double-tap reaction'),
+              subtitle: Text(
+                r.isCustom
+                    ? '${r.label} · custom emoji'
+                    : 'Any emoji, or a custom emoji from one of your packs',
               ),
-              child: ReactionGlyph(
-                client: client,
-                reactionKey: r.key,
-                size: 28,
-                alt: r.label,
+              trailing: Container(
+                width: 48,
+                height: 48,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: c.input,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: ReactionGlyph(
+                  client: client,
+                  reactionKey: r.key,
+                  size: 28,
+                  alt: r.label,
+                ),
               ),
+              onTap: _choose,
             ),
-            onTap: _choose,
           ),
           if (r.isCustom)
             Padding(
@@ -145,7 +152,10 @@ class _ReactionSettingsState extends State<ReactionSettings> {
               ),
             ),
           ),
-          EmojiPickerSizeSettings(client: client),
+          SettingAnchor(
+            id: 'reactions.picker-size',
+            child: EmojiPickerSizeSettings(client: client),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(

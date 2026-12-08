@@ -12,6 +12,7 @@ import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 import 'notification_sound_page.dart';
 import 'push_provider_settings.dart';
+import 'setting_anchor.dart';
 
 /// Settings › Notifications.
 ///
@@ -163,29 +164,38 @@ class _NotificationSettingsState extends State<NotificationSettings> {
     final push = service.remotePush;
     return [
       const _Heading('This device'),
-      SwitchListTile(
-        title: const Text('Show notifications on this device'),
-        subtitle: const Text('Only affects this device'),
-        value: prefs.showOnDevice,
-        onChanged: (v) => service.setShowOnDevice(v).then((_) {
-          _checkPermission();
-        }),
+      SettingAnchor(
+        id: 'notifications.show-on-device',
+        child: SwitchListTile(
+          title: const Text('Show notifications on this device'),
+          subtitle: const Text('Only affects this device'),
+          value: prefs.showOnDevice,
+          onChanged: (v) => service.setShowOnDevice(v).then((_) {
+            _checkPermission();
+          }),
+        ),
       ),
-      SwitchListTile(
-        title: const Text('Show message content'),
-        subtitle: const Text('Off shows "New message" instead of the text'),
-        value: prefs.showPreview,
-        onChanged: prefs.showOnDevice ? prefs.setShowPreview : null,
+      SettingAnchor(
+        id: 'notifications.show-content',
+        child: SwitchListTile(
+          title: const Text('Show message content'),
+          subtitle: const Text('Off shows "New message" instead of the text'),
+          value: prefs.showPreview,
+          onChanged: prefs.showOnDevice ? prefs.setShowPreview : null,
+        ),
       ),
-      ListTile(
-        enabled: prefs.showOnDevice,
-        leading: const Icon(Icons.music_note_outlined),
-        title: const Text('Sound'),
-        subtitle: Text(soundChoiceLabel(prefs)),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => const NotificationSoundPage(),
+      SettingAnchor(
+        id: 'notifications.sound',
+        child: ListTile(
+          enabled: prefs.showOnDevice,
+          leading: const Icon(Icons.music_note_outlined),
+          title: const Text('Sound'),
+          subtitle: Text(soundChoiceLabel(prefs)),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const NotificationSoundPage(),
+            ),
           ),
         ),
       ),
@@ -207,42 +217,51 @@ class _NotificationSettingsState extends State<NotificationSettings> {
           ),
         ),
       if (TaskbarBadge.isSupported) ...[
-        ListTile(
-          title: Text(
-            defaultTargetPlatform == TargetPlatform.windows
-                ? 'Taskbar icon badge'
-                : 'Dock icon unread count',
-          ),
-          subtitle: Text(
-            defaultTargetPlatform == TargetPlatform.windows
-                ? 'A red count for mentions, direct messages and invites; a '
-                      'dot for other unread messages. Muted rooms never count.'
-                : 'Shown by docks that support unread counts (Ubuntu Dock, '
-                      'KDE Plasma, Dash to Dock, Plank). Run '
-                      'install-desktop-entry.sh from the app folder once so '
-                      'the dock can find dampchat.',
-          ),
-          trailing: DropdownButton<TaskbarBadgeMode>(
-            value: prefs.taskbarBadge,
-            onChanged: (v) {
-              if (v != null) prefs.setTaskbarBadge(v);
-            },
-            items: [
-              for (final m in TaskbarBadgeMode.values)
-                DropdownMenuItem(value: m, child: Text(m.label)),
-            ],
+        SettingAnchor(
+          id: 'notifications.taskbar-badge',
+          child: ListTile(
+            title: Text(
+              defaultTargetPlatform == TargetPlatform.windows
+                  ? 'Taskbar icon badge'
+                  : 'Dock icon unread count',
+            ),
+            subtitle: Text(
+              defaultTargetPlatform == TargetPlatform.windows
+                  ? 'A red count for mentions, direct messages and invites; a '
+                        'dot for other unread messages. Muted rooms never count.'
+                  : 'Shown by docks that support unread counts (Ubuntu Dock, '
+                        'KDE Plasma, Dash to Dock, Plank). Run '
+                        'install-desktop-entry.sh from the app folder once so '
+                        'the dock can find dampchat.',
+            ),
+            trailing: DropdownButton<TaskbarBadgeMode>(
+              value: prefs.taskbarBadge,
+              onChanged: (v) {
+                if (v != null) prefs.setTaskbarBadge(v);
+              },
+              items: [
+                for (final m in TaskbarBadgeMode.values)
+                  DropdownMenuItem(value: m, child: Text(m.label)),
+              ],
+            ),
           ),
         ),
         if (TaskbarBadge.supportsCallIcon)
-          SwitchListTile(
-            title: const Text('Show a call icon on the taskbar'),
-            subtitle: const Text('A green phone while you are in a call'),
-            value: prefs.taskbarCall,
-            onChanged: prefs.setTaskbarCall,
+          SettingAnchor(
+            id: 'notifications.taskbar-call',
+            child: SwitchListTile(
+              title: const Text('Show a call icon on the taskbar'),
+              subtitle: const Text('A green phone while you are in a call'),
+              value: prefs.taskbarCall,
+              onChanged: prefs.setTaskbarCall,
+            ),
           ),
       ],
       if (push.isSupported)
-        PushProviderSettings(push: push, prefs: prefs)
+        SettingAnchor(
+          id: 'notifications.background-push',
+          child: PushProviderSettings(push: push, prefs: prefs),
+        )
       else
         _Hint(
           kIsWeb
@@ -261,16 +280,19 @@ class _NotificationSettingsState extends State<NotificationSettings> {
         'Account',
         subtitle: 'Saved on your homeserver and shared with your other apps',
       ),
-      SwitchListTile(
-        title: const Text('Enable notifications for this account'),
-        value: masterOn,
-        onChanged: master == null
-            ? null
-            : (v) => _change(
-                'master',
-                v,
-                () => setRuleOn(client, master, masterRule, v),
-              ),
+      SettingAnchor(
+        id: 'notifications.account',
+        child: SwitchListTile(
+          title: const Text('Enable notifications for this account'),
+          value: masterOn,
+          onChanged: master == null
+              ? null
+              : (v) => _change(
+                  'master',
+                  v,
+                  () => setRuleOn(client, master, masterRule, v),
+                ),
+        ),
       ),
     ];
     for (final group in notificationGroups.entries) {
@@ -279,17 +301,20 @@ class _NotificationSettingsState extends State<NotificationSettings> {
         final on = isCategoryOn(rules, category);
         if (on == null) continue; // The server doesn't have these rules.
         tiles.add(
-          SwitchListTile(
-            title: Text(category.title),
-            subtitle: Text(category.subtitle),
-            value: _pending[category.id] ?? on,
-            onChanged: masterOn
-                ? (v) => _change(
-                    category.id,
-                    v,
-                    () => setCategoryOn(client, category, v),
-                  )
-                : null,
+          SettingAnchor(
+            id: 'notifications.rule.${category.id}',
+            child: SwitchListTile(
+              title: Text(category.title),
+              subtitle: Text(category.subtitle),
+              value: _pending[category.id] ?? on,
+              onChanged: masterOn
+                  ? (v) => _change(
+                      category.id,
+                      v,
+                      () => setCategoryOn(client, category, v),
+                    )
+                  : null,
+            ),
           ),
         );
       }
@@ -304,70 +329,81 @@ class _NotificationSettingsState extends State<NotificationSettings> {
   List<Widget> _keywordSection(DampColors c, PushRuleSet rules) {
     final keywords = rules.keywordRules;
     return [
-      const _Heading(
-        'Keywords',
-        subtitle: 'Get notified when a message contains one of these words',
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
+      SettingAnchor(
+        id: 'notifications.keywords',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final rule in keywords)
-              InputChip(
-                label: Text(rule.pattern ?? rule.ruleId),
-                selected: _pending['kw:${rule.ruleId}'] ?? rule.enabled,
-                showCheckmark: false,
-                tooltip: rule.enabled
-                    ? 'Tap to pause this keyword'
-                    : 'Paused. Tap to turn back on',
-                onSelected: (v) => _change(
-                  'kw:${rule.ruleId}',
-                  v,
-                  () => client.setPushRuleEnabled(
-                    PushRuleKind.content,
-                    rule.ruleId,
-                    v,
+            const _Heading(
+              'Keywords',
+              subtitle:
+                  'Get notified when a message contains one of these words',
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final rule in keywords)
+                    InputChip(
+                      label: Text(rule.pattern ?? rule.ruleId),
+                      selected: _pending['kw:${rule.ruleId}'] ?? rule.enabled,
+                      showCheckmark: false,
+                      tooltip: rule.enabled
+                          ? 'Tap to pause this keyword'
+                          : 'Paused. Tap to turn back on',
+                      onSelected: (v) => _change(
+                        'kw:${rule.ruleId}',
+                        v,
+                        () => client.setPushRuleEnabled(
+                          PushRuleKind.content,
+                          rule.ruleId,
+                          v,
+                        ),
+                      ),
+                      onDeleted: () => _change(
+                        'kw:${rule.ruleId}',
+                        false,
+                        () => client.deletePushRule(
+                          PushRuleKind.content,
+                          rule.ruleId,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _keyword,
+                      decoration: const InputDecoration(
+                        hintText: 'Add a keyword',
+                        isDense: true,
+                      ),
+                      onSubmitted: (_) => _addKeyword(),
+                    ),
                   ),
-                ),
-                onDeleted: () => _change(
-                  'kw:${rule.ruleId}',
-                  false,
-                  () =>
-                      client.deletePushRule(PushRuleKind.content, rule.ruleId),
-                ),
-              ),
-          ],
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-        child: Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _keyword,
-                decoration: const InputDecoration(
-                  hintText: 'Add a keyword',
-                  isDense: true,
-                ),
-                onSubmitted: (_) => _addKeyword(),
+                  const SizedBox(width: 8),
+                  IconButton.filledTonal(
+                    tooltip: 'Add keyword',
+                    icon: const Icon(Icons.add),
+                    onPressed: _addKeyword,
+                  ),
+                ],
               ),
             ),
-            const SizedBox(width: 8),
-            IconButton.filledTonal(
-              tooltip: 'Add keyword',
-              icon: const Icon(Icons.add),
-              onPressed: _addKeyword,
+            const _Hint(
+              'In encrypted rooms your homeserver can\'t read messages, so '
+              'mentions and keywords there only notify while "Group messages" is '
+              'on; dampchat then checks them on this device.',
             ),
           ],
         ),
-      ),
-      const _Hint(
-        'In encrypted rooms your homeserver can\'t read messages, so '
-        'mentions and keywords there only notify while "Group messages" is '
-        'on; dampchat then checks them on this device.',
       ),
     ];
   }
@@ -381,9 +417,12 @@ class _NotificationSettingsState extends State<NotificationSettings> {
           room,
     ];
     return [
-      const _Heading(
-        'Rooms',
-        subtitle: 'Rooms with their own notification setting',
+      SettingAnchor(
+        id: 'notifications.rooms',
+        child: const _Heading(
+          'Rooms',
+          subtitle: 'Rooms with their own notification setting',
+        ),
       ),
       if (overridden.isEmpty)
         const _Hint(

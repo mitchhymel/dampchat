@@ -44,6 +44,9 @@ List<(String, List<_Entry>)> _sections() {
           [mod, ','],
         ], 'Open settings'),
         _Entry([
+          [mod, 'F'],
+        ], 'In settings: search settings'),
+        _Entry([
           [mod, shift, 'D'],
         ], 'Collapse or expand the room list'),
         _Entry([
