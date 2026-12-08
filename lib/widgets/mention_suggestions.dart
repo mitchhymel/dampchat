@@ -3,6 +3,7 @@ import 'package:matrix/matrix.dart';
 
 import '../theme/dampchat_theme.dart';
 import 'mxc_avatar.dart';
+import 'hover_ink.dart';
 
 /// Someone (or everyone) who can be mentioned with `@` in the composer.
 class MentionOption {
@@ -165,7 +166,7 @@ class _MentionSuggestionsState extends State<MentionSuggestions> {
           final selected = i == widget.selected;
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: InkWell(
+            child: HoverInk(
               borderRadius: BorderRadius.circular(6),
               onTap: () => widget.onPick(item),
               child: Container(

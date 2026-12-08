@@ -15,6 +15,7 @@ import 'platform/video_source.dart';
 import 'save_attachment.dart';
 import 'upload_progress.dart';
 import 'video_player_page.dart';
+import '../widgets/hover_ink.dart';
 
 /// Largest box an image or video preview takes up in the message list.
 const maxPreviewWidth = 400.0;
@@ -649,6 +650,7 @@ class MediaErrorTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
     return InkWell(
+      mouseCursor: clickCursor,
       onTap: onRetry,
       child: Center(
         child: Padding(
@@ -693,6 +695,7 @@ class GifCornerButton extends StatelessWidget {
         shape: const CircleBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
+          mouseCursor: clickCursor,
           onTap: onPressed,
           child: Padding(
             padding: const EdgeInsets.all(5),

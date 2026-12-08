@@ -4,6 +4,7 @@ import 'color_picker.dart';
 import 'dampchat_theme.dart';
 import 'theme_prefs.dart';
 import 'theme_presets.dart';
+import '../widgets/hover_ink.dart';
 
 /// Settings › Appearance › Theme colors: pick a built-in theme or change
 /// any single colour, for the dark and light themes separately. Changes
@@ -460,6 +461,7 @@ class _PresetTile extends StatelessWidget {
     final c = DampColors.of(context);
     final p = preset.colors;
     return InkWell(
+      mouseCursor: clickCursor,
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(

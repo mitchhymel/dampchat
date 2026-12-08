@@ -24,6 +24,7 @@ import 'user_sheet.dart';
 import 'message_text.dart';
 import 'reply_bar.dart';
 import 'typing.dart';
+import '../widgets/hover_ink.dart';
 
 /// What's known about a thread: the server's summary on the root
 /// (`unsigned.m.relations.m.thread`) merged with replies this session has
@@ -118,6 +119,7 @@ class ThreadSummary extends StatelessWidget {
         color: c.input.withValues(alpha: 0.6),
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
+          mouseCursor: clickCursor,
           borderRadius: BorderRadius.circular(8),
           onTap: onTap,
           child: ConstrainedBox(
@@ -393,7 +395,8 @@ class _ThreadTile extends StatelessWidget {
     final name = sender.calcDisplayname();
     final latest = info.latest;
     final latestName = latest?.senderFromMemoryOrFallback.calcDisplayname();
-    return InkWell(
+    return HoverInk(
+      borderRadius: BorderRadius.zero,
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),

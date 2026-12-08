@@ -5,6 +5,7 @@ import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
 import '../theme/dampchat_theme.dart';
+import '../widgets/hover_ink.dart';
 
 /// Nudges the user to verify this session (or set up a backup) while it
 /// can't read the account's encrypted history. Rechecks after each sync so
@@ -66,6 +67,7 @@ class _EncryptionBannerState extends State<EncryptionBanner> {
     return Material(
       color: c.accent,
       child: InkWell(
+        mouseCursor: clickCursor,
         onTap: widget.onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

@@ -10,6 +10,7 @@ import 'media_cache.dart';
 import 'media_info.dart';
 import 'platform/video_source.dart';
 import 'save_attachment.dart';
+import '../widgets/hover_ink.dart';
 
 /// Extensible-events audio block (MSC1767) that Element and FluffyChat put
 /// on audio messages, holding the duration and, for voice messages, a
@@ -405,6 +406,7 @@ class _AudioMessageState extends State<AudioMessage> {
           Tooltip(
             message: 'Playback speed',
             child: InkWell(
+              mouseCursor: clickCursor,
               borderRadius: BorderRadius.circular(6),
               onTap: _error == null ? _cycleSpeed : null,
               child: Padding(

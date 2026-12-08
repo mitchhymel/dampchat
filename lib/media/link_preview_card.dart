@@ -4,6 +4,7 @@ import 'package:matrix/matrix.dart';
 import '../formatting/links.dart';
 import '../theme/dampchat_theme.dart';
 import 'link_previews.dart';
+import '../widgets/hover_ink.dart';
 
 const _cardWidth = 400.0;
 const _thumbSize = 64.0;
@@ -115,6 +116,7 @@ class _Card extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
+          mouseCursor: clickCursor,
           onTap: () => openLink(context, p.url.toString()),
           child: Container(
             decoration: BoxDecoration(

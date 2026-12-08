@@ -9,6 +9,7 @@ import 'package:mime/mime.dart';
 import '../formatting/formatted_body.dart';
 import '../theme/dampchat_theme.dart';
 import 'image_packs.dart';
+import '../widgets/hover_ink.dart';
 
 /// The custom emoji and sticker packs of a room or space. Packs in a space
 /// work in every room of the space.
@@ -525,6 +526,7 @@ class _ImageTile extends StatelessWidget {
       color: c.sidebar,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
+        mouseCursor: clickCursor,
         onTap: onTap,
         child: Stack(
           children: [

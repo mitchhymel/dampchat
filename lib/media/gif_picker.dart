@@ -10,6 +10,7 @@ import '../settings/gif_provider_prefs.dart';
 import '../settings/media_settings.dart';
 import '../theme/dampchat_theme.dart';
 import 'gif_search.dart';
+import '../widgets/hover_ink.dart';
 
 /// What the user picked, the search that found it, and the service it came
 /// from (for the provider's share/sent trigger).
@@ -312,21 +313,23 @@ class _GifPickerState extends State<GifPicker> {
           child: Text(id.label),
         ),
     ],
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            _api.id.label,
-            style: TextStyle(
-              color: c.muted,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
+    child: ClickCursor(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _api.id.label,
+              style: TextStyle(
+                color: c.muted,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
             ),
-          ),
-          Icon(Icons.arrow_drop_down, size: 16, color: c.muted),
-        ],
+            Icon(Icons.arrow_drop_down, size: 16, color: c.muted),
+          ],
+        ),
       ),
     ),
   );
@@ -507,6 +510,7 @@ class _GifCell extends StatelessWidget {
         borderRadius: BorderRadius.circular(6),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
+          mouseCursor: clickCursor,
           onTap: onTap,
           child: Semantics(
             label: gif.title.isEmpty ? 'GIF' : gif.title,

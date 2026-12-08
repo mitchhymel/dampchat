@@ -8,6 +8,7 @@ import '../widgets/mxc_avatar.dart';
 import 'call_prejoin_page.dart';
 import 'room_call.dart';
 import 'rtc_membership.dart';
+import '../widgets/hover_ink.dart';
 
 /// Rebuilds when the room's call members change, when our own call starts
 /// or ends, and now and then so expired memberships drop off.
@@ -101,6 +102,7 @@ class CallBanner extends StatelessWidget {
         return Material(
           color: c.accent.withValues(alpha: 0.14),
           child: InkWell(
+            mouseCursor: clickCursor,
             onTap: () => openCall(context, room),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

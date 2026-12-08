@@ -8,6 +8,7 @@ import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 import 'message_editing.dart';
 import 'message_row.dart';
+import '../widgets/hover_ink.dart';
 
 /// The exact moment of [time] in local time, e.g. "Tuesday, December 8,
 /// 2026 at 16:43:12 CET" (or "4:43:12 PM" where the device uses a 12-hour
@@ -46,6 +47,7 @@ class MessageInfoHeader extends StatelessWidget {
     final edit = latestEdit(event, scope.timeline);
     final small = TextStyle(color: c.muted, fontSize: 12.5);
     return InkWell(
+      mouseCursor: clickCursor,
       onTap: onOpenSender,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),

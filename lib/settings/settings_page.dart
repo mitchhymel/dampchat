@@ -19,6 +19,7 @@ import 'reaction_settings.dart';
 import 'setting_anchor.dart';
 import 'settings_registry.dart';
 import 'settings_search.dart';
+import '../widgets/hover_ink.dart';
 
 /// One entry in the settings sidebar. Add new parts of Settings here: each
 /// section is a full page (usually a Scaffold with its own AppBar), shown
@@ -535,6 +536,7 @@ class _SearchResults extends StatelessWidget {
             color: selected ? c.selected : Colors.transparent,
             borderRadius: BorderRadius.circular(6),
             child: InkWell(
+              mouseCursor: clickCursor,
               borderRadius: BorderRadius.circular(6),
               hoverColor: c.hover,
               onTap: () => onTap(e),
@@ -631,6 +633,7 @@ class _NavTile extends StatelessWidget {
         color: selected ? c.selected : Colors.transparent,
         borderRadius: BorderRadius.circular(6),
         child: InkWell(
+          mouseCursor: clickCursor,
           borderRadius: BorderRadius.circular(6),
           hoverColor: c.hover,
           onTap: onTap,

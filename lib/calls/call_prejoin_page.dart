@@ -7,6 +7,7 @@ import '../widgets/mxc_avatar.dart';
 import 'call_page.dart';
 import 'room_call.dart';
 import 'rtc_membership.dart';
+import '../widgets/hover_ink.dart';
 
 /// Opens the room's call: the pre-join screen, or the call itself if we're
 /// already in it.
@@ -262,6 +263,7 @@ class CallToggleButton extends StatelessWidget {
         color: on ? const Color(0xFF3A3B40) : Colors.white,
         shape: const CircleBorder(),
         child: InkWell(
+          mouseCursor: clickCursor,
           customBorder: const CircleBorder(),
           onTap: onPressed,
           child: Padding(

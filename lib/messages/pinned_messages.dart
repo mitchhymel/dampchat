@@ -8,6 +8,7 @@ import '../theme/dampchat_theme.dart';
 import '../widgets/side_panel.dart';
 import '../widgets/mxc_avatar.dart';
 import 'message_text.dart';
+import '../widgets/hover_ink.dart';
 
 /// Pins [event] to its room (`m.room.pinned_events`), or unpins it.
 Future<void> togglePinned(BuildContext context, Event event) async {
@@ -168,7 +169,8 @@ class _PinnedTile extends StatelessWidget {
     }
     final sender = event?.senderFromMemoryOrFallback;
     final name = sender?.calcDisplayname() ?? '';
-    return InkWell(
+    return HoverInk(
+      borderRadius: BorderRadius.zero,
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),

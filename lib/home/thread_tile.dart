@@ -6,6 +6,7 @@ import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 import 'room_preview.dart';
 import 'space_threads.dart';
+import '../widgets/hover_ink.dart';
 
 /// A thread row in a space's room list. Unlike a room row it leads with a
 /// thread icon (the room's avatar tucked into its corner), its title is the
@@ -54,6 +55,7 @@ class _ThreadTileState extends State<ThreadTile> {
         color: _hover ? c.hover : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
+          mouseCursor: clickCursor,
           borderRadius: BorderRadius.circular(8),
           onTap: widget.onTap,
           onHover: (h) => setState(() => _hover = h),

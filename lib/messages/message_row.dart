@@ -32,6 +32,7 @@ import 'quick_reaction.dart';
 import 'reactions.dart';
 import 'threads.dart';
 import 'user_sheet.dart';
+import '../widgets/hover_ink.dart';
 
 /// What the messages in a list can do, supplied by the room or thread view
 /// that shows them.
@@ -1010,7 +1011,7 @@ class _ReplyQuoteState extends State<ReplyQuote> {
         final loaded = snap.data?.getDisplayEvent(widget.timeline);
         final done = snap.connectionState == ConnectionState.done;
         final name = loaded?.senderFromMemoryOrFallback.calcDisplayname();
-        return InkWell(
+        return HoverInk(
           onTap: loaded == null ? null : () => widget.onTap(widget.replyId),
           borderRadius: BorderRadius.circular(4),
           child: Row(
@@ -1153,7 +1154,8 @@ class UndecryptableBody extends StatelessWidget {
       fontStyle: FontStyle.italic,
       color: DampColors.of(context).muted,
     );
-    return InkWell(
+    return HoverInk(
+      borderRadius: BorderRadius.circular(4),
       onTap: () => _onTap(context),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),

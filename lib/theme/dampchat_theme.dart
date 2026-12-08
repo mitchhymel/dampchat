@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../widgets/fold.dart';
+import '../widgets/hover_ink.dart';
 import 'emoji_font.dart';
 
 /// dampchat's palette: cool slate panels with a "damp" teal accent. Panels
@@ -413,6 +414,10 @@ ThemeData buildDampTheme(
     borderRadius: BorderRadius.circular(style.scaled(base)),
   );
   final buttonShape = WidgetStatePropertyAll<OutlinedBorder>(rounded(20));
+  // Hand cursor on every clickable control, desktop included (Material's
+  // default shows it only on the web).
+  const cursor = clickCursor;
+  const buttonCursor = WidgetStatePropertyAll<MouseCursor?>(cursor);
   return ThemeData(
     colorScheme: scheme,
     fontFamily: fontFamily,
@@ -446,13 +451,32 @@ ThemeData buildDampTheme(
         ),
       ),
     ),
-    popupMenuTheme: PopupMenuThemeData(color: c.rail, shape: rounded(4)),
+    popupMenuTheme: PopupMenuThemeData(
+      color: c.rail,
+      shape: rounded(4),
+      mouseCursor: buttonCursor,
+    ),
     menuTheme: MenuThemeData(
       style: MenuStyle(
         backgroundColor: WidgetStatePropertyAll(c.rail),
         shape: WidgetStatePropertyAll(rounded(4)),
+        mouseCursor: buttonCursor,
       ),
     ),
+    menuButtonTheme: const MenuButtonThemeData(
+      style: ButtonStyle(mouseCursor: buttonCursor),
+    ),
+    iconButtonTheme: const IconButtonThemeData(
+      style: ButtonStyle(mouseCursor: buttonCursor),
+    ),
+    segmentedButtonTheme: const SegmentedButtonThemeData(
+      style: ButtonStyle(mouseCursor: buttonCursor),
+    ),
+    listTileTheme: const ListTileThemeData(mouseCursor: cursor),
+    checkboxTheme: const CheckboxThemeData(mouseCursor: buttonCursor),
+    radioTheme: const RadioThemeData(mouseCursor: buttonCursor),
+    switchTheme: const SwitchThemeData(mouseCursor: buttonCursor),
+    tabBarTheme: const TabBarThemeData(mouseCursor: buttonCursor),
     tooltipTheme: TooltipThemeData(
       decoration: BoxDecoration(
         color: c.rail,
@@ -467,21 +491,22 @@ ThemeData buildDampTheme(
       shape: rounded(4),
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: ButtonStyle(shape: buttonShape),
+      style: ButtonStyle(shape: buttonShape, mouseCursor: buttonCursor),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: ButtonStyle(shape: buttonShape),
+      style: ButtonStyle(shape: buttonShape, mouseCursor: buttonCursor),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: ButtonStyle(shape: buttonShape),
+      style: ButtonStyle(shape: buttonShape, mouseCursor: buttonCursor),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
-      style: ButtonStyle(shape: buttonShape),
+      style: ButtonStyle(shape: buttonShape, mouseCursor: buttonCursor),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: c.accent,
       foregroundColor: c.onAccent,
       shape: rounded(16),
+      mouseCursor: buttonCursor,
     ),
     cardTheme: CardThemeData(color: c.card, shape: rounded(12)),
   );

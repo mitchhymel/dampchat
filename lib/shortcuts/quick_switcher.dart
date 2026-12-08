@@ -6,6 +6,7 @@ import '../home/room_preview.dart';
 import '../home/spaces.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
+import '../widgets/hover_ink.dart';
 
 /// Opens the Ctrl/⌘+K quick switcher and returns the room or space picked.
 Future<Room?> showQuickSwitcher(
@@ -285,6 +286,7 @@ class _ResultRow extends StatelessWidget {
         color: selected ? c.selected : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
+          mouseCursor: clickCursor,
           borderRadius: BorderRadius.circular(8),
           onTap: onTap,
           // Hovering moves the selection instead.
