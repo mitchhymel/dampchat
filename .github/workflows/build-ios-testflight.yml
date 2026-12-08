@@ -92,6 +92,15 @@ jobs:
             echo "::warning::GOOGLE_SERVICE_INFO_PLIST_BASE64 not set: iOS build has no Firebase push."
           fi
       # Built before the signing setup touches the Xcode project.
+      - name: Check iOS SDK (iPhone Duo needs 27.1+)
+        # Apps built with an older SDK run letterboxed on the iPhone Duo's
+        # inner screen; this flags it without failing the build.
+        run: |
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK $sdk"
+          if [ "$(printf '%s\n27.1\n' "$sdk" | sort -V | head -1)" != "27.1" ]; then
+            echo "::warning::iOS SDK $sdk is older than 27.1: the app will be letterboxed on iPhone Duo."
+          fi
       - name: Build unsigned .ipa
         if: inputs.include_unsigned
         run: |

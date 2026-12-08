@@ -21,6 +21,7 @@ import '../shortcuts/quick_switcher.dart';
 import '../shortcuts/shortcuts_help.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/new_chat_dialog.dart';
+import '../widgets/fold.dart';
 import '../widgets/side_panel.dart';
 import 'member_panel.dart';
 import 'room_list_panel.dart';
@@ -175,9 +176,22 @@ class _HomePageState extends State<HomePage> {
     }
     // Only if the user hasn't picked something meanwhile.
     if (!mounted || _spaceId != spaceId || _roomId != null) return;
-    if (MediaQuery.sizeOf(context).width < _narrowWidth) return;
+    if (!_listBesideChat) return;
     setState(() => _roomId = roomId);
   }
+
+  /// The room list shows beside the chat: a wide window, or a foldable
+  /// opened up (list on one half, chat on the other).
+  bool get _listBesideChat =>
+      MediaQuery.sizeOf(context).width >= _narrowWidth ||
+      VerticalFold.of(context) != null;
+
+  /// Panels (members, search, inbox, threads, settings) open inside the
+  /// home layout rather than as full pages: beside the chat on very wide
+  /// windows, or in place of the room list across a fold.
+  bool get _panelsInline =>
+      MediaQuery.sizeOf(context).width >= _wideWidth ||
+      VerticalFold.of(context) != null;
 
   void _rememberSpace(String? spaceId) {
     final store = SharedPreferencesAsync();
@@ -209,7 +223,7 @@ class _HomePageState extends State<HomePage> {
   /// opens its room at that message.
   Future<void> _openSearch({Room? room}) async {
     final query = room == null ? _lastQuery : roomSearchQuery(client, room);
-    if (MediaQuery.sizeOf(context).width >= _wideWidth) {
+    if (_panelsInline) {
       final panel = _searchKey.currentState;
       if (_showing(_PanelKind.search) && panel != null) {
         // Already open: a room search swaps in that room's filter; a
@@ -296,7 +310,7 @@ class _HomePageState extends State<HomePage> {
   /// Opens [room]'s settings (a room or a space): beside the chat on wide
   /// layouts (again to close them), full screen otherwise.
   void _openRoomSettings(Room room) {
-    if (MediaQuery.sizeOf(context).width >= _wideWidth) {
+    if (_panelsInline) {
       setState(() {
         final open =
             _showing(_PanelKind.settings) &&
@@ -393,7 +407,7 @@ class _HomePageState extends State<HomePage> {
   /// Opens the inbox: beside the chat on wide layouts (again to close it),
   /// full screen otherwise.
   Future<void> _openInbox() async {
-    if (MediaQuery.sizeOf(context).width >= _wideWidth) {
+    if (_panelsInline) {
       _togglePanel(_PanelKind.inbox);
       return;
     }
@@ -487,7 +501,7 @@ class _HomePageState extends State<HomePage> {
       return true;
     },
     primaryShortcut(LogicalKeyboardKey.keyD, shift: true): () {
-      if (MediaQuery.sizeOf(context).width < _narrowWidth) return false;
+      if (!_listBesideChat || VerticalFold.of(context) != null) return false;
       _toggleSidebar();
       return true;
     },
@@ -701,7 +715,7 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       _spaceId = spaceId;
       final last = _lastRoom[spaceId];
-      final wide = MediaQuery.sizeOf(context).width >= _narrowWidth;
+      final wide = _listBesideChat;
       // On phones, picking a space shows its room list rather than a chat.
       _roomId =
           wide &&
@@ -810,8 +824,18 @@ class _HomePageState extends State<HomePage> {
         return LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
-            if (width < _narrowWidth) return _buildNarrow(room, width);
-            return _buildWide(room, width >= _wideWidth, width);
+            final fold = VerticalFold.of(context);
+            if (fold != null) return _buildWide(room, true, width, fold: fold);
+            // A hinge the other way (top and bottom screens): one screen.
+            return OnePane(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth;
+                  if (width < _narrowWidth) return _buildNarrow(room, width);
+                  return _buildWide(room, width >= _wideWidth, width);
+                },
+              ),
+            );
           },
         );
       },
@@ -853,27 +877,65 @@ class _HomePageState extends State<HomePage> {
         VerticalDivider(width: 1, color: c.divider),
         SizedBox(
           width: _panelWidth(panels.last),
-          child: IndexedStack(
-            index: panels.length - 1,
-            sizing: StackFit.expand,
-            children: [
-              for (var i = 0; i < panels.length; i++)
-                SidePanelScope(
-                  key: ValueKey(panels[i].id),
-                  onClose: panels[i].kind == _PanelKind.search
-                      ? _closeSearch
-                      : _closePanels,
-                  onBack: i == 0 ? null : _popPanel,
-                  child: SidePanelEscape(child: _panelBody(panels[i], room)),
-                ),
-            ],
-          ),
+          child: _panelStack(panels, room),
         ),
       ],
     );
   }
 
-  Widget _buildWide(Room? room, bool inlineMembers, double windowWidth) {
+  /// [panels] with the top one showing.
+  Widget _panelStack(List<_Panel> panels, Room? room) => IndexedStack(
+    index: panels.length - 1,
+    sizing: StackFit.expand,
+    children: [
+      for (var i = 0; i < panels.length; i++)
+        SidePanelScope(
+          key: ValueKey(panels[i].id),
+          onClose: panels[i].kind == _PanelKind.search
+              ? _closeSearch
+              : _closePanels,
+          onBack: i == 0 ? null : _popPanel,
+          child: SidePanelEscape(child: _panelBody(panels[i], room)),
+        ),
+    ],
+  );
+
+  /// The left half of a foldable opened up: the room list, or the open
+  /// panel in its place (the chat keeps the right half). The fold or hinge
+  /// itself stays empty.
+  Widget _foldPane(VerticalFold fold, List<_Panel> panels, Room? room) {
+    final c = DampColors.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: fold.left,
+          child: panels.isEmpty ? _roomList() : _panelStack(panels, room),
+        ),
+        if (fold.width >= 1)
+          SizedBox(
+            width: fold.width,
+            child: ColoredBox(color: c.sidebar),
+          )
+        else
+          // A fold in one screen: a hairline on it, the chat right after.
+          SizedBox(
+            width: 0,
+            child: OverflowBox(
+              maxWidth: 1,
+              child: VerticalDivider(width: 1, color: c.divider),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildWide(
+    Room? room,
+    bool inlineMembers,
+    double windowWidth, {
+    VerticalFold? fold,
+  }) {
     // Narrower windows open these as full pages (members in a drawer).
     _dropPanelsOfOtherRooms(room?.id);
     final panels = inlineMembers
@@ -882,80 +944,93 @@ class _HomePageState extends State<HomePage> {
               .toList()
         : const <_Panel>[];
     final top = panels.lastOrNull;
-    final reserved = top == null ? 0.0 : _panelWidth(top) + 1;
+    final reserved = top == null || fold != null ? 0.0 : _panelWidth(top) + 1;
     final reopen = _reopenPanel;
-    return Scaffold(
-      key: _scaffoldKey,
-      // Members open from the room header's overflow menu, not a swipe.
-      endDrawerEnableOpenDragGesture: false,
-      endDrawer: room != null && !inlineMembers
-          ? Drawer(
-              width: 240,
-              child: MemberPanel(room: room, onOpenRoom: _openRoomById),
-            )
-          : null,
-      body: Row(
-        children: [
-          ListenableBuilder(
-            listenable: Listenable.merge([
-              SidebarPrefs.width,
-              SidebarPrefs.collapsed,
-            ]),
-            builder: (context, _) {
-              final collapsed = SidebarPrefs.collapsed.value;
-              final maxWidth = SidebarPrefs.maxFor(
-                windowWidth,
-                reserved: reserved,
-              );
-              final width = collapsed
-                  ? SidebarPrefs.railWidth
-                  : SidebarPrefs.width.value.clamp(
-                      SidebarPrefs.minWidth,
-                      maxWidth,
-                    );
-              return Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: width,
-                    child: _roomList(collapsed: collapsed, collapsible: true),
-                  ),
-                  SidebarResizeHandle(width: width, maxWidth: maxWidth),
-                ],
-              );
-            },
-          ),
-          Expanded(
-            child: room == null
-                ? const _NoRoomSelected()
-                : _withRoomShortcutTarget(
-                    RoomView(
-                      key: ValueKey(room.id),
-                      room: room,
-                      keys: _roomKeys,
-                      onLeft: _closeRoom,
-                      onOpenRoom: _openRoomById,
-                      onSearch: () => _openSearch(room: room),
-                      jumpTo: _jumpFor(room),
-                      onShowPanel: inlineMembers ? _showRoomPanel : null,
-                      onOpenSettings: inlineMembers
-                          ? () => _openRoomSettings(room)
-                          : null,
-                      openPanel: top?.room?.roomId == room.id
-                          ? top!.room!.kind
-                          : null,
-                      initialPanel: inlineMembers && reopen?.$2 == room.id
-                          ? reopen!.$1
-                          : null,
-                      membersShown: inlineMembers && _membersOpen,
-                      onToggleMembers: inlineMembers
-                          ? () => _togglePanel(_PanelKind.members)
-                          : () => _scaffoldKey.currentState?.openEndDrawer(),
+    // Across a fold, Back closes a panel to show the room list again.
+    return PopScope(
+      canPop: fold == null || panels.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _popPanel();
+      },
+      child: Scaffold(
+        key: _scaffoldKey,
+        // Members open from the room header's overflow menu, not a swipe.
+        endDrawerEnableOpenDragGesture: false,
+        endDrawer: room != null && !inlineMembers
+            ? Drawer(
+                width: 240,
+                child: MemberPanel(room: room, onOpenRoom: _openRoomById),
+              )
+            : null,
+        body: Row(
+          children: [
+            if (fold != null)
+              _foldPane(fold, panels, room)
+            else
+              ListenableBuilder(
+                listenable: Listenable.merge([
+                  SidebarPrefs.width,
+                  SidebarPrefs.collapsed,
+                ]),
+                builder: (context, _) {
+                  final collapsed = SidebarPrefs.collapsed.value;
+                  final maxWidth = SidebarPrefs.maxFor(
+                    windowWidth,
+                    reserved: reserved,
+                  );
+                  final width = collapsed
+                      ? SidebarPrefs.railWidth
+                      : SidebarPrefs.width.value.clamp(
+                          SidebarPrefs.minWidth,
+                          maxWidth,
+                        );
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: width,
+                        child: _roomList(
+                          collapsed: collapsed,
+                          collapsible: true,
+                        ),
+                      ),
+                      SidebarResizeHandle(width: width, maxWidth: maxWidth),
+                    ],
+                  );
+                },
+              ),
+            Expanded(
+              child: room == null
+                  ? const _NoRoomSelected()
+                  : _withRoomShortcutTarget(
+                      RoomView(
+                        key: ValueKey(room.id),
+                        room: room,
+                        keys: _roomKeys,
+                        onLeft: _closeRoom,
+                        onOpenRoom: _openRoomById,
+                        onSearch: () => _openSearch(room: room),
+                        jumpTo: _jumpFor(room),
+                        onShowPanel: inlineMembers ? _showRoomPanel : null,
+                        onOpenSettings: inlineMembers
+                            ? () => _openRoomSettings(room)
+                            : null,
+                        openPanel: top?.room?.roomId == room.id
+                            ? top!.room!.kind
+                            : null,
+                        initialPanel: inlineMembers && reopen?.$2 == room.id
+                            ? reopen!.$1
+                            : null,
+                        membersShown: inlineMembers && _membersOpen,
+                        onToggleMembers: inlineMembers
+                            ? () => _togglePanel(_PanelKind.members)
+                            : () => _scaffoldKey.currentState?.openEndDrawer(),
+                      ),
                     ),
-                  ),
-          ),
-          if (panels.isNotEmpty) _rightPanels(panels, room),
-        ],
+            ),
+            if (fold == null && panels.isNotEmpty) _rightPanels(panels, room),
+          ],
+        ),
       ),
     );
   }

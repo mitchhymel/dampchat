@@ -12,6 +12,7 @@ import 'theme/dampchat_theme.dart';
 import 'theme/theme_prefs.dart';
 import 'updates/app_updater.dart';
 import 'updates/update_ui.dart';
+import 'widgets/fold.dart';
 
 class DampchatApp extends StatefulWidget {
   final Client client;
@@ -88,7 +89,7 @@ class _DampchatAppState extends State<DampchatApp> {
           final mq = MediaQuery.of(context);
           final system = mq.textScaler.scale(ThemeConfig.defaultFontSize);
           return MediaQuery(
-            data: mq.copyWith(
+            data: withSimulatedFold(mq).copyWith(
               textScaler: TextScaler.linear(
                 system / ThemeConfig.defaultFontSize * theme.textScale,
               ),

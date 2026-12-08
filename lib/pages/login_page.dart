@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
 
 import '../auth/oauth_login.dart';
+import '../widgets/fold.dart';
 
 /// Sign-in page. "Continue in browser" uses the homeserver's OAuth login
 /// page, which is required for email sign-in on matrix.org. The password form
@@ -120,85 +121,87 @@ class _LoginPageState extends State<LoginPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Sign in to dampchat')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: AutofillGroup(
-            child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.all(16),
-              children: [
-                TextField(
-                  controller: _homeserver,
-                  enabled: !_loading,
-                  keyboardType: TextInputType.url,
-                  decoration: const InputDecoration(
-                    labelText: 'Homeserver',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: _loading ? null : _browserLogin,
-                  child: const Text('Continue in browser'),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Recommended. Works with email or username on matrix.org.',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 16),
-                const Row(
-                  children: [
-                    Expanded(child: Divider()),
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 8),
-                      child: Text('or sign in with a password'),
+      body: OnePane(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: AutofillGroup(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.all(16),
+                children: [
+                  TextField(
+                    controller: _homeserver,
+                    enabled: !_loading,
+                    keyboardType: TextInputType.url,
+                    decoration: const InputDecoration(
+                      labelText: 'Homeserver',
+                      border: OutlineInputBorder(),
                     ),
-                    Expanded(child: Divider()),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _identifier,
-                  enabled: !_loading,
-                  autofillHints: const [
-                    AutofillHints.username,
-                    AutofillHints.email,
-                  ],
-                  decoration: const InputDecoration(
-                    labelText: 'Username or email',
-                    border: OutlineInputBorder(),
                   ),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _password,
-                  enabled: !_loading,
-                  obscureText: true,
-                  autofillHints: const [AutofillHints.password],
-                  onSubmitted: (_) => _passwordLogin(),
-                  decoration: const InputDecoration(
-                    labelText: 'Password',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                if (_error != null) ...[
                   const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: _loading ? null : _browserLogin,
+                    child: const Text('Continue in browser'),
+                  ),
+                  const SizedBox(height: 4),
                   Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                    'Recommended. Works with email or username on matrix.org.',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 16),
+                  const Row(
+                    children: [
+                      Expanded(child: Divider()),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 8),
+                        child: Text('or sign in with a password'),
+                      ),
+                      Expanded(child: Divider()),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _identifier,
+                    enabled: !_loading,
+                    autofillHints: const [
+                      AutofillHints.username,
+                      AutofillHints.email,
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: 'Username or email',
+                      border: OutlineInputBorder(),
                     ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _password,
+                    enabled: !_loading,
+                    obscureText: true,
+                    autofillHints: const [AutofillHints.password],
+                    onSubmitted: (_) => _passwordLogin(),
+                    decoration: const InputDecoration(
+                      labelText: 'Password',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  OutlinedButton(
+                    onPressed: _loading ? null : _passwordLogin,
+                    child: Text(_loading ? 'Signing in…' : 'Sign in'),
                   ),
                 ],
-                const SizedBox(height: 16),
-                OutlinedButton(
-                  onPressed: _loading ? null : _passwordLogin,
-                  child: Text(_loading ? 'Signing in…' : 'Sign in'),
-                ),
-              ],
+              ),
             ),
           ),
         ),
