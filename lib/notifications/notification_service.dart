@@ -7,6 +7,7 @@ import 'local_notifier.dart';
 import 'notification_actions.dart';
 import 'notification_prefs.dart';
 import 'push/remote_push.dart';
+import 'taskbar_badge.dart';
 
 /// Ties notifications together for one signed-in [Client]:
 /// - while the app runs, events the push rules say should notify (from
@@ -24,6 +25,12 @@ class NotificationService with WidgetsBindingObserver {
     prefs: prefs,
     notifier: notifier,
     isForeground: () => _foreground,
+  );
+
+  /// Unread / in-call badge on the taskbar icon (Windows, Linux).
+  late final TaskbarBadge taskbarBadge = TaskbarBadge(
+    client: client,
+    prefs: prefs,
   );
 
   /// The one instance, created in main().
@@ -73,6 +80,7 @@ class NotificationService with WidgetsBindingObserver {
 
     if (!background) {
       WidgetsBinding.instance.addObserver(this);
+      taskbarBadge.start();
       _subs
         ..add(client.onNotification.stream.listen(_onNotification))
         ..add(client.onSync.stream.listen(_onSync))

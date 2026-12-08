@@ -233,6 +233,26 @@ bool WriteClipboardImage(const EncodableMap& args, HWND owner) {
   return ok;
 }
 
+std::wstring Utf16FromUtf8(const std::string& utf8) {
+  const int len =
+      ::MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, nullptr, 0);
+  if (len <= 0) return std::wstring();
+  std::wstring wide(len, L'\0');
+  ::MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, wide.data(), len);
+  wide.resize(len - 1);
+  return wide;
+}
+
+int IntArg(const EncodableMap& args, const char* key) {
+  auto it = args.find(EncodableValue(key));
+  if (it == args.end()) return 0;
+  if (const auto* v = std::get_if<int32_t>(&it->second)) return *v;
+  if (const auto* v = std::get_if<int64_t>(&it->second)) {
+    return static_cast<int>(*v);
+  }
+  return 0;
+}
+
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -296,6 +316,25 @@ bool FlutterWindow::OnCreate() {
           // Posted, so the reply reaches Dart before the window goes.
           ::PostMessage(GetHandle(), WM_CLOSE, 0, 0);
           result->Success();
+        } else if (call.method_name() == "setTaskbarBadge") {
+          // {rgba, width, height, description}, or null to clear.
+          const auto* args = std::get_if<EncodableMap>(call.arguments());
+          std::vector<uint8_t> rgba;
+          int width = 0, height = 0;
+          std::wstring description;
+          if (args) {
+            if (const auto* bytes = BytesArg(*args, "rgba")) rgba = *bytes;
+            width = IntArg(*args, "width");
+            height = IntArg(*args, "height");
+            auto d = args->find(EncodableValue("description"));
+            if (d != args->end()) {
+              if (const auto* text = std::get_if<std::string>(&d->second)) {
+                description = Utf16FromUtf8(*text);
+              }
+            }
+          }
+          taskbar_badge_.Set(GetHandle(), rgba, width, height, description);
+          result->Success();
         } else {
           result->NotImplemented();
         }
@@ -336,6 +375,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     if (result) {
       return *result;
     }
+  }
+
+  if (message == taskbar_badge_.button_created_message()) {
+    taskbar_badge_.Reapply(hwnd);
+    return 0;
   }
 
   switch (message) {
