@@ -21,6 +21,7 @@ List<String> top(String query, [int n = 3]) {
     query,
     entries: all,
     sectionTitles: const {
+      'profile': 'Profile',
       'notifications': 'Notifications',
       'appearance': 'Appearance',
       'reactions': 'Reactions',
@@ -46,6 +47,10 @@ void main() {
       expect(top('spotify').first, 'media.music-previews');
       expect(top('emote size').first, 'reactions.emote-size-text');
       expect(top('reaction size').first, 'reactions.emote-size-reactions');
+      expect(top('pfp').first, 'profile.picture');
+      expect(top('avatar', 2), contains('profile.picture'));
+      expect(top('display name').first, 'profile.display-name');
+      expect(top('timezone').first, 'profile.time-zone');
     });
 
     test('font finds the font and the text size', () {
@@ -103,6 +108,7 @@ void main() {
         .map((m) => m.group(1)!)
         .toSet();
     const sections = {
+      'profile',
       'notifications',
       'appearance',
       'reactions',

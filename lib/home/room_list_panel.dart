@@ -3,6 +3,8 @@ import 'package:matrix/matrix.dart';
 
 import '../calls/rtc_membership.dart';
 import '../inbox/inbox_page.dart';
+import '../profile/own_profile.dart';
+import '../profile/profile_page.dart';
 import '../rooms/room_settings_page.dart';
 import '../settings/appearance_settings.dart';
 import '../theme/dampchat_theme.dart';
@@ -291,7 +293,8 @@ class RoomListPanel extends StatelessWidget {
                     icon: Icon(Icons.settings, size: 20, color: c.muted),
                     onPressed: onOpenSettings,
                   ),
-                  const SizedBox(height: 4),
+                  _RailProfileButton(client: client),
+                  const SizedBox(height: 6),
                 ],
               ),
             ),
@@ -587,7 +590,7 @@ class _UserCard extends StatefulWidget {
 }
 
 class _UserCardState extends State<_UserCard> {
-  late final Future<Profile> _profile = widget.client.fetchOwnProfile();
+  late final OwnProfile _profile = OwnProfile.of(widget.client);
 
   @override
   Widget build(BuildContext context) {
@@ -603,43 +606,60 @@ class _UserCardState extends State<_UserCard> {
         // Grows with Settings › Appearance › Text size.
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 56),
-          child: FutureBuilder<Profile>(
-            future: _profile,
-            builder: (context, snap) {
-              final profile = snap.data;
-              final name = profile?.displayName ?? client.userID?.localpart;
+          child: ListenableBuilder(
+            listenable: _profile,
+            builder: (context, _) {
+              final name = _profile.displayName ?? client.userID?.localpart;
               return Row(
                 children: [
-                  const SizedBox(width: 8),
-                  MxcAvatar(
-                    client: client,
-                    mxc: profile?.avatarUrl,
-                    name: name ?? userId,
-                    size: 34,
-                  ),
-                  const SizedBox(width: 8),
                   Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          name ?? userId,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: c.text,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
+                    child: Tooltip(
+                      message: 'Your profile',
+                      waitDuration: const Duration(milliseconds: 600),
+                      child: InkWell(
+                        onTap: () => openProfile(context, client),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 8, 4, 8),
+                          child: Row(
+                            children: [
+                              MxcAvatar(
+                                client: client,
+                                mxc: _profile.avatarUrl,
+                                name: name ?? userId,
+                                size: 34,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      name ?? userId,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: c.text,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                    Text(
+                                      userId,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: c.muted,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        Text(
-                          userId,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: c.muted, fontSize: 12),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                   IconButton(
@@ -661,6 +681,32 @@ class _UserCardState extends State<_UserCard> {
               );
             },
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Your own avatar at the bottom of the collapsed sidebar; opens your
+/// profile.
+class _RailProfileButton extends StatelessWidget {
+  final Client client;
+
+  const _RailProfileButton({required this.client});
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = OwnProfile.of(client);
+    return ListenableBuilder(
+      listenable: profile,
+      builder: (context, _) => IconButton(
+        tooltip: 'Your profile',
+        onPressed: () => openProfile(context, client),
+        icon: MxcAvatar(
+          client: client,
+          mxc: profile.avatarUrl,
+          name: profile.displayName ?? client.userID?.localpart ?? '',
+          size: 30,
         ),
       ),
     );

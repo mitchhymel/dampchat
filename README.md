@@ -23,6 +23,13 @@ rooms.
   and **key backup** recovery with the recovery key or passphrase, so a new
   device can read older messages. A banner nudges you until the session is
   verified. Your other sessions are listed with their verification state.
+- **Your profile**: tap your own avatar or name at the bottom of the room
+  list (or the avatar in the collapsed sidebar, or Settings › Profile) to see
+  your Matrix ID, homeserver and device, and change your display name and
+  profile picture (shrunk to 512px). On Matrix 1.16+ servers you can also
+  share your time zone (`m.tz`) and add, edit or remove custom profile
+  fields. Anything the homeserver manages itself (`m.profile_fields`
+  capability) is shown read-only.
 - **Manage account and devices** link in Settings that opens the
   homeserver's account page.
 - **Settings search**: type a word at the top of Settings to find a
@@ -318,6 +325,7 @@ lib/
   emotes/               MSC2545 image packs
   search/               message search and filters
   inbox/                mentions and replies inbox
+  profile/              your own profile page (name, picture, time zone, fields)
   rooms/                room and space settings, roles
   notifications/        local notifications and push
   calls/                MatrixRTC calls

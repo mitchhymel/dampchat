@@ -75,6 +75,36 @@ const _categoryKeywords = <String, List<String>>{
 
 /// Every searchable setting, in the order Settings shows them.
 final List<SettingEntry> settingEntries = [
+  // ── Profile ──
+  const SettingEntry(
+    id: 'profile.picture',
+    section: 'profile',
+    title: 'Profile picture',
+    description: 'The avatar others see next to your messages',
+    keywords: ['avatar', 'photo', 'picture', 'image', 'pfp', 'icon', 'me'],
+  ),
+  const SettingEntry(
+    id: 'profile.display-name',
+    section: 'profile',
+    title: 'Display name',
+    description: 'Your name in every room',
+    keywords: ['name', 'nickname', 'nick', 'username', 'rename', 'me'],
+  ),
+  const SettingEntry(
+    id: 'profile.time-zone',
+    section: 'profile',
+    title: 'Time zone',
+    description: 'Let others see your local time',
+    keywords: ['timezone', 'tz', 'local time', 'clock', 'location'],
+  ),
+  const SettingEntry(
+    id: 'profile.fields',
+    section: 'profile',
+    title: 'Profile fields',
+    description: 'Custom public fields on your profile, like pronouns',
+    keywords: ['pronouns', 'bio', 'about', 'custom', 'extended'],
+  ),
+
   // ── Notifications ──
   SettingEntry(
     id: 'notifications.show-on-device',
