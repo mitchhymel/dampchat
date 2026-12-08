@@ -91,8 +91,8 @@ class _PostEmbedViewState extends State<PostEmbedView> {
 
 /// A site's embed page [src] in an iframe that fills its parent, sized by
 /// the parent (players with a fixed size, like Spotify's). [onLoaded] runs
-/// once the page has loaded. [prefix], [measure], [onHeight] and
-/// [onFailed] are for the native version; an iframe can't tell whether
+/// once the page has loaded. [prefix], [measure], [onHeight], [onFailed],
+/// [onNavigate] and [onUrl] are for the native version; an iframe can't tell whether
 /// the page failed, and links in it open new tabs anyway.
 class WebEmbedView extends StatelessWidget {
   final Uri src;
@@ -101,6 +101,8 @@ class WebEmbedView extends StatelessWidget {
   final ValueChanged<double>? onHeight;
   final VoidCallback? onLoaded;
   final VoidCallback onFailed;
+  final bool Function(String url)? onNavigate;
+  final ValueChanged<String>? onUrl;
 
   const WebEmbedView({
     required this.src,
@@ -109,6 +111,8 @@ class WebEmbedView extends StatelessWidget {
     this.measure = true,
     this.onHeight,
     this.onLoaded,
+    this.onNavigate,
+    this.onUrl,
     super.key,
   });
 
@@ -146,3 +150,6 @@ class WebEmbedView extends StatelessWidget {
     );
   }
 }
+
+/// The browser's own cookies aren't the app's to clear.
+Future<void> clearWebViewCookies() async {}

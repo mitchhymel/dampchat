@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart' as wf;
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_windows/webview_flutter_windows.dart' as win;
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
@@ -66,6 +67,9 @@ class PostEmbedView extends StatelessWidget {
 /// content, like posts). Without, the page keeps its own look and the
 /// parent sets the size (players with a fixed size, like Spotify's).
 /// [onLoaded] runs once the page has loaded, [onFailed] if it can't load.
+/// [onNavigate] sees links that would leave [prefix] first; returning true
+/// means it handled the link (it isn't opened in the browser). [onUrl]
+/// gets every page address the webview goes to.
 class WebEmbedView extends StatelessWidget {
   final Uri src;
   final String prefix;
@@ -73,6 +77,8 @@ class WebEmbedView extends StatelessWidget {
   final ValueChanged<double>? onHeight;
   final VoidCallback? onLoaded;
   final VoidCallback onFailed;
+  final bool Function(String url)? onNavigate;
+  final ValueChanged<String>? onUrl;
 
   const WebEmbedView({
     required this.src,
@@ -81,6 +87,8 @@ class WebEmbedView extends StatelessWidget {
     this.measure = true,
     this.onHeight,
     this.onLoaded,
+    this.onNavigate,
+    this.onUrl,
     super.key,
   });
 
@@ -123,41 +131,63 @@ class _SystemEmbedState extends State<_SystemEmbed> {
         allowsInlineMediaPlayback: true,
       );
     }
-    _ctl = wf.WebViewController.fromPlatformCreationParams(params)
-      ..setJavaScriptMode(wf.JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.transparent)
-      ..addJavaScriptChannel(
-        'DampEmbed',
-        onMessageReceived: (m) {
-          final h = _height(m.message);
-          if (h != null && mounted) view.onHeight?.call(h);
-        },
-      )
-      ..setNavigationDelegate(
-        wf.NavigationDelegate(
-          onNavigationRequest: (r) {
-            if (!r.isMainFrame ||
-                r.url.startsWith(view.prefix) ||
-                r.url == 'about:blank') {
-              return wf.NavigationDecision.navigate;
-            }
-            // A link in the post (the author, the date, "Read replies"):
-            // open it in the browser and keep the post here.
-            _openOutside(r.url);
-            return wf.NavigationDecision.prevent;
-          },
-          onPageFinished: (_) {
-            if (view.measure) {
-              _ctl.runJavaScript(embedMeasureScript('DampEmbed'));
-            }
-            if (mounted) view.onLoaded?.call();
-          },
-          onWebResourceError: (e) {
-            if (e.isForMainFrame ?? false) view.onFailed();
-          },
-        ),
-      )
-      ..loadRequest(view.src);
+    _ctl =
+        wf.WebViewController.fromPlatformCreationParams(
+            params,
+            // Whole songs in Spotify's player (when signed in) are DRM protected:
+            // let pages use the protected media id, nothing else (no camera or
+            // microphone).
+            onPermissionRequest: (r) {
+              final onlyDrm =
+                  r.types.isNotEmpty &&
+                  r.types.every(
+                    (t) =>
+                        t ==
+                        AndroidWebViewPermissionResourceType.protectedMediaId,
+                  );
+              onlyDrm ? r.grant() : r.deny();
+            },
+          )
+          ..setJavaScriptMode(wf.JavaScriptMode.unrestricted)
+          ..setBackgroundColor(Colors.transparent)
+          ..addJavaScriptChannel(
+            'DampEmbed',
+            onMessageReceived: (m) {
+              final h = _height(m.message);
+              if (h != null && mounted) view.onHeight?.call(h);
+            },
+          )
+          ..setNavigationDelegate(
+            wf.NavigationDelegate(
+              onNavigationRequest: (r) {
+                if (!r.isMainFrame ||
+                    r.url.startsWith(view.prefix) ||
+                    r.url == 'about:blank') {
+                  if (r.isMainFrame) view.onUrl?.call(r.url);
+                  return wf.NavigationDecision.navigate;
+                }
+                // A link in the post (the author, the date, "Read replies"):
+                // open it in the browser and keep the post here.
+                if (!(view.onNavigate?.call(r.url) ?? false))
+                  _openOutside(r.url);
+                return wf.NavigationDecision.prevent;
+              },
+              onUrlChange: (c) {
+                final url = c.url;
+                if (url != null && mounted) view.onUrl?.call(url);
+              },
+              onPageFinished: (_) {
+                if (view.measure) {
+                  _ctl.runJavaScript(embedMeasureScript('DampEmbed'));
+                }
+                if (mounted) view.onLoaded?.call();
+              },
+              onWebResourceError: (e) {
+                if (e.isForMainFrame ?? false) view.onFailed();
+              },
+            ),
+          )
+          ..loadRequest(view.src);
   }
 
   @override
@@ -221,12 +251,13 @@ class _WindowsEmbedState extends State<_WindowsEmbed> {
         )
         ..add(
           _ctl.url.listen((url) {
+            if (url.isNotEmpty && mounted) view.onUrl?.call(url);
             if (url.isEmpty ||
                 url == 'about:blank' ||
                 url.startsWith(view.prefix)) {
               return;
             }
-            _openOutside(url);
+            if (!(view.onNavigate?.call(url) ?? false)) _openOutside(url);
             _ctl.loadUrl(view.src.toString());
           }),
         )
@@ -251,4 +282,24 @@ class _WindowsEmbedState extends State<_WindowsEmbed> {
   @override
   Widget build(BuildContext context) =>
       _ready ? win.Webview(_ctl) : const SizedBox.expand();
+}
+
+/// Clears the cookies of every in-app webview (embeds, players, the
+/// Spotify sign-in), signing them out of the sites in them.
+Future<void> clearWebViewCookies() async {
+  if (Platform.isWindows) {
+    if (!await postEmbedSupported()) return;
+    await ensureWebView2Environment();
+    final ctl = win.WebviewController();
+    try {
+      await ctl.initialize();
+      await ctl.clearCookies();
+    } finally {
+      await ctl.dispose();
+    }
+    return;
+  }
+  if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS) {
+    await wf.WebViewCookieManager().clearCookies();
+  }
 }

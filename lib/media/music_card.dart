@@ -8,6 +8,7 @@ import 'audio_focus.dart';
 import 'music_links.dart';
 import 'platform/music_embed.dart';
 import 'platform/post_embed.dart';
+import 'spotify_account.dart';
 import 'youtube_card.dart';
 import 'youtube_links.dart';
 
@@ -150,6 +151,34 @@ class _ServicePlayerState extends State<_ServicePlayer> {
     Future.delayed(const Duration(seconds: 15), () {
       if (mounted && !_loaded) setState(() => _failed = true);
     });
+    SpotifyAccount.session.addListener(_reload);
+  }
+
+  @override
+  void dispose() {
+    SpotifyAccount.session.removeListener(_reload);
+    super.dispose();
+  }
+
+  /// Signed in or out of Spotify: load the player again with the new
+  /// session (a new webview, keyed by the session).
+  void _reload() {
+    if (mounted && widget.link.service == MusicService.spotify) {
+      setState(() {});
+    }
+  }
+
+  /// The player's own "Log in" button opens Spotify's login page in the
+  /// app, where the session is shared with every player (the browser's
+  /// isn't).
+  bool _onLink(String url) {
+    if (widget.link.service != MusicService.spotify ||
+        !SpotifyAccount.isAvailable ||
+        !SpotifyAccount.isLoginUrl(url)) {
+      return false;
+    }
+    SpotifyAccount.signIn(context);
+    return true;
   }
 
   @override
@@ -174,7 +203,9 @@ class _ServicePlayerState extends State<_ServicePlayer> {
                 child: Opacity(
                   opacity: _loaded ? 1 : 0,
                   child: WebEmbedView(
+                    key: ValueKey(SpotifyAccount.session.value),
                     src: link.embedUri,
+                    onNavigate: _onLink,
                     prefix: link.embedPrefix,
                     measure: false,
                     onLoaded: () {

@@ -381,9 +381,7 @@ class _MessageInputState extends State<MessageInput> {
 
   void _moveEmoji(int delta) {
     if (_suggestions.isEmpty) return;
-    setState(
-      () => _emojiIndex = (_emojiIndex + delta) % _suggestions.length,
-    );
+    setState(() => _emojiIndex = (_emojiIndex + delta) % _suggestions.length);
   }
 
   /// Custom emoji first, then Unicode emoji, whose shortcode starts with
@@ -578,10 +576,8 @@ class _MessageInputState extends State<MessageInput> {
     } else if (_suggestions.isNotEmpty) ...{
       // Left/Right pick an emoji, Tab (and Enter on desktop) inserts it,
       // Escape closes the row.
-      const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
-          _moveEmoji(-1),
-      const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
-          _moveEmoji(1),
+      const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _moveEmoji(-1),
+      const SingleActivator(LogicalKeyboardKey.arrowRight): () => _moveEmoji(1),
       const SingleActivator(LogicalKeyboardKey.tab): () =>
           _complete(_suggestions[_emojiIndex]),
       const SingleActivator(LogicalKeyboardKey.escape): _dismissSuggestions,
