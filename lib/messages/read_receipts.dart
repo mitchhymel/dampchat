@@ -3,6 +3,7 @@ import 'package:matrix/matrix.dart';
 
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
+import '../widgets/hover_ink.dart';
 
 /// Who has read up to each shown message: every other member's latest read
 /// receipt, moved back to the nearest message the timeline shows (receipts
@@ -90,7 +91,7 @@ class ReadReceiptRow extends StatelessWidget {
         alignment: Alignment.centerRight,
         child: Tooltip(
           message: _summary,
-          child: InkWell(
+          child: HoverInk(
             borderRadius: BorderRadius.circular(_avatarSize),
             onTap: () => _showReaders(context),
             child: Padding(

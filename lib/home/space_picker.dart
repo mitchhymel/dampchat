@@ -4,6 +4,7 @@ import 'package:matrix/matrix.dart' as mx show Visibility;
 
 import '../inbox/inbox_page.dart';
 import '../theme/dampchat_theme.dart';
+import '../widgets/hover_ink.dart';
 import '../widgets/mxc_avatar.dart';
 import 'spaces.dart';
 
@@ -305,20 +306,21 @@ class SpacePickerHeader extends StatelessWidget {
             child: Align(
               alignment: Alignment.centerLeft,
               child: space == null
-                  ? PopupMenuButton<String>(
-                      tooltip: 'Switch space',
-                      position: PopupMenuPosition.under,
-                      color: c.sidebar,
-                      constraints: menuConstraints,
-                      onSelected: (v) => _onPicked(context, v),
-                      itemBuilder: items,
-                      child: name,
+                  ? HoverMenuScope(
+                      child: PopupMenuButton<String>(
+                        tooltip: 'Switch space',
+                        position: PopupMenuPosition.under,
+                        color: c.sidebar,
+                        constraints: menuConstraints,
+                        onSelected: (v) => _onPicked(context, v),
+                        itemBuilder: items,
+                        child: name,
+                      ),
                     )
                   : Tooltip(
                       message: 'Space settings',
                       waitDuration: const Duration(milliseconds: 600),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(6),
+                      child: HoverInk(
                         onTap: () => onOpenSpaceSettings(space),
                         child: name,
                       ),

@@ -8,6 +8,7 @@ import '../profile/profile_page.dart';
 import '../rooms/room_settings_page.dart';
 import '../settings/appearance_settings.dart';
 import '../theme/dampchat_theme.dart';
+import '../widgets/hover_ink.dart';
 import '../widgets/mxc_avatar.dart';
 import 'room_actions_sheet.dart';
 import 'room_preview.dart';
@@ -630,47 +631,54 @@ class _UserCardState extends State<_UserCard> {
                     child: Tooltip(
                       message: 'Your profile',
                       waitDuration: const Duration(milliseconds: 600),
-                      child: InkWell(
-                        onTap: () => openProfile(context, client),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 8, 4, 8),
-                          child: Row(
-                            children: [
-                              MxcAvatar(
-                                client: client,
-                                mxc: _profile.avatarUrl,
-                                name: name ?? userId,
-                                size: 34,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      name ?? userId,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: c.text,
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                    Text(
-                                      userId,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: c.muted,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ],
+                      // Inset so the rounded hover highlight doesn't touch
+                      // the row's edges.
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 4, 0, 4),
+                        child: HoverInk(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => openProfile(context, client),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+                            child: Row(
+                              children: [
+                                MxcAvatar(
+                                  client: client,
+                                  mxc: _profile.avatarUrl,
+                                  name: name ?? userId,
+                                  size: 34,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        name ?? userId,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: c.text,
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                      Text(
+                                        userId,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: c.muted,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),

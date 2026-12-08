@@ -4,6 +4,7 @@ import 'package:matrix/matrix.dart';
 import '../messages/user_sheet.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
+import '../widgets/hover_ink.dart';
 
 /// Width of the member list beside the chat.
 const memberPanelWidth = 240.0;
@@ -155,9 +156,8 @@ class _MemberTile extends StatelessWidget {
     return Tooltip(
       message: user.id,
       waitDuration: const Duration(milliseconds: 600),
-      child: InkWell(
+      child: HoverInk(
         borderRadius: BorderRadius.circular(6),
-        hoverColor: c.hover,
         onTap: () => showUserSheet(
           context,
           room: user.room,

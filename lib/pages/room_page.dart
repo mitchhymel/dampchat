@@ -32,6 +32,7 @@ import '../settings/notification_settings.dart';
 import '../settings/privacy_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/message_input.dart';
+import '../widgets/hover_ink.dart';
 import '../widgets/mxc_avatar.dart';
 
 const _shownTypes = {
@@ -1003,8 +1004,7 @@ class _RoomHeader extends StatelessWidget {
                   child: Tooltip(
                     message: room.isSpace ? 'Space settings' : 'Room settings',
                     waitDuration: const Duration(milliseconds: 600),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(6),
+                    child: HoverInk(
                       onTap: onOpenSettings,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(

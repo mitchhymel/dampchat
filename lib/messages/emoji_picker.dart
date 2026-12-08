@@ -8,6 +8,7 @@ import '../formatting/formatted_body.dart';
 import '../settings/emoji_picker_prefs.dart';
 import '../theme/dampchat_theme.dart';
 import 'recent_emoji.dart';
+import '../widgets/hover_ink.dart';
 
 /// One choice in the picker. Unicode emoji use the emoji itself as [key];
 /// custom image emotes (MSC2545 image packs) use their mxc:// URI as the
@@ -383,7 +384,7 @@ class _EmojiCell extends StatelessWidget {
     return Tooltip(
       message: item.label,
       waitDuration: const Duration(milliseconds: 500),
-      child: InkWell(
+      child: HoverInk(
         borderRadius: BorderRadius.circular(8),
         onTap: onTap,
         child: Center(

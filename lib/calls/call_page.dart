@@ -391,146 +391,154 @@ class CallTileView extends StatelessWidget {
       }
     }
 
-    return GestureDetector(
-      onTap: onTap,
-      onLongPress: tile.isLocal ? null : () => _showVolume(context, person),
-      onSecondaryTap: tile.isLocal ? null : () => _showVolume(context, person),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        decoration: BoxDecoration(
-          color: _tileBackground,
-          borderRadius: BorderRadius.circular(compact ? 10 : 16),
-          border: Border.all(
-            color: tile.speaking && micOn && !tile.isScreen
-                ? _speakingColor
-                : Colors.transparent,
-            width: compact ? 2 : 3,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        onLongPress: tile.isLocal ? null : () => _showVolume(context, person),
+        onSecondaryTap: tile.isLocal
+            ? null
+            : () => _showVolume(context, person),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          decoration: BoxDecoration(
+            color: _tileBackground,
+            borderRadius: BorderRadius.circular(compact ? 10 : 16),
+            border: Border.all(
+              color: tile.speaking && micOn && !tile.isScreen
+                  ? _speakingColor
+                  : Colors.transparent,
+              width: compact ? 2 : 3,
+            ),
           ),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(compact ? 8 : 13),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (video != null)
-                lk.VideoTrackRenderer(
-                  video,
-                  key: ValueKey(video.sid ?? video.getCid()),
-                  // Never crop a screen; never mirror one either.
-                  fit: tile.isScreen ? lk.VideoViewFit.contain : fit,
-                  mirrorMode: tile.isScreen
-                      ? lk.VideoViewMirrorMode.off
-                      : lk.VideoViewMirrorMode.auto,
-                )
-              else
-                Center(
-                  child: LayoutBuilder(
-                    builder: (context, c) => MxcAvatar(
-                      client: room.client,
-                      mxc: user.avatarUrl,
-                      name: user.calcDisplayname(),
-                      size: (min(c.maxWidth, c.maxHeight) * 0.35).clamp(
-                        24,
-                        160,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(compact ? 8 : 13),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (video != null)
+                  lk.VideoTrackRenderer(
+                    video,
+                    key: ValueKey(video.sid ?? video.getCid()),
+                    // Never crop a screen; never mirror one either.
+                    fit: tile.isScreen ? lk.VideoViewFit.contain : fit,
+                    mirrorMode: tile.isScreen
+                        ? lk.VideoViewMirrorMode.off
+                        : lk.VideoViewMirrorMode.auto,
+                  )
+                else
+                  Center(
+                    child: LayoutBuilder(
+                      builder: (context, c) => MxcAvatar(
+                        client: room.client,
+                        mxc: user.avatarUrl,
+                        name: user.calcDisplayname(),
+                        size: (min(c.maxWidth, c.maxHeight) * 0.35).clamp(
+                          24,
+                          160,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              if (status != null)
-                Positioned(
-                  top: 8,
-                  left: 8,
-                  right: 8,
-                  child: Text(
-                    status,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                if (status != null)
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    right: 8,
+                    child: Text(
+                      status,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                      ),
+                    ),
                   ),
-                ),
-              if (reaction != null)
-                Center(child: _ReactionBurst(emoji: reaction.emoji)),
-              Positioned(
-                left: 6,
-                bottom: 6,
-                right: 6,
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black54,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (tile.isScreen) ...[
-                              const Icon(
-                                Icons.screen_share,
-                                size: 14,
-                                color: Colors.white,
-                              ),
-                              const SizedBox(width: 4),
-                            ] else if (!micOn) ...[
-                              const Icon(
-                                Icons.mic_off,
-                                size: 14,
-                                color: Colors.white,
-                              ),
-                              const SizedBox(width: 4),
-                            ],
-                            if (!tile.isLocal &&
-                                !tile.isScreen &&
-                                volume < 1) ...[
-                              Icon(
-                                volume == 0
-                                    ? Icons.volume_off
-                                    : Icons.volume_down,
-                                size: 14,
-                                color: Colors.white,
-                              ),
-                              const SizedBox(width: 4),
-                            ],
-                            Flexible(
-                              child: Text(
-                                name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
+                if (reaction != null)
+                  Center(child: _ReactionBurst(emoji: reaction.emoji)),
+                Positioned(
+                  left: 6,
+                  bottom: 6,
+                  right: 6,
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black54,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (tile.isScreen) ...[
+                                const Icon(
+                                  Icons.screen_share,
+                                  size: 14,
                                   color: Colors.white,
-                                  fontSize: compact ? 11 : 13,
+                                ),
+                                const SizedBox(width: 4),
+                              ] else if (!micOn) ...[
+                                const Icon(
+                                  Icons.mic_off,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 4),
+                              ],
+                              if (!tile.isLocal &&
+                                  !tile.isScreen &&
+                                  volume < 1) ...[
+                                Icon(
+                                  volume == 0
+                                      ? Icons.volume_off
+                                      : Icons.volume_down,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 4),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: compact ? 11 : 13,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              if (!tile.isLocal && !compact && !tile.isScreen)
-                Positioned(
-                  top: 4,
-                  right: 4,
-                  child: IconButton(
-                    tooltip: 'Volume for $person',
-                    style: IconButton.styleFrom(
-                      backgroundColor: Colors.black38,
-                    ),
-                    icon: const Icon(
-                      Icons.volume_up,
-                      size: 18,
-                      color: Colors.white,
-                    ),
-                    onPressed: () => _showVolume(context, person),
+                    ],
                   ),
                 ),
-            ],
+                if (!tile.isLocal && !compact && !tile.isScreen)
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: IconButton(
+                      tooltip: 'Volume for $person',
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.black38,
+                      ),
+                      icon: const Icon(
+                        Icons.volume_up,
+                        size: 18,
+                        color: Colors.white,
+                      ),
+                      onPressed: () => _showVolume(context, person),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

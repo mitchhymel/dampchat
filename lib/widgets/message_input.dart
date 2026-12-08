@@ -16,6 +16,7 @@ import '../media/pending_attachments.dart';
 import '../messages/emoji_picker.dart';
 import '../theme/dampchat_theme.dart';
 import 'mention_suggestions.dart';
+import 'hover_ink.dart';
 
 /// Composer at the bottom of a room. Text is Markdown, previewed live by
 /// [MarkdownEditingController]; the "Aa" button shows a formatting toolbar,
@@ -839,7 +840,7 @@ class _EmojiSuggestions extends StatelessWidget {
           return Tooltip(
             message: item.label,
             waitDuration: const Duration(milliseconds: 400),
-            child: InkWell(
+            child: HoverInk(
               borderRadius: BorderRadius.circular(6),
               onTap: () => onPick(item),
               child: Container(
