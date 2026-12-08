@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'notification_sounds.dart';
+
 /// What the taskbar / dock icon shows about unread messages (desktop).
 enum TaskbarBadgeMode {
   /// A red count for mentions, direct messages and invites, and a red dot
@@ -34,6 +36,11 @@ class NotificationPrefs extends ChangeNotifier {
   static const _kPushProvider = 'notifications.pushProvider';
   static const _kTaskbarBadge = 'notifications.taskbarBadge';
   static const _kTaskbarCall = 'notifications.taskbarCall';
+  static const _kSound = 'notifications.sound';
+  static const _kCustomSoundName = 'notifications.customSound.name';
+  static const _kCustomSoundFile = 'notifications.customSound.file';
+  static const _kCustomSoundUri = 'notifications.customSound.androidUri';
+  static const _kCustomSoundVersion = 'notifications.customSound.version';
 
   final SharedPreferencesAsync _store = SharedPreferencesAsync();
 
@@ -45,6 +52,11 @@ class NotificationPrefs extends ChangeNotifier {
   String? _pushProvider;
   TaskbarBadgeMode _taskbarBadge = TaskbarBadgeMode.all;
   bool _taskbarCall = true;
+  String _sound = SoundChoice.defaultChoice;
+  String? _customSoundName;
+  String? _customSoundFile;
+  String? _customSoundUri;
+  int _customSoundVersion = 0;
 
   /// Whether this device shows notifications at all. Turning it off also
   /// removes this device's pusher, so the server stops waking it up.
@@ -74,6 +86,24 @@ class NotificationPrefs extends ChangeNotifier {
   /// Whether the taskbar icon shows a call icon while in a call (Windows).
   bool get taskbarCall => _taskbarCall;
 
+  /// The new-message sound: a [NotificationSound] id or a [SoundChoice].
+  String get sound => _sound;
+
+  /// File name of the sound the user uploaded, if any.
+  String? get customSoundName => _customSoundName;
+
+  /// Where the uploaded sound is kept: a file path on native platforms, a
+  /// data: URL on web.
+  String? get customSoundFile => _customSoundFile;
+
+  /// Android only: content:// URI of the uploaded sound in the system's
+  /// Notifications folder, which notification channels can play.
+  String? get customSoundUri => _customSoundUri;
+
+  /// Goes up with every upload. Android channels can't change their sound,
+  /// so each upload gets a channel of its own.
+  int get customSoundVersion => _customSoundVersion;
+
   Future<void> load() async {
     try {
       _showOnDevice = await _store.getBool(_kShowOnDevice) ?? true;
@@ -86,6 +116,14 @@ class NotificationPrefs extends ChangeNotifier {
         await _store.getString(_kTaskbarBadge),
       );
       _taskbarCall = await _store.getBool(_kTaskbarCall) ?? true;
+      _sound = await _store.getString(_kSound) ?? SoundChoice.defaultChoice;
+      _customSoundName = await _store.getString(_kCustomSoundName);
+      _customSoundFile = await _store.getString(_kCustomSoundFile);
+      _customSoundUri = await _store.getString(_kCustomSoundUri);
+      _customSoundVersion = await _store.getInt(_kCustomSoundVersion) ?? 0;
+      if (_sound == SoundChoice.custom && _customSoundFile == null) {
+        _sound = SoundChoice.defaultChoice;
+      }
     } catch (e) {
       debugPrint('Could not load notification settings: $e');
     }
@@ -134,6 +172,30 @@ class NotificationPrefs extends ChangeNotifier {
     _pushProvider = provider;
     notifyListeners();
     await _put(_kPushProvider, provider);
+  }
+
+  Future<void> setSound(String sound) async {
+    _sound = sound;
+    notifyListeners();
+    await _store.setString(_kSound, sound);
+  }
+
+  /// Records a newly uploaded sound (or removes it, with nulls).
+  Future<void> setCustomSound({
+    String? name,
+    String? file,
+    String? androidUri,
+    int? version,
+  }) async {
+    _customSoundName = name;
+    _customSoundFile = file;
+    _customSoundUri = androidUri;
+    if (version != null) _customSoundVersion = version;
+    notifyListeners();
+    await _put(_kCustomSoundName, name);
+    await _put(_kCustomSoundFile, file);
+    await _put(_kCustomSoundUri, androidUri);
+    await _store.setInt(_kCustomSoundVersion, _customSoundVersion);
   }
 
   Future<void> _put(String key, String? value) =>

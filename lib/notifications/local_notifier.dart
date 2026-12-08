@@ -5,6 +5,8 @@ import 'package:matrix/matrix.dart';
 import 'notification_actions.dart';
 import 'notification_history.dart';
 import 'notification_prefs.dart';
+import 'notification_sounds.dart';
+import 'sound_player.dart';
 
 /// Shows and clears system notifications on every platform: Android, iOS
 /// and Windows through the OS, web through the browser Notifications API.
@@ -251,6 +253,69 @@ class LocalNotifier {
     );
   }
 
+  /// Prefix of the Android channels for messages. Each sound has its own
+  /// channel, because Android fixes a channel's sound when it's created.
+  static const _messagesChannelPrefix = 'dampchat_messages';
+
+  /// How the new-message sound is made for the current choice in [prefs].
+  ///
+  /// Android plays it through the notification channel, so it works when a
+  /// push wakes the app too. Elsewhere the system notification is silent
+  /// and the app plays the sound itself: Windows toasts can't play files
+  /// from an unpackaged app, iOS needs sounds in specific formats and
+  /// folders, and browsers have no notification sound at all.
+  MessageSoundPlan get soundPlan => MessageSoundPlan.of(prefs);
+
+  /// When the app last played a sound itself, so a burst of messages (e.g.
+  /// catching up after being offline) makes one sound, not ten.
+  static DateTime? _lastInAppSound;
+
+  void _playInApp(MessageSoundPlan plan) {
+    final play = plan.inApp;
+    if (play == null) return;
+    final now = DateTime.now();
+    final last = _lastInAppSound;
+    if (last != null && now.difference(last) < const Duration(seconds: 2)) {
+      return;
+    }
+    _lastInAppSound = now;
+    play();
+  }
+
+  /// Android: makes the channel for the chosen sound and removes channels
+  /// of sounds no longer chosen, so system settings list just one
+  /// "Messages" channel. Call after changing the sound.
+  Future<void> applySoundChoice() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    if (android == null) return;
+    final plan = soundPlan;
+    try {
+      await android.createNotificationChannel(
+        AndroidNotificationChannel(
+          plan.androidChannelId,
+          plan.androidChannelName,
+          description: _messagesChannel.channelDescription,
+          importance: _messagesChannel.importance,
+          sound: plan.androidSound,
+          playSound: plan.androidPlaySound,
+        ),
+      );
+      final channels = await android.getNotificationChannels() ?? const [];
+      for (final channel in channels) {
+        if (channel.id.startsWith(_messagesChannelPrefix) &&
+            channel.id != plan.androidChannelId) {
+          await android.deleteNotificationChannel(channelId: channel.id);
+        }
+      }
+    } catch (e, s) {
+      Logs().w('Could not update notification channels', e, s);
+    }
+  }
+
   /// Shows [event] in its room's notification. Each room has one
   /// notification that collects its recent messages: it shows how many
   /// arrived since the room was last read and the last few of them, each
@@ -328,6 +393,9 @@ class LocalNotifier {
 
     final payload = NotificationPayload(room.id, eventId: latest?.eventId);
     final android = isCall ? _callsChannel : _messagesChannel;
+    // Calls keep their own ringing channel and the system's sound.
+    final sound = isCall ? null : soundPlan;
+    final silent = sound?.osSilent ?? false;
     final canMarkRead = !isInvite && !isCall;
     // Windows has no separate counter, so the count goes in the title.
     final windowsTitle = countText == null || isInvite
@@ -343,9 +411,11 @@ class LocalNotifier {
           : (latest == null ? body : line(latest)),
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          android.channelId,
-          android.channelName,
+          sound?.androidChannelId ?? android.channelId,
+          sound?.androidChannelName ?? android.channelName,
           channelDescription: android.channelDescription,
+          sound: sound?.androidSound,
+          playSound: sound?.androidPlaySound ?? true,
           importance: android.importance,
           priority: android.priority,
           category: android.category,
@@ -360,8 +430,11 @@ class LocalNotifier {
           threadIdentifier: room.id,
           subtitle: countText,
           categoryIdentifier: canMarkRead ? _darwinMessageCategory : null,
+          presentSound: !silent,
         ),
+        linux: LinuxNotificationDetails(suppressSound: silent),
         windows: WindowsNotificationDetails(
+          audio: silent ? WindowsNotificationAudio.silent() : null,
           actions: [
             if (canMarkRead)
               WindowsAction(
@@ -375,6 +448,7 @@ class LocalNotifier {
           ],
         ),
         web: WebNotificationDetails(
+          isSilent: silent,
           actions: [
             if (canMarkRead)
               const WebNotificationAction(
@@ -387,6 +461,7 @@ class LocalNotifier {
       payload: payload.encode(),
     );
     _shown.add(room.id);
+    if (sound != null) _playInApp(sound);
   }
 
   /// Clears the notification for [roomId], if one is up.
@@ -409,5 +484,88 @@ class LocalNotifier {
     try {
       await _plugin.cancelAll();
     } catch (_) {}
+  }
+}
+
+/// Where the new-message sound comes from for one sound choice; see
+/// [LocalNotifier.soundPlan].
+class MessageSoundPlan {
+  final String androidChannelId;
+  final String androidChannelName;
+  final AndroidNotificationSound? androidSound;
+  final bool androidPlaySound;
+
+  /// Whether the system notification should make no sound of its own
+  /// (non-Android platforms).
+  final bool osSilent;
+
+  /// Plays the sound in the app (non-Android platforms), or null.
+  final VoidCallback? inApp;
+
+  const MessageSoundPlan({
+    required this.androidChannelId,
+    required this.androidChannelName,
+    this.androidSound,
+    this.androidPlaySound = true,
+    this.osSilent = false,
+    this.inApp,
+  });
+
+  static const _system = MessageSoundPlan(
+    androidChannelId: LocalNotifier._messagesChannelPrefix,
+    androidChannelName: 'Messages',
+  );
+
+  factory MessageSoundPlan.of(NotificationPrefs prefs) {
+    final choice = prefs.sound;
+    final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    const prefix = LocalNotifier._messagesChannelPrefix;
+    if (choice == SoundChoice.none) {
+      return const MessageSoundPlan(
+        androidChannelId: '${prefix}_silent',
+        androidChannelName: 'Messages (no sound)',
+        androidPlaySound: false,
+        osSilent: true,
+      );
+    }
+    final bundled = bundledSound(choice);
+    if (bundled != null) {
+      if (android) {
+        return MessageSoundPlan(
+          androidChannelId: '${prefix}_${bundled.id}',
+          androidChannelName: 'Messages (${bundled.name})',
+          androidSound: RawResourceAndroidNotificationSound(
+            bundled.androidResource,
+          ),
+        );
+      }
+      return MessageSoundPlan(
+        androidChannelId: prefix,
+        androidChannelName: 'Messages',
+        osSilent: true,
+        inApp: () => SoundPlayer.playAsset(bundled.assetPath),
+      );
+    }
+    final file = prefs.customSoundFile;
+    if (choice == SoundChoice.custom && file != null) {
+      if (android) {
+        final uri = prefs.customSoundUri;
+        // Android 9 and older: the file can't be shared with the system,
+        // so the system sound plays instead.
+        if (uri == null) return _system;
+        return MessageSoundPlan(
+          androidChannelId: '${prefix}_custom_${prefs.customSoundVersion}',
+          androidChannelName: 'Messages (your sound)',
+          androidSound: UriAndroidNotificationSound(uri),
+        );
+      }
+      return MessageSoundPlan(
+        androidChannelId: prefix,
+        androidChannelName: 'Messages',
+        osSilent: true,
+        inApp: () => SoundPlayer.playFile(file),
+      );
+    }
+    return _system;
   }
 }

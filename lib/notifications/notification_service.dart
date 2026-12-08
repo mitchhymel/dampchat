@@ -79,6 +79,9 @@ class NotificationService with WidgetsBindingObserver {
     }
 
     if (!background) {
+      // Android: make sure the channel for the chosen sound exists and
+      // older sound channels are gone.
+      unawaited(notifier.applySoundChoice());
       WidgetsBinding.instance.addObserver(this);
       taskbarBadge.start();
       _subs
@@ -136,6 +139,8 @@ class NotificationService with WidgetsBindingObserver {
 
   void _onNotification(Event event) {
     if (!prefs.showOnDevice) return;
+    // Your own messages from another device don't notify (or make a sound).
+    if (event.senderId == client.userID) return;
     if (_foreground && event.roomId == activeRoomId) return;
     notifier.showForEvent(event).catchError((Object e, StackTrace s) {
       Logs().w('Could not show notification', e, s);

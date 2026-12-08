@@ -229,6 +229,21 @@ All in Settings > Appearance, saved on the device unless noted:
   `install-desktop-entry.sh` from the app folder once so the dock can find
   dampchat. Linux has no dot or call icon. Settings > Notifications sets
   what the badge counts, or turns it off.
+- **Notification sounds** (Settings > Notifications > Sound): pick one of
+  12 bundled sounds (from the KDE Ocean and Oxygen sound themes, plus three
+  made for dampchat), the system sound or none, hear each one, or upload
+  your own (WAV, MP3, OGG, M4A...). Sounds play only for messages that
+  notify, so muted rooms, your own messages and the open room stay quiet.
+  Sources and licenses: [assets/sounds/CREDITS.md](assets/sounds/CREDITS.md).
+  Where it works:
+  - Android: the sound belongs to the notification channel, so it plays
+    for background pushes too. Uploads are added to the phone's
+    Notifications sounds (Android 10+; older versions use the system sound).
+  - Windows, Linux, web: the app plays the sound itself while it's running
+    (that is the only time these notify). Windows toasts can't play files
+    from a non-Store app, so the toast itself is silent.
+  - iOS: the app plays the sound while it's open; notifications that arrive
+    by push while it's closed use the iOS sound.
 
 See [docs/push-notifications.md](docs/push-notifications.md) for the setup,
 including the Sygnal push gateway in [deploy/sygnal](deploy/sygnal).
@@ -252,6 +267,8 @@ including the Sygnal push gateway in [deploy/sygnal](deploy/sygnal).
   install).
 - Screen sharing from iOS (it needs a broadcast upload extension) and from
   mobile browsers (they can't capture the screen). iOS can still watch.
+- Custom notification sounds for iOS pushes while the app is closed (needs
+  a Notification Service Extension).
 - Pasting copied files (not images) on iOS, Android and Linux, and dropping
   files on iOS. Uploads can't be cancelled yet.
 

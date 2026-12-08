@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notification sounds are only looked up by name at runtime (see
+     lib/notifications/notification_sounds.dart), so keep the release
+     build's resource shrinker from removing them. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/notif_*" />
