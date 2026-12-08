@@ -23,8 +23,33 @@ void main() {
           .kind,
       MusicKind.playlist,
     );
+    expect(t.embedHeight, 152);
+    expect(a.embedHeight, 352);
+  });
+
+  test('Spotify artists, podcasts and episodes', () {
+    final artist = musicLinkFor(
+      'https://open.spotify.com/artist/0gxyHStUsqpMadRV0Di1Qt',
+    )!;
+    expect(artist.kind, MusicKind.artist);
     expect(
-      musicLinkFor('https://open.spotify.com/artist/0gxyHStUsqpMadRV0Di1Qt'),
+      artist.embedUri.toString(),
+      'https://open.spotify.com/embed/artist/0gxyHStUsqpMadRV0Di1Qt',
+    );
+    expect(artist.embedHeight, 352);
+    final show = musicLinkFor(
+      'https://open.spotify.com/show/4rOoJ6Egrf8K2IrywzwOMk?si=x',
+    )!;
+    expect(show.kind, MusicKind.show);
+    expect(show.embedUri.path, '/embed/show/4rOoJ6Egrf8K2IrywzwOMk');
+    expect(show.embedHeight, 232);
+    final ep = musicLinkFor(
+      'https://open.spotify.com/episode/512ojhOuo1ktJprKbVcKyQ',
+    )!;
+    expect(ep.kind, MusicKind.episode);
+    expect(ep.embedUri.path, '/embed/episode/512ojhOuo1ktJprKbVcKyQ');
+    expect(
+      musicLinkFor('https://open.spotify.com/user/0gxyHStUsqpMadRV0Di1Qt'),
       isNull,
     );
     expect(musicLinkFor('https://open.spotify.com/track/short'), isNull);
@@ -44,6 +69,7 @@ void main() {
     expect(a.kind, MusicKind.album);
     expect(a.id, '1559523357');
     expect(a.embedUri.host, 'embed.music.apple.com');
+    expect(a.embedUri.toString(), startsWith(a.embedPrefix));
     expect(
       musicLinkFor('https://music.apple.com/us/song/never-gonna/1559523359')!
           .kind,

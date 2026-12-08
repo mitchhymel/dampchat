@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../media/spotify_account.dart';
 import '../notifications/notification_service.dart';
 import '../notifications/push_rule_categories.dart';
 import '../notifications/taskbar_badge.dart';
@@ -610,8 +611,11 @@ final List<SettingEntry> settingEntries = [
     id: 'media.music-previews',
     section: 'media',
     title: 'Music link previews',
-    description: 'Spotify, Apple Music and YouTube Music cards',
+    description: 'Spotify, Apple Music and YouTube Music players',
     keywords: [
+      'podcast',
+      'episode',
+      'artist',
       'spotify',
       'apple music',
       'youtube music',
@@ -621,6 +625,23 @@ final List<SettingEntry> settingEntries = [
       'preview',
       'audio',
     ],
+  ),
+  SettingEntry(
+    id: 'media.spotify-sign-in',
+    section: 'media',
+    title: 'Spotify account',
+    description: 'Sign in so Spotify players play whole songs',
+    keywords: const [
+      'spotify',
+      'sign in',
+      'log in',
+      'login',
+      'account',
+      'full songs',
+      'premium',
+      'preview',
+    ],
+    available: () => SpotifyAccount.isAvailable,
   ),
   const SettingEntry(
     id: 'media.youtube-previews',

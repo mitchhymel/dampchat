@@ -7,6 +7,7 @@ import 'package:matrix/matrix.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../media/gif_search.dart';
+import '../media/spotify_account.dart';
 import '../theme/dampchat_theme.dart';
 import 'gif_provider_prefs.dart';
 import 'setting_anchor.dart';
@@ -256,12 +257,18 @@ class MediaSettings extends StatelessWidget {
                 onChanged: (v) => _save(context, p.copyWith(musicPreviews: v)),
                 title: const Text('Music link previews'),
                 subtitle: const Text(
-                  'Under Spotify, Apple Music and YouTube Music links, show the '
-                  'song, artist and album, with a short preview you can play. '
+                  'Under Spotify, Apple Music and YouTube Music links, show '
+                  "the service's own player, or the song, artist and album "
+                  "with a short preview you can play where it can't load. "
                   'When off, they stay links.',
                 ),
               ),
             ),
+            if (SpotifyAccount.isAvailable)
+              const SettingAnchor(
+                id: 'media.spotify-sign-in',
+                child: _SpotifySignInTile(),
+              ),
             SettingAnchor(
               id: 'media.youtube-previews',
               child: SwitchListTile(
@@ -559,5 +566,54 @@ class _GiphyKeyDialogState extends State<_GiphyKeyDialog> {
         child: const Text('Save'),
       ),
     ],
+  );
+}
+
+/// Settings › Media: sign in to Spotify in the app, so Spotify players play
+/// whole songs.
+class _SpotifySignInTile extends StatefulWidget {
+  const _SpotifySignInTile();
+
+  @override
+  State<_SpotifySignInTile> createState() => _SpotifySignInTileState();
+}
+
+class _SpotifySignInTileState extends State<_SpotifySignInTile> {
+  @override
+  void initState() {
+    super.initState();
+    SpotifyAccount.load();
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: SpotifyAccount.signedIn,
+    builder: (context, signedIn, _) => ListTile(
+      leading: const Icon(Icons.music_note_outlined),
+      title: const Text('Spotify account'),
+      subtitle: Text(
+        signedIn
+            ? 'Signed in on this device. Spotify players play whole songs '
+                  'where this device can (otherwise 30 second previews).'
+            : 'Sign in so Spotify players play whole songs instead of 30 '
+                  'second previews, where this device supports it. Your '
+                  'password goes only to Spotify.',
+      ),
+      trailing: signedIn
+          ? TextButton(
+              onPressed: () async {
+                await SpotifyAccount.signOut();
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Signed out of Spotify')),
+                );
+              },
+              child: const Text('Sign out'),
+            )
+          : FilledButton.tonal(
+              onPressed: () => SpotifyAccount.signIn(context),
+              child: const Text('Sign in'),
+            ),
+    ),
   );
 }
