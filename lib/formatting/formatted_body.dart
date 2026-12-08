@@ -83,10 +83,12 @@ class _FormattedBodyState extends State<FormattedBody> {
       _html = html_parser.parseFragment(html);
     } else {
       _html = null;
-      _plain = event.calcLocalizedBody(
-        const MatrixDefaultLocalizations(),
-        hideReply: true,
-      );
+      _plain = _hasBody(event)
+          ? event.calcLocalizedBody(
+              const MatrixDefaultLocalizations(),
+              hideReply: true,
+            )
+          : _noBody(event);
     }
   }
 
@@ -788,4 +790,21 @@ class _InlineMxcImageState extends State<InlineMxcImage> {
       },
     );
   }
+}
+
+bool _hasBody(Event event) {
+  if (event.redacted || event.type != EventTypes.Message) return true;
+  final body = event.content['body'];
+  return body is String && body.isNotEmpty;
+}
+
+/// Shown instead of the SDK's "Unknown message format of type ..." for a
+/// message without a body.
+String _noBody(Event event) {
+  Logs().w(
+    'Message ${event.eventId} has no body (status ${event.status}, '
+    'msgtype ${event.messageType}, keys ${event.content.keys.toList()})',
+  );
+  if (event.status.isSending) return 'Sending…';
+  return 'Empty message';
 }

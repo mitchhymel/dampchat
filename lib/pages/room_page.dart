@@ -637,6 +637,10 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
       if (_edit.save(text, timeline)) setState(() {});
       return;
     }
+    if (_pending.cantSendReason case final why?) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(why)));
+      return;
+    }
     if (_pending.isNotEmpty) {
       // Files go first-file-captioned with the text, like one message
       // with attachments.

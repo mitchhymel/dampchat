@@ -3,6 +3,7 @@ import 'package:matrix/matrix.dart';
 
 import '../emotes/image_packs.dart';
 import '../emotes/shortcodes.dart';
+import '../messages/send_failures.dart';
 import 'markdown_to_html.dart';
 
 /// Where a new message goes: in reply to a message, into a thread, or both.
@@ -55,11 +56,32 @@ Future<String?> sendMarkdownMessage(
   Room room,
   String text, {
   MessageTarget target = MessageTarget.none,
-}) {
+}) async {
+  // Our own transaction id, so a failure's reason can be shown on the
+  // message (with Retry and Delete).
+  final txid = room.client.generateUniqueTransactionId();
+  try {
+    final id = await _sendMarkdown(room, text, target, txid);
+    if (id == null) SendFailures.failed(txid, null, client: room.client);
+    return id;
+  } catch (e, s) {
+    Logs().w('Sending a message failed', e, s);
+    SendFailures.failed(txid, e, client: room.client);
+    return null;
+  }
+}
+
+Future<String?> _sendMarkdown(
+  Room room,
+  String text,
+  MessageTarget target,
+  String txid,
+) {
   // Slash commands (/me, /shrug, /myroomnick ...) go through the SDK.
   if (text.startsWith('/') && !text.startsWith('//')) {
     return room.sendTextEvent(
       text,
+      txid: txid,
       inReplyTo: target.replyTo,
       threadRootEventId: target.threadRootId,
       threadLastEventId: target.threadLastEventId,
@@ -69,7 +91,7 @@ Future<String?> sendMarkdownMessage(
 
   final content = formattedContent(room, text, replyTo: target.replyTo);
   final relatesTo = target.relatesTo;
-  return room.sendEvent({...content, 'm.relates_to': ?relatesTo});
+  return room.sendEvent({...content, 'm.relates_to': ?relatesTo}, txid: txid);
 }
 
 /// The content of a text message from Markdown [text]: the typed text as

@@ -79,6 +79,17 @@ class PendingAttachments extends ChangeNotifier {
     return limit != null && size != null && size > limit;
   }
 
+  /// Why Send can't go yet: a file is over the server's limit, so it would
+  /// only fail. Null when everything can be sent.
+  String? get cantSendReason {
+    final big = _items.where(tooBig).toList();
+    if (big.isEmpty) return null;
+    final names = big.map((i) => i.source.name).join(', ');
+    return '$names ${big.length == 1 ? 'is' : 'are'} bigger than this '
+        'server allows (${formatBytes(_limit ?? 0)}). Remove '
+        '${big.length == 1 ? 'it' : 'them'} to send.';
+  }
+
   void add(List<AttachmentSource> files) {
     if (files.isEmpty) return;
     for (final f in files) {

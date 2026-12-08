@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:matrix/matrix.dart';
 
 import 'platform/upload_send.dart';
 
@@ -31,6 +33,29 @@ class UploadProgress {
 
   static final _byTxid = <String, ValueNotifier<UploadState>>{};
 
+  /// The HTTP status of the last upload request made for each transaction
+  /// id, kept after the send ends so a failure can be explained (a reverse
+  /// proxy's 413 says nothing the SDK can read).
+  static final _lastStatus = <String, int>{};
+
+  /// The HTTP status the last upload for [txid] got, if any.
+  static int? lastStatusOf(String txid) => _lastStatus[txid];
+
+  /// How the server last refused a message send (a PUT to `.../send/{type}/{txid}`)
+  /// with each transaction id. The SDK gives up on most of these without
+  /// saying why, so this is the only place the reason survives.
+  static final _sendErrors = <String, Object>{};
+
+  /// What the server answered when it last refused [txid]'s send: a
+  /// [MatrixException], or the HTTP status as an int.
+  static Object? sendErrorOf(String txid) => _sendErrors[txid];
+
+  /// Forgets what's kept about [txid]'s requests.
+  static void forget(String txid) {
+    _lastStatus.remove(txid);
+    _sendErrors.remove(txid);
+  }
+
   /// Progress of the upload whose local echo has [eventId], if one is
   /// running.
   static ValueListenable<UploadState>? of(String eventId) => _byTxid[eventId];
@@ -40,8 +65,12 @@ class UploadProgress {
   static Future<T> track<T>(String txid, Future<T> Function() send) async {
     final notifier = ValueNotifier(const UploadState());
     _byTxid[txid] = notifier;
+    _lastStatus.remove(txid);
     try {
-      return await runZoned(send, zoneValues: {_zoneKey: notifier});
+      return await runZoned(
+        send,
+        zoneValues: {_zoneKey: notifier, _txidKey: txid},
+      );
     } finally {
       _byTxid.remove(txid);
       // Listeners may still be reading it this frame.
@@ -51,6 +80,7 @@ class UploadProgress {
 }
 
 final _zoneKey = Object();
+final _txidKey = Object();
 
 /// Wraps the Matrix client's HTTP client so media uploads made inside
 /// [UploadProgress.track] report how many bytes have gone out. Other
@@ -62,6 +92,12 @@ class ProgressHttpClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) {
+    final segments = request.url.pathSegments;
+    if (request.method == 'PUT' &&
+        segments.length > 3 &&
+        segments[segments.length - 3] == 'send') {
+      return _watchSend(request, segments.last);
+    }
     final notifier = Zone.current[_zoneKey];
     if (notifier is! ValueNotifier<UploadState> ||
         request is! http.Request ||
@@ -84,7 +120,72 @@ class ProgressHttpClient extends http.BaseClient {
     }
 
     report(0);
-    return sendWithProgress(_inner, request, body, report);
+    return _send(request, body, report, Zone.current[_txidKey] as String?);
+  }
+
+  /// Sends a message event, remembering why the server refused it.
+  Future<http.StreamedResponse> _watchSend(
+    http.BaseRequest request,
+    String txid,
+  ) async {
+    final response = await _inner.send(request);
+    if (response.statusCode < 400) {
+      UploadProgress._sendErrors.remove(txid);
+      return response;
+    }
+    final bytes = await response.stream.toBytes();
+    Object error = response.statusCode;
+    try {
+      final json = jsonDecode(utf8.decode(bytes));
+      if (json is Map<String, Object?> && json['errcode'] is String) {
+        error = MatrixException.fromJson(json);
+      }
+    } catch (_) {}
+    UploadProgress._sendErrors[txid] = error;
+    return http.StreamedResponse(
+      Stream.value(bytes),
+      response.statusCode,
+      headers: response.headers,
+      request: response.request,
+      reasonPhrase: response.reasonPhrase,
+    );
+  }
+
+  Future<http.StreamedResponse> _send(
+    http.Request request,
+    Uint8List body,
+    void Function(int) report,
+    String? txid,
+  ) async {
+    final response = await sendWithProgress(_inner, request, body, report);
+    if (txid != null) UploadProgress._lastStatus[txid] = response.statusCode;
+    if (response.statusCode != 413) return response;
+    // A reverse proxy in front of the homeserver (nginx's
+    // client_max_body_size, say) answers 413 with an HTML page. The SDK
+    // can't read that, so it keeps uploading the whole file again for a
+    // minute. Answer with the Matrix error instead so it stops at once.
+    final text = await response.stream.bytesToString();
+    if (text.contains('"errcode"')) {
+      return http.StreamedResponse(
+        Stream.value(utf8.encode(text)),
+        413,
+        headers: response.headers,
+        request: response.request,
+      );
+    }
+    return http.StreamedResponse(
+      Stream.value(
+        utf8.encode(
+          jsonEncode({
+            'errcode': 'M_TOO_LARGE',
+            'error': 'The server refused the upload as too large (HTTP 413).',
+          }),
+        ),
+      ),
+      413,
+      headers: {'content-type': 'application/json'},
+      request: response.request,
+    );
   }
 
   @override

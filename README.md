@@ -102,6 +102,15 @@ rooms.
   Attachments show an upload progress bar while they're sent. Images, GIFs and videos show inline, with a zoomable image
   viewer and a video player. GIF links show as GIFs, with tap to play or
   pause.
+- **Sending and failed messages**: a message shows faded with a clock
+  while it's sent (attachments show their upload bar). One that fails says
+  why under it (too big for the server, no connection, sending too fast,
+  not allowed to post, ...) with **Retry** and **Delete**; long-press,
+  right-click or tap its red icon for the same plus Copy text and, for a
+  file with a caption, Send just the text. Failed attachments are kept on
+  the device (not on web) so Retry works after a restart. Files over the
+  server's upload limit are flagged above the composer and Send waits until
+  they're removed.
 - **Room media**: "View media" in a room's ⋮ menu lists every photo,
   video, audio clip and file sent there, newest first and grouped by month,
   in Photos & videos / Audio / Files tabs. Encrypted rooms are decrypted on
