@@ -13,6 +13,7 @@ import '../inbox/inbox_page.dart';
 import '../notifications/notification_actions.dart';
 import '../notifications/notification_service.dart';
 import '../pages/room_page.dart';
+import '../rooms/room_settings_page.dart';
 import '../search/search_page.dart';
 import '../settings/settings_page.dart';
 import '../shortcuts/key_labels.dart';
@@ -32,6 +33,9 @@ const _narrowWidth = 700.0;
 
 /// From this width the member list sits inline instead of in a drawer.
 const _wideWidth = 1100.0;
+
+/// Width of room or space settings beside the chat.
+const settingsPanelWidth = 420.0;
 
 /// The signed-in layout. Wide screens show the space rail, the selected
 /// space's room list, the chat and the member list side by side. Phones show
@@ -289,9 +293,77 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
+  /// Opens [room]'s settings (a room or a space): beside the chat on wide
+  /// layouts (again to close them), full screen otherwise.
+  void _openRoomSettings(Room room) {
+    if (MediaQuery.sizeOf(context).width >= _wideWidth) {
+      setState(() {
+        final open =
+            _showing(_PanelKind.settings) &&
+            _topPanel!.settingsRoomId == room.id;
+        _panels.clear();
+        _reopenPanel = null;
+        if (!open) _panels.add(_Panel.settings(room.id));
+      });
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            RoomSettingsPage(room: room, onLeft: () => _leftSettingsRoom(room)),
+      ),
+    );
+  }
+
+  /// After leaving [room] from its settings: a room closes, a space shown
+  /// on the list goes back to Home.
+  void _leftSettingsRoom(Room room) {
+    if (room.isSpace) {
+      if (_spaceId == room.id) _selectSpace(null);
+    } else {
+      _leftRoom(room);
+    }
+  }
+
+  Widget _settingsPanel(_Panel panel) {
+    final room = client.getRoomById(panel.settingsRoomId!);
+    if (room == null) return const SizedBox.shrink();
+    return SidePanelNavigator(
+      page: (_) =>
+          RoomSettingsPage(room: room, onLeft: () => _leftSettingsRoom(room)),
+    );
+  }
+
+  /// The room open when panels were last laid out, so room settings can
+  /// follow the user to the next room.
+  String? _panelRoomId;
+
   /// Drops panels that belong to another room than [roomId]. If the room
-  /// changed under media, pins or threads, the new room opens its own.
+  /// changed under media, pins, threads or its settings, the new room
+  /// opens its own.
   void _dropPanelsOfOtherRooms(String? roomId) {
+    final previous = _panelRoomId;
+    _panelRoomId = roomId;
+    if (previous != roomId) {
+      final i = _panels.indexWhere(
+        (p) => p.kind == _PanelKind.settings && p.settingsRoomId == previous,
+      );
+      if (i != -1) {
+        if (roomId == null) {
+          _panels.removeAt(i);
+        } else {
+          _panels[i] = _Panel.settings(roomId);
+        }
+      }
+    }
+    // Settings of a room or space that was left elsewhere.
+    _panels.removeWhere(
+      (p) =>
+          p.kind == _PanelKind.settings &&
+          (client.getRoomById(p.settingsRoomId!)?.membership ??
+                  Membership.leave) ==
+              Membership.leave,
+    );
     final first = _panels.firstOrNull?.room;
     if (first != null &&
         first.roomId != roomId &&
@@ -709,6 +781,7 @@ class _HomePageState extends State<HomePage> {
         onInbox: _openInbox,
         onSelectSpace: _selectSpace,
         onLeft: _leftRoom,
+        onOpenRoomSettings: _openRoomSettings,
         banner: EncryptionBanner(client: client, onTap: _openEncryption),
       );
 
@@ -745,6 +818,7 @@ class _HomePageState extends State<HomePage> {
     _PanelKind.search => searchPanelWidth,
     _PanelKind.inbox => inboxPanelWidth,
     _PanelKind.room => roomPanelWidth,
+    _PanelKind.settings => settingsPanelWidth,
   };
 
   Widget _panelBody(_Panel panel, Room? room) => switch (panel.kind) {
@@ -760,6 +834,7 @@ class _HomePageState extends State<HomePage> {
       onClose: _closePanels,
     ),
     _PanelKind.room => panel.room!.child,
+    _PanelKind.settings => _settingsPanel(panel),
   };
 
   /// The panels right of the chat: the top one shows, the rest stay alive
@@ -857,6 +932,9 @@ class _HomePageState extends State<HomePage> {
                       onSearch: () => _openSearch(room: room),
                       jumpTo: _jumpFor(room),
                       onShowPanel: inlineMembers ? _showRoomPanel : null,
+                      onOpenSettings: inlineMembers
+                          ? () => _openRoomSettings(room)
+                          : null,
                       openPanel: top?.room?.roomId == room.id
                           ? top!.room!.kind
                           : null,
@@ -947,7 +1025,7 @@ class _NoRoomSelected extends StatelessWidget {
   }
 }
 
-enum _PanelKind { members, search, inbox, room }
+enum _PanelKind { members, search, inbox, room, settings }
 
 /// One panel right of the chat.
 class _Panel {
@@ -956,10 +1034,19 @@ class _Panel {
   /// Set for [_PanelKind.room].
   final RoomPanel? room;
 
-  const _Panel(this.kind, [this.room]);
+  /// The room or space whose settings show, for [_PanelKind.settings].
+  final String? settingsRoomId;
+
+  const _Panel(this.kind, [this.room]) : settingsRoomId = null;
+
+  const _Panel.settings(String roomId)
+    : kind = _PanelKind.settings,
+      room = null,
+      settingsRoomId = roomId;
 
   /// Keeps each panel's state while others stack on top of it.
   String get id => switch (room) {
+    null when settingsRoomId != null => 'settings:$settingsRoomId',
     null => kind.name,
     final r => '${r.kind.name}:${r.roomId}:${r.threadRootId ?? ''}',
   };

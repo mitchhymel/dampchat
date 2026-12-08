@@ -15,6 +15,7 @@ import '../home/room_actions_sheet.dart';
 import '../settings/notification_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
+import '../widgets/side_panel.dart';
 import 'assign_role_page.dart';
 import 'member_colors.dart';
 import 'room_background.dart';
@@ -395,7 +396,14 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
     try {
       await room.leave();
       widget.onLeft();
-      if (mounted) Navigator.of(context).pop();
+      if (!mounted) return;
+      // As a side panel, close it; as a page, go back.
+      final panel = SidePanelScope.maybeOf(context);
+      if (panel != null) {
+        panel.onClose();
+      } else {
+        Navigator.of(context).pop();
+      }
     } catch (e) {
       if (mounted) _snack('Could not leave: ${_errorText(e)}');
     }
@@ -406,7 +414,8 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
     final c = DampColors.of(context);
     return Scaffold(
       backgroundColor: c.chat,
-      appBar: AppBar(
+      appBar: sidePanelAppBar(
+        context,
         backgroundColor: c.sidebar,
         title: Text(room.isSpace ? 'Space settings' : 'Room settings'),
       ),

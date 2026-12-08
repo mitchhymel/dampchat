@@ -15,6 +15,7 @@ Future<void> showRoomActionsSheet(
   Room room, {
   required VoidCallback onOpen,
   required VoidCallback onLeft,
+  VoidCallback? onOpenSettings,
 }) {
   final c = DampColors.of(context);
   return showModalBottomSheet<void>(
@@ -26,6 +27,7 @@ Future<void> showRoomActionsSheet(
       room: room,
       onOpen: onOpen,
       onLeft: onLeft,
+      onOpenSettings: onOpenSettings,
       // Used for dialogs, pages and snackbars once the sheet has closed.
       hostContext: context,
     ),
@@ -38,7 +40,12 @@ class _RoomActionsSheet extends StatefulWidget {
   final VoidCallback onLeft;
   final BuildContext hostContext;
 
+  /// Opens room settings somewhere else (e.g. a side panel). Null pushes
+  /// the settings page.
+  final VoidCallback? onOpenSettings;
+
   const _RoomActionsSheet({
+    this.onOpenSettings,
     required this.room,
     required this.onOpen,
     required this.onLeft,
@@ -112,6 +119,8 @@ class _RoomActionsSheetState extends State<_RoomActionsSheet> {
   void _openSettings() {
     final host = widget.hostContext;
     Navigator.pop(context);
+    final open = widget.onOpenSettings;
+    if (open != null) return open();
     Navigator.of(host).push(
       MaterialPageRoute(
         builder: (_) => RoomSettingsPage(room: room, onLeft: widget.onLeft),
