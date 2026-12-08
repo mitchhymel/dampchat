@@ -20,6 +20,7 @@ import '../shortcuts/quick_switcher.dart';
 import '../shortcuts/shortcuts_help.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/new_chat_dialog.dart';
+import '../widgets/side_panel.dart';
 import 'member_panel.dart';
 import 'room_list_panel.dart';
 import 'sidebar_prefs.dart';
@@ -50,7 +51,6 @@ class _HomePageState extends State<HomePage> {
   /// Null = Home.
   String? _spaceId;
   String? _roomId;
-  bool _membersOpen = false;
 
   /// Last room opened in each space (null key = Home), so switching back
   /// lands where the user left off.
@@ -63,13 +63,22 @@ class _HomePageState extends State<HomePage> {
   /// The last search from the room list, shown again next time.
   String _lastQuery = '';
 
-  /// Search or the inbox shows as a panel right of the chat on wide
-  /// layouts, so it stays while the user opens results one by one. The
-  /// right side holds one of search, the inbox or the member list.
-  bool _searchOpen = false;
+  /// What shows right of the chat on wide layouts: the member list,
+  /// search, the inbox, or a room's media, pins, threads or a thread. The
+  /// top entry shows; a thread opened from another panel stacks on it so
+  /// Back returns there (kept alive underneath).
+  final List<_Panel> _panels = [];
   String _searchSeed = '';
   final _searchKey = GlobalKey<SearchPageState>();
-  bool _inboxOpen = false;
+
+  /// A room panel to reopen in the next room (media, pins or threads
+  /// follow the user from room to room).
+  (RoomPanelKind, String?)? _reopenPanel;
+
+  _Panel? get _topPanel => _panels.lastOrNull;
+  bool _showing(_PanelKind kind) => _topPanel?.kind == kind;
+
+  bool get _membersOpen => _showing(_PanelKind.members);
 
   /// The open room's actions for keyboard shortcuts.
   final _roomKeys = RoomShortcutTarget();
@@ -198,7 +207,7 @@ class _HomePageState extends State<HomePage> {
     final query = room == null ? _lastQuery : roomSearchQuery(client, room);
     if (MediaQuery.sizeOf(context).width >= _wideWidth) {
       final panel = _searchKey.currentState;
-      if (_searchOpen && panel != null) {
+      if (_showing(_PanelKind.search) && panel != null) {
         // Already open: a room search swaps in that room's filter; a
         // global search keeps what's there.
         if (room != null) {
@@ -210,9 +219,9 @@ class _HomePageState extends State<HomePage> {
       }
       setState(() {
         _searchSeed = query;
-        _searchOpen = true;
-        _membersOpen = false;
-        _inboxOpen = false;
+        _panels
+          ..clear()
+          ..add(const _Panel(_PanelKind.search));
       });
       return;
     }
@@ -231,7 +240,65 @@ class _HomePageState extends State<HomePage> {
   void _closeSearch() {
     final panel = _searchKey.currentState;
     if (panel != null) _lastQuery = panel.query;
-    setState(() => _searchOpen = false);
+    _closePanels();
+  }
+
+  /// Closes everything right of the chat.
+  void _closePanels() {
+    if (_panels.isEmpty) return;
+    setState(_panels.clear);
+  }
+
+  /// Back from a stacked panel (a thread) to the one underneath.
+  void _popPanel() {
+    if (_panels.isEmpty) return;
+    setState(_panels.removeLast);
+  }
+
+  /// Opens [kind] as the only panel, or closes it if it's already on top.
+  void _togglePanel(_PanelKind kind) {
+    setState(() {
+      final open = _showing(kind);
+      _panels.clear();
+      if (!open) _panels.add(_Panel(kind));
+    });
+  }
+
+  /// A room asked to show media, pins, threads or a thread beside it.
+  /// Media, pins and threads toggle; a thread stacks on whatever is open
+  /// (replacing another thread) so Back returns to the list or search.
+  void _showRoomPanel(RoomPanel panel) {
+    final next = _Panel(_PanelKind.room, panel);
+    setState(() {
+      _reopenPanel = null;
+      final top = _topPanel?.room;
+      if (panel.kind != RoomPanelKind.thread) {
+        final open = top?.kind == panel.kind && top?.roomId == panel.roomId;
+        _panels.clear();
+        if (!open) _panels.add(next);
+        return;
+      }
+      if (top?.kind == RoomPanelKind.thread) {
+        if (top!.threadRootId == panel.threadRootId &&
+            top.roomId == panel.roomId) {
+          return;
+        }
+        _panels.removeLast();
+      }
+      _panels.add(next);
+    });
+  }
+
+  /// Drops panels that belong to another room than [roomId]. If the room
+  /// changed under media, pins or threads, the new room opens its own.
+  void _dropPanelsOfOtherRooms(String? roomId) {
+    final first = _panels.firstOrNull?.room;
+    if (first != null &&
+        first.roomId != roomId &&
+        first.kind != RoomPanelKind.thread) {
+      _reopenPanel = (first.kind, roomId);
+    }
+    _panels.removeWhere((p) => p.room != null && p.room!.roomId != roomId);
   }
 
   Widget _searchPanel() => SizedBox(
@@ -249,13 +316,7 @@ class _HomePageState extends State<HomePage> {
   /// full screen otherwise.
   Future<void> _openInbox() async {
     if (MediaQuery.sizeOf(context).width >= _wideWidth) {
-      setState(() {
-        _inboxOpen = !_inboxOpen;
-        if (_inboxOpen) {
-          _membersOpen = false;
-          _searchOpen = false;
-        }
-      });
+      _togglePanel(_PanelKind.inbox);
       return;
     }
     final item = await openInbox(context, client);
@@ -678,11 +739,70 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildWide(Room? room, bool inlineMembers, double windowWidth) {
+  /// Width of [panel] beside the chat.
+  static double _panelWidth(_Panel panel) => switch (panel.kind) {
+    _PanelKind.members => memberPanelWidth,
+    _PanelKind.search => searchPanelWidth,
+    _PanelKind.inbox => inboxPanelWidth,
+    _PanelKind.room => roomPanelWidth,
+  };
+
+  Widget _panelBody(_Panel panel, Room? room) => switch (panel.kind) {
+    _PanelKind.members => MemberPanel(
+      room: room!,
+      onOpenRoom: _openRoomById,
+      onClose: _closePanels,
+    ),
+    _PanelKind.search => _searchPanel(),
+    _PanelKind.inbox => InboxPage(
+      client: client,
+      onOpen: _openInboxItem,
+      onClose: _closePanels,
+    ),
+    _PanelKind.room => panel.room!.child,
+  };
+
+  /// The panels right of the chat: the top one shows, the rest stay alive
+  /// underneath so Back returns to them as they were.
+  Widget _rightPanels(List<_Panel> panels, Room? room) {
     final c = DampColors.of(context);
-    // Narrower windows open search and the inbox as full pages instead.
-    final searchShown = _searchOpen && inlineMembers;
-    final inboxShown = _inboxOpen && inlineMembers && !searchShown;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        VerticalDivider(width: 1, color: c.divider),
+        SizedBox(
+          width: _panelWidth(panels.last),
+          child: IndexedStack(
+            index: panels.length - 1,
+            sizing: StackFit.expand,
+            children: [
+              for (var i = 0; i < panels.length; i++)
+                SidePanelScope(
+                  key: ValueKey(panels[i].id),
+                  onClose: panels[i].kind == _PanelKind.search
+                      ? _closeSearch
+                      : _closePanels,
+                  onBack: i == 0 ? null : _popPanel,
+                  child: SidePanelEscape(child: _panelBody(panels[i], room)),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWide(Room? room, bool inlineMembers, double windowWidth) {
+    // Narrower windows open these as full pages (members in a drawer).
+    _dropPanelsOfOtherRooms(room?.id);
+    final panels = inlineMembers
+        ? _panels
+              .where((p) => p.kind != _PanelKind.members || room != null)
+              .toList()
+        : const <_Panel>[];
+    final top = panels.lastOrNull;
+    final reserved = top == null ? 0.0 : _panelWidth(top) + 1;
+    final reopen = _reopenPanel;
     return Scaffold(
       key: _scaffoldKey,
       // Members open from the room header's overflow menu, not a swipe.
@@ -704,11 +824,7 @@ class _HomePageState extends State<HomePage> {
               final collapsed = SidebarPrefs.collapsed.value;
               final maxWidth = SidebarPrefs.maxFor(
                 windowWidth,
-                reserved: searchShown
-                    ? searchPanelWidth + 1
-                    : inboxShown
-                    ? inboxPanelWidth + 1
-                    : 0,
+                reserved: reserved,
               );
               final width = collapsed
                   ? SidebarPrefs.railWidth
@@ -740,41 +856,21 @@ class _HomePageState extends State<HomePage> {
                       onOpenRoom: _openRoomById,
                       onSearch: () => _openSearch(room: room),
                       jumpTo: _jumpFor(room),
-                      membersShown:
-                          inlineMembers &&
-                          _membersOpen &&
-                          !searchShown &&
-                          !inboxShown,
+                      onShowPanel: inlineMembers ? _showRoomPanel : null,
+                      openPanel: top?.room?.roomId == room.id
+                          ? top!.room!.kind
+                          : null,
+                      initialPanel: inlineMembers && reopen?.$2 == room.id
+                          ? reopen!.$1
+                          : null,
+                      membersShown: inlineMembers && _membersOpen,
                       onToggleMembers: inlineMembers
-                          ? () => setState(() {
-                              _membersOpen =
-                                  searchShown || inboxShown || !_membersOpen;
-                              if (_membersOpen) {
-                                _searchOpen = false;
-                                _inboxOpen = false;
-                              }
-                            })
+                          ? () => _togglePanel(_PanelKind.members)
                           : () => _scaffoldKey.currentState?.openEndDrawer(),
                     ),
                   ),
           ),
-          if (searchShown) ...[
-            VerticalDivider(width: 1, color: c.divider),
-            _searchPanel(),
-          ] else if (inboxShown) ...[
-            VerticalDivider(width: 1, color: c.divider),
-            SizedBox(
-              width: inboxPanelWidth,
-              child: InboxPage(
-                client: client,
-                onOpen: _openInboxItem,
-                onClose: () => setState(() => _inboxOpen = false),
-              ),
-            ),
-          ] else if (room != null && inlineMembers && _membersOpen) ...[
-            VerticalDivider(width: 1, color: c.divider),
-            MemberPanel(room: room, onOpenRoom: _openRoomById),
-          ],
+          if (panels.isNotEmpty) _rightPanels(panels, room),
         ],
       ),
     );
@@ -849,4 +945,22 @@ class _NoRoomSelected extends StatelessWidget {
       ),
     );
   }
+}
+
+enum _PanelKind { members, search, inbox, room }
+
+/// One panel right of the chat.
+class _Panel {
+  final _PanelKind kind;
+
+  /// Set for [_PanelKind.room].
+  final RoomPanel? room;
+
+  const _Panel(this.kind, [this.room]);
+
+  /// Keeps each panel's state while others stack on top of it.
+  String get id => switch (room) {
+    null => kind.name,
+    final r => '${r.kind.name}:${r.roomId}:${r.threadRootId ?? ''}',
+  };
 }

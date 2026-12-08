@@ -5,6 +5,7 @@ import '../formatting/formatted_body.dart';
 import '../media/message_media.dart';
 import '../rooms/member_colors.dart';
 import '../theme/dampchat_theme.dart';
+import '../widgets/side_panel.dart';
 import '../widgets/mxc_avatar.dart';
 import 'message_text.dart';
 
@@ -58,9 +59,11 @@ class _PinnedMessagesPageState extends State<PinnedMessagesPage> {
     final c = DampColors.of(context);
     return Scaffold(
       backgroundColor: c.chat,
-      appBar: AppBar(
+      appBar: sidePanelAppBar(
+        context,
         backgroundColor: c.chat,
         title: const Text('Pinned messages'),
+        closeTooltip: 'Close pinned messages',
       ),
       // Rebuild when the pins change.
       body: StreamBuilder(
@@ -96,7 +99,10 @@ class _PinnedMessagesPageState extends State<PinnedMessagesPage> {
                 onTap: snap.data == null
                     ? null
                     : () {
-                        Navigator.pop(context);
+                        // As a panel it stays open while the chat scrolls.
+                        if (!SidePanelScope.isPanel(context)) {
+                          Navigator.pop(context);
+                        }
                         widget.onJumpTo(ids[i]);
                       },
                 onUnpin: !canUnpin

@@ -13,6 +13,7 @@ import '../settings/appearance_settings.dart';
 import '../rooms/room_background.dart';
 import '../rooms/member_colors.dart';
 import '../theme/dampchat_theme.dart';
+import '../widgets/side_panel.dart';
 import '../widgets/message_input.dart';
 import '../widgets/mxc_avatar.dart';
 import 'message_editing.dart';
@@ -300,8 +301,10 @@ class _ThreadsPageState extends State<ThreadsPage> {
     final threads = _threads();
     return Scaffold(
       backgroundColor: c.chat,
-      appBar: AppBar(
+      appBar: sidePanelAppBar(
+        context,
         backgroundColor: c.chat,
+        closeTooltip: 'Close threads',
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -548,6 +551,18 @@ class _ThreadPageState extends State<ThreadPage> {
   }
 
   @override
+  void didUpdateWidget(ThreadPage old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.updates, widget.updates)) {
+      old.updates.removeListener(_refresh);
+      widget.updates.addListener(_refresh);
+    }
+    // The room reloaded its timeline (e.g. jumped to an old message while
+    // this thread stays open beside it): fetch the replies into the new one.
+    if (!identical(old.timeline, widget.timeline)) _load();
+  }
+
+  @override
   void dispose() {
     widget.updates.removeListener(_refresh);
     _typing.dispose();
@@ -657,8 +672,10 @@ class _ThreadPageState extends State<ThreadPage> {
 
     return Scaffold(
       backgroundColor: c.chat,
-      appBar: AppBar(
+      appBar: sidePanelAppBar(
+        context,
         backgroundColor: c.chat,
+        closeTooltip: 'Close thread',
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../theme/dampchat_theme.dart';
+import '../widgets/side_panel.dart';
 import 'audio_player.dart';
 import 'media_cache.dart';
 import 'media_info.dart';
@@ -153,7 +154,8 @@ class _RoomMediaPageState extends State<RoomMediaPage> {
   void _showInChat(Event e) {
     final jump = widget.onJumpTo;
     if (jump == null) return;
-    Navigator.of(context).pop();
+    // As a panel it stays open while the chat scrolls.
+    if (!SidePanelScope.isPanel(context)) Navigator.of(context).pop();
     jump(e.eventId);
   }
 
@@ -164,13 +166,17 @@ class _RoomMediaPageState extends State<RoomMediaPage> {
       length: 3,
       child: Scaffold(
         backgroundColor: c.chat,
-        appBar: AppBar(
+        appBar: sidePanelAppBar(
+          context,
           backgroundColor: c.chat,
           title: const Text('Media'),
+          closeTooltip: 'Close media',
           bottom: TabBar(
             labelColor: c.text,
             unselectedLabelColor: c.muted,
             indicatorColor: c.accent,
+            // Fits "Photos & videos" in the narrow side panel.
+            labelPadding: const EdgeInsets.symmetric(horizontal: 8),
             tabs: const [
               Tab(text: 'Photos & videos'),
               Tab(text: 'Audio'),
