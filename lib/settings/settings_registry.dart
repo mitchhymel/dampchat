@@ -427,6 +427,14 @@ final List<SettingEntry> settingEntries = [
     description: 'Tint message cards with the color a space gave a member',
     keywords: ['tint', 'member color', 'role color', 'colour', 'cards'],
   ),
+  const SettingEntry(
+    id: 'appearance.card-width',
+    section: 'appearance',
+    group: 'Messages',
+    title: 'Card width',
+    description: 'How much of the chat width each message card takes',
+    keywords: ['cards', 'wide', 'narrow', 'percent', 'bubble', 'size'],
+  ),
 
   // ── Reactions ──
   const SettingEntry(

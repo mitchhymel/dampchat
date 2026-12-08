@@ -137,8 +137,9 @@ rooms.
   be turned off in Settings > Media, and website previews separately for
   encrypted rooms.
 - **Message styles**: Flat or Cards, from Settings > Appearance or the room
-  menu, and a Comfortable or Compact room list. Cards take about 80% of the
-  width: other people's on the left, yours on the right.
+  menu, and a Comfortable or Compact room list. Cards take 80% of the width
+  by default (adjustable from 50% to 100% in Settings > Appearance): other
+  people's on the left, yours on the right with the name next to your avatar.
 - **Remove** your own messages (or others', as a moderator), copy text, and
   jump to the latest message.
 

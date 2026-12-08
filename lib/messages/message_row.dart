@@ -234,11 +234,8 @@ class _MessageRowState extends State<MessageRow> {
   /// Width of the chat-coloured ring around the avatar in Cards style.
   static const _cardRing = 2.0;
 
-  /// How much of the list's width a message takes in Cards style.
-  static const _cardWidth = 0.8;
-
   /// Cards style: no avatar column. Name and time sit next to the avatar,
-  /// and the message takes [_cardWidth] of the width underneath, the avatar
+  /// and the message takes [AppearancePrefs.cardWidth] of the width underneath, the avatar
   /// overlapping the top corner of its card. Other people's messages sit on
   /// the left with the avatar at the card's top left; the user's own sit
   /// on the right, mirrored, with the avatar at the top right.
@@ -355,17 +352,21 @@ class _MessageRowState extends State<MessageRow> {
           ),
       ],
     );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // Room beside the card for the hover toolbar? Read when the toolbar
-        // is shown, which is always after this layout.
-        _toolbarBesideCard =
-            constraints.maxWidth * (1 - _cardWidth) >= _toolbarRoom;
-        return Align(
-          alignment: side,
-          child: FractionallySizedBox(widthFactor: _cardWidth, child: message),
-        );
-      },
+    return ValueListenableBuilder<double>(
+      valueListenable: AppearancePrefs.cardWidth,
+      child: message,
+      builder: (context, cardWidth, message) => LayoutBuilder(
+        builder: (context, constraints) {
+          // Room beside the card for the hover toolbar? Read when the
+          // toolbar is shown, which is always after this layout.
+          _toolbarBesideCard =
+              constraints.maxWidth * (1 - cardWidth) >= _toolbarRoom;
+          return Align(
+            alignment: side,
+            child: FractionallySizedBox(widthFactor: cardWidth, child: message),
+          );
+        },
+      ),
     );
   }
 
@@ -555,38 +556,47 @@ class _MessageRowState extends State<MessageRow> {
         ? EdgeInsets.fromLTRB(16, startsGroup ? 12 : 2, 16, 2)
         : EdgeInsets.fromLTRB(16, startsGroup ? 12 : 1, 16, 1);
 
+    final senderName = Flexible(
+      child: _openSender(
+        Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: nameColor(context, event.room, event.senderId, name),
+            fontWeight: FontWeight.w600,
+            fontSize: 15,
+          ),
+        ),
+      ),
+    );
+    final time = Text(
+      _headerTime(context, ts),
+      style: TextStyle(color: c.muted, fontSize: 12),
+    );
+    final pin = Tooltip(
+      message: 'Pinned',
+      child: Icon(Icons.push_pin, size: 13, color: c.muted),
+    );
+    // Own messages sit on the right with the avatar at the top right, so the
+    // header is mirrored too: pin, time, then the name next to the avatar.
     final header = Row(
       mainAxisAlignment: own ? MainAxisAlignment.end : MainAxisAlignment.start,
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
-      children: [
-        Flexible(
-          child: _openSender(
-            Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: nameColor(context, event.room, event.senderId, name),
-                fontWeight: FontWeight.w600,
-                fontSize: 15,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          _headerTime(context, ts),
-          style: TextStyle(color: c.muted, fontSize: 12),
-        ),
-        if (pinned) ...[
-          const SizedBox(width: 6),
-          Tooltip(
-            message: 'Pinned',
-            child: Icon(Icons.push_pin, size: 13, color: c.muted),
-          ),
-        ],
-      ],
+      children: own
+          ? [
+              if (pinned) ...[pin, const SizedBox(width: 6)],
+              time,
+              const SizedBox(width: 8),
+              senderName,
+            ]
+          : [
+              senderName,
+              const SizedBox(width: 8),
+              time,
+              if (pinned) ...[const SizedBox(width: 6), pin],
+            ],
     );
 
     final content = card
