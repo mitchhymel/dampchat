@@ -91,9 +91,12 @@ rooms.
 - **Media**: send photos, videos and files from the attach button, by
   dragging files onto a room or thread (Windows, web, Android), or by
   pasting them (an image, or files copied in Explorer on Windows; any file
-  or screenshot on web). Before anything is sent, a preview shows each
-  file (image thumbnail, video first frame, name and size) so you can
-  remove some, add more, write a caption, and send or cancel.
+  or screenshot on web). Like Discord, attached files wait above the
+  composer as thumbnails (image, video first frame, or file name and size)
+  with an X to remove each and a + to add more; the composer works as
+  usual (formatting, mentions, emoji), and Send sends the files with your
+  text as the first file's caption. In Cards style a caption shows in a
+  card above its media.
   Attachments show an upload progress bar while they're sent. Images, GIFs and videos show inline, with a zoomable image
   viewer and a video player. GIF links show as GIFs, with tap to play or
   pause.

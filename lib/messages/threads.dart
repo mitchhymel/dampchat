@@ -9,6 +9,7 @@ import '../home/room_preview.dart';
 import '../media/attachment_sender.dart';
 import '../media/file_drop.dart';
 import '../media/gif_picker.dart';
+import '../media/pending_attachments.dart';
 import '../settings/appearance_settings.dart';
 import '../rooms/room_background.dart';
 import '../rooms/member_colors.dart';
@@ -504,6 +505,12 @@ class ThreadPage extends StatefulWidget {
 class _ThreadPageState extends State<ThreadPage> {
   final _input = MarkdownEditingController();
   final _focus = FocusNode();
+
+  /// Files attached to the message being written, shown above the
+  /// composer until sent with it.
+  late final _pending = PendingAttachments(
+    uploadLimit: () async => (await room.client.getConfig()).mUploadSize,
+  );
   final _scroll = ScrollController();
   final _jumper = MessageJumper();
   Event? _replyTo;
@@ -568,6 +575,7 @@ class _ThreadPageState extends State<ThreadPage> {
     _typing.dispose();
     _highlightTimer?.cancel();
     _input.dispose();
+    _pending.dispose();
     _focus.dispose();
     _scroll.dispose();
     super.dispose();
@@ -577,10 +585,37 @@ class _ThreadPageState extends State<ThreadPage> {
     if (mounted) setState(() {});
   }
 
+  /// Adds dropped, pasted or picked files to the message being written.
+  Future<void> _attachFiles(List<AttachmentSource> files) async {
+    if (files.isEmpty || !mounted) return;
+    _pending.add(files);
+    _focus.requestFocus();
+  }
+
+  Future<void> _pickFiles(AttachmentKind kind) async {
+    final picked = await pickAttachments(context, kind);
+    await _attachFiles(picked);
+  }
+
   void _send() {
     final text = _input.text.trimRight().replaceFirst(RegExp(r'^(\s*\n)+'), '');
     if (_edit.active) {
       if (_edit.save(text, timeline)) setState(() {});
+      return;
+    }
+    if (_pending.isNotEmpty) {
+      // Files go first-file-captioned with the text, like one message
+      // with attachments.
+      sendAttachments(
+        ScaffoldMessenger.of(context),
+        room,
+        _pending.take(),
+        target: _target(),
+        caption: text,
+      );
+      _input.clear();
+      setState(() => _replyTo = null);
+      if (_scroll.hasClients) _scroll.jumpTo(0);
       return;
     }
     if (text.trim().isEmpty) return;
@@ -663,12 +698,7 @@ class _ThreadPageState extends State<ThreadPage> {
     final editing = _edit.event;
     final sendFiles = editing != null || !room.canSendDefaultMessages
         ? null
-        : (List<AttachmentSource> files) => confirmAndSendAttachments(
-            context,
-            room,
-            files,
-            target: _target(),
-          );
+        : _attachFiles;
 
     return Scaffold(
       backgroundColor: c.chat,
@@ -775,14 +805,7 @@ class _ThreadPageState extends State<ThreadPage> {
                     : _replyTo == null
                     ? null
                     : () => setState(() => _replyTo = null),
-                onAttach: editing != null
-                    ? null
-                    : (kind) => pickAndSendAttachments(
-                        context,
-                        room,
-                        kind,
-                        target: _target(),
-                      ),
+                onAttach: editing != null ? null : _pickFiles,
                 onGif: editing != null
                     ? null
                     : (gif) async {
@@ -806,6 +829,7 @@ class _ThreadPageState extends State<ThreadPage> {
                         target: _target(),
                       ),
                 onFiles: sendFiles,
+                attachments: editing != null ? null : _pending,
               ),
           ],
         ),

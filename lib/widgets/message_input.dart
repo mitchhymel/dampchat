@@ -12,6 +12,7 @@ import '../media/attachment_sender.dart';
 import '../media/clipboard_files.dart';
 import '../media/clipboard_image.dart';
 import '../media/gif_picker.dart';
+import '../media/pending_attachments.dart';
 import '../messages/emoji_picker.dart';
 import '../theme/dampchat_theme.dart';
 import 'mention_suggestions.dart';
@@ -26,15 +27,15 @@ class MessageInput extends StatefulWidget {
   final VoidCallback onSend;
   final String hint;
 
-  /// Opens a picker of the given kind and sends what's picked. Null hides
-  /// the attach button.
+  /// Opens a picker of the given kind and attaches what's picked to the
+  /// message being written. Null hides the attach button.
   final void Function(AttachmentKind kind)? onAttach;
 
   /// Sends an image the keyboard inserted (Android GIF and sticker
   /// keyboards) or that was pasted (iOS, Windows). Null turns both off.
   final Future<void> Function(Uint8List bytes, String name)? onImage;
 
-  /// Sends files pasted into the composer (copied in Explorer on Windows,
+  /// Attaches files pasted into the composer (copied in Explorer on Windows,
   /// or any file or screenshot pasted in the browser). Null turns file
   /// paste off.
   final Future<void> Function(List<AttachmentSource> files)? onFiles;
@@ -45,6 +46,10 @@ class MessageInput extends StatefulWidget {
 
   /// Shown above the text, e.g. who's being replied to.
   final Widget? header;
+
+  /// Files attached to the message being written, shown as thumbnails
+  /// above the text. Send sends them with the text as their caption.
+  final PendingAttachments? attachments;
 
   /// Lets the room focus the text field (after choosing Reply). The input
   /// makes its own when null.
@@ -73,6 +78,7 @@ class MessageInput extends StatefulWidget {
     this.onFiles,
     this.onGif,
     this.header,
+    this.attachments,
     this.focusNode,
     this.onEscape,
     this.room,
@@ -676,6 +682,17 @@ class _MessageInputState extends State<MessageInput> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ?widget.header,
+              if (widget.attachments case final pending?)
+                TextFieldTapRegion(
+                  child: ExcludeFocus(
+                    child: PendingAttachmentStrip(
+                      pending: pending,
+                      onAddMore: widget.onAttach == null
+                          ? null
+                          : () => widget.onAttach!(AttachmentKind.file),
+                    ),
+                  ),
+                ),
               if (_mentions.isNotEmpty && widget.room != null)
                 TextFieldTapRegion(
                   child: ExcludeFocus(

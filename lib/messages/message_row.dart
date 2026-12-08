@@ -12,6 +12,7 @@ import '../media/gif_links.dart';
 import '../media/link_preview_card.dart';
 import '../media/link_previews.dart';
 import '../media/linked_gif.dart';
+import '../media/media_info.dart';
 import '../media/message_media.dart';
 import '../media/music_card.dart';
 import '../media/music_links.dart';
@@ -478,7 +479,8 @@ class _MessageRowState extends State<MessageRow> {
         ),
     ];
 
-    // Cards style: only the text goes in the card. Avatar, name, media,
+    // Cards style: only the text (or a media caption) goes in the card.
+    // Avatar, name, media,
     // GIFs, link previews, reactions and threads stay outside it. No time
     // appears on hover: adding it inside the card reflowed the text.
     Widget inCard(Widget text) => _MessageCard(
@@ -494,6 +496,12 @@ class _MessageRowState extends State<MessageRow> {
       ),
     );
     final textInCard = card && !media;
+    // A caption sent with an image, video or file goes in a card too.
+    final captionInCard =
+        card &&
+        media &&
+        display.type != EventTypes.Encrypted &&
+        display.mediaCaption != null;
     // A message that's just a GIF link shows the GIF alone, with no card.
     final gifOnly = textInCard && _isGifOnly(display);
     // Nothing but a few emoji: shown big with no card, like a sticker.
@@ -511,7 +519,14 @@ class _MessageRowState extends State<MessageRow> {
             alignment: own ? Alignment.centerRight : Alignment.centerLeft,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
-              child: MessageMedia(event: display),
+              child: MessageMedia(
+                event: display,
+                selectable: !touchFirst,
+                // Cards style puts a caption in a card, like a text
+                // message, with the media under it.
+                wrapCaption: card ? inCard : null,
+                alignEnd: own,
+              ),
             ),
           )
         : bigEmoji
@@ -591,8 +606,10 @@ class _MessageRowState extends State<MessageRow> {
             replyId: replyId,
             header: header,
             body: body,
-            trailing: textInCard && !bigEmoji ? const [] : trailing,
-            overlapCard: textInCard && !gifOnly && !bigEmoji,
+            trailing: (textInCard && !bigEmoji) || captionInCard
+                ? const []
+                : trailing,
+            overlapCard: (textInCard && !gifOnly && !bigEmoji) || captionInCard,
             thread: thread,
             own: own,
           )
