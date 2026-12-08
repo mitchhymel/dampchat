@@ -310,7 +310,11 @@ class _HomePageState extends State<HomePage> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) =>
-            RoomSettingsPage(room: room, onLeft: () => _leftSettingsRoom(room)),
+            RoomSettingsPage(
+            room: room,
+            onLeft: () => _leftSettingsRoom(room),
+            onOpenRoom: _openRoomById,
+          ),
       ),
     );
   }
@@ -330,7 +334,11 @@ class _HomePageState extends State<HomePage> {
     if (room == null) return const SizedBox.shrink();
     return SidePanelNavigator(
       page: (_) =>
-          RoomSettingsPage(room: room, onLeft: () => _leftSettingsRoom(room)),
+          RoomSettingsPage(
+            room: room,
+            onLeft: () => _leftSettingsRoom(room),
+            onOpenRoom: _openRoomById,
+          ),
     );
   }
 

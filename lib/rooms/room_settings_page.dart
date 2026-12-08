@@ -12,6 +12,7 @@ import '../calls/rtc_membership.dart';
 import '../emotes/image_pack_page.dart';
 import '../emotes/image_packs.dart';
 import '../home/room_actions_sheet.dart';
+import '../messages/user_sheet.dart';
 import '../settings/notification_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
@@ -35,7 +36,16 @@ class RoomSettingsPage extends StatefulWidget {
   /// Called after the user leaves the room from here.
   final VoidCallback onLeft;
 
-  const RoomSettingsPage({required this.room, required this.onLeft, super.key});
+  /// Opens a room by ID, for "Send message" on a member's profile sheet.
+  /// Without it that action is hidden.
+  final ValueChanged<String>? onOpenRoom;
+
+  const RoomSettingsPage({
+    required this.room,
+    required this.onLeft,
+    this.onOpenRoom,
+    super.key,
+  });
 
   @override
   State<RoomSettingsPage> createState() => _RoomSettingsPageState();
@@ -1032,6 +1042,14 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
                     !owners.contains(entry.key) &&
                     (entry.key == client.userID || entry.value < own);
                 return ListTile(
+                  // Opens their profile: info plus whatever moderation
+                  // (change role, remove, ban) your power level allows.
+                  onTap: () => showUserSheet(
+                    context,
+                    room: room,
+                    userId: entry.key,
+                    onOpenRoom: widget.onOpenRoom,
+                  ),
                   leading: MxcAvatar(
                     client: client,
                     mxc: user.avatarUrl,

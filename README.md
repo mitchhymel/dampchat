@@ -72,9 +72,11 @@ rooms.
   settings. Every member sees those names in that color in the space and
   every room in it, and in Cards style their message cards can be tinted
   too (a per-device switch).
-- **User profile sheet** from any avatar or name: send a message, mention,
-  copy user ID, verify, ignore, and for moderators change role, ban or
-  unban, and remove their recent messages.
+- **User profile sheet** from any avatar or name, the member list, or the
+  members listed under Roles & permissions in room and space settings: send
+  a message, mention, copy user ID, verify, ignore, and for moderators change
+  role, remove from the room or space, ban or unban, and remove their recent
+  messages. Only actions your power level allows are shown.
 
 ### Messages
 
