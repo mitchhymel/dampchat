@@ -6,15 +6,16 @@ import 'package:matrix/matrix.dart';
 import '../media/copy_image.dart';
 import '../theme/dampchat_theme.dart';
 import 'message_row.dart';
+import 'message_source.dart';
 import 'message_text.dart';
 import 'pinned_messages.dart';
 import 'quick_reaction.dart';
 import 'reactions.dart';
 import 'recent_emoji.dart';
 
-/// The sheet a long press (or right-click) on a message opens: the user's
-/// most used emoji to react with, then reply, edit, reply in thread, copy text,
-/// copy image, pin and remove.
+/// The sheet a long press (or right-click) on a message opens: who sent it
+/// and exactly when, the user's most used emoji to react with, then reply,
+/// edit, reply in thread, copy text, copy image, pin, view source and remove.
 Future<void> showMessageActions(
   BuildContext context,
   Event event,
@@ -142,6 +143,12 @@ class _MessageActionsSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            MessageInfoHeader(
+              event: event,
+              scope: scope,
+              onOpenSender: () =>
+                  _closeThen(context, (host) => scope.showSender(host, event)),
+            ),
             if (canReact)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
@@ -219,6 +226,12 @@ class _MessageActionsSheet extends StatelessWidget {
                 pinned ? 'Unpin' : 'Pin',
                 () => _closeThen(context, (host) => togglePinned(host, event)),
               ),
+            tile(
+              Icons.code,
+              'View source',
+              () =>
+                  _closeThen(context, (host) => showMessageSource(host, event)),
+            ),
             if (event.canRedact)
               tile(
                 Icons.delete_outline,

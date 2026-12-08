@@ -114,6 +114,11 @@ rooms.
   image viewer's copy button puts the picture on the system clipboard. GIFs
   stay animated where the platform allows (Windows, Android, iOS); web and
   Linux copy a still image.
+- **Message info and source**: the message menu (right-click or long press)
+  shows who sent the message (name and Matrix ID) and the exact date and
+  time it was sent (and edited). **View source** shows the event JSON, with
+  the decrypted and the original encrypted event in separate tabs for
+  encrypted messages, each with a Copy button.
 - **GIF search** in the composer through KLIPY.
 - **Reactions** with an emoji picker and recent emoji, **replies**,
   **pinned messages**, and **threads** (create, reply and view).
