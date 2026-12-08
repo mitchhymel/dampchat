@@ -3,6 +3,7 @@ import 'package:matrix/matrix.dart';
 
 import '../emotes/image_packs.dart';
 import '../formatting/formatted_body.dart';
+import '../settings/emote_size_prefs.dart';
 import '../theme/dampchat_theme.dart';
 import 'emoji_picker.dart';
 import 'recent_emoji.dart';
@@ -246,11 +247,14 @@ class _ReactionChip extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (key.startsWith('mxc://'))
-                  InlineMxcImage(
-                    client: client,
-                    mxc: Uri.parse(key),
-                    height: 18,
-                    alt: key,
+                  ValueListenableBuilder<double>(
+                    valueListenable: EmoteSizePrefs.reaction,
+                    builder: (context, height, _) => InlineMxcImage(
+                      client: client,
+                      mxc: Uri.parse(key),
+                      height: height,
+                      alt: key,
+                    ),
                   )
                 else
                   ConstrainedBox(

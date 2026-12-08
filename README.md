@@ -122,6 +122,10 @@ rooms.
 - **Emoji picker size**: Settings > Reactions sets how many custom emoji and
   how many system emoji fit in a row of the picker (3 to 12 each), so
   detailed custom emoji can be bigger. Cells stay square.
+- **Custom emoji size**: Settings > Reactions has a slider for how big
+  custom emoji show inside message text (16 to 128 px, or "Match text size"
+  to follow Appearance > Text size), independent of the text around them,
+  and a second slider for custom emoji in reaction chips under messages.
 - **Read receipts** ("seen by" avatars) and **typing indicators**, each of
   which you can turn off in Settings > Privacy.
 - **Link previews** that play in the app: Spotify, Apple Music and YouTube
