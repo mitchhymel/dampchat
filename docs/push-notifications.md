@@ -7,7 +7,7 @@
 | Android | Local notifications from sync | **Firebase** (needs Sygnal) or **UnifiedPush** (ntfy, Sunup…), user's choice |
 | Windows | Toast notifications from sync | Not yet (no remote push on Windows) |
 | Web | Browser notifications while the tab is open | Not yet (needs Web Push, see below) |
-| iOS | Local notifications from sync | Firebase + APNs (app side done; needs the Apple steps below) |
+| iOS | Local notifications from sync | APNs through Sygnal + a notification extension (TestFlight builds; see below) |
 
 Notifications are decided by the account's **Matrix push rules**, which
 Settings › Notifications edits (they're shared with Element, FluffyChat etc.).
@@ -88,50 +88,67 @@ Any other always-on HTTPS host works too with the same `sygnal.yaml`.
 
 ### 4. iOS
 
+iOS doesn't go through Firebase for the push itself (Firebase only hands
+the app its APNs token): Sygnal sends straight to Apple, app id
+`com.dampchat.dampchat.ios.apns`. How a push travels: homeserver → Sygnal
+(holds the APNs `.p8` key) → APNs → the **notification service extension**
+(`ios/NotificationService`) → notification.
+
+Why: iOS only reliably shows a push that carries a visible alert. Waking
+the app in the background to decrypt and show it (what Android does) is
+throttled by iOS and never happens after the app was swiped away. So every
+message push is an alert with `mutable-content` (set by the pusher's
+`default_payload`, `lib/notifications/push/pushers.dart`); iOS runs the
+extension first, which fetches the event from the homeserver and writes
+room, sender and text. Pushes that only update the badge (a room was read
+somewhere) carry no alert, so they stay silent; Firebase can't do that,
+which is why iOS uses Sygnal's APNs pushkin.
+
+- The extension can't decrypt (the keys live in the app), so encrypted
+  messages say "Encrypted message" with room and sender. When the app
+  opens, its own decrypted notification for the room replaces the push
+  one, and reading the room clears both.
+- The app gives the extension the homeserver, access token and the "Show
+  message content" setting through a shared keychain group
+  (`ios/Shared/PushCredentials.swift`, `keychain-access-groups` in both
+  entitlements files), updated at every start and resume.
+- Taps open the room (`AppDelegate.swift`, channel `dampchat/push`).
+- Encrypted rooms on "mentions only": the server can't see mentions in
+  encrypted messages, so with "Group messages" on, iOS shows every
+  encrypted message there (Android re-checks after decrypting).
+
 Already in the repo:
 - `ios/Runner/Runner.entitlements` with `aps-environment` (the Push
   Notifications capability), set as the Runner target's entitlements.
-- Background modes `remote-notification` and `fetch` in `Info.plist`.
+- The `NotificationService` extension target, embedded in the app.
 - A **Copy Firebase config** build phase that copies
   `ios/Runner/GoogleService-Info.plist` into the app when the file exists.
   The plist is gitignored like `google-services.json`; without it the app
   still builds and push is just off.
-- `AppDelegate.swift` sets the notification center delegate and registers
-  for remote notifications at launch. The Dart side asks for permission,
-  waits for the APNs token, gets the FCM token and registers a pusher with
-  app id `com.dampchat.dampchat.ios` (Sygnal config has it).
 - Settings › Notifications › Background push shows Firebase only on iOS
   (no UnifiedPush choice).
 
-Without a Mac: GitHub Actions builds the signed app and uploads it to
-TestFlight. See `docs/releases.md` > iOS for the secrets; the APNs key
-upload to Firebase (step 2 below) is still needed.
+Owner setup (once, no Mac needed):
+1. developer.apple.com › Certificates, IDs & Profiles › Keys: a key with
+   **Apple Push Notifications service (APNs)**. Keep the `.p8` (Apple
+   lets you download it once), its Key ID and your Team ID. The key
+   already uploaded to Firebase works.
+2. Deploy Sygnal with it (adds the `com.dampchat.dampchat.ios.apns` app;
+   the old Firebase iOS app stays for installs that haven't updated):
 
-With a Mac and the Apple Developer account:
-1. developer.apple.com › Certificates, IDs & Profiles › Keys: create a key
-   with **Apple Push Notifications service (APNs)**, download the `.p8`, note
-   its Key ID and your Team ID.
-2. Firebase console › Project settings › Cloud Messaging › Apple app
-   configuration (iOS app `com.dampchat.dampchat`): upload the `.p8` with
-   the Key ID and Team ID.
-3. Identifiers › `com.dampchat.dampchat`: make sure Push Notifications is
-   enabled (Xcode's automatic signing does this when the entitlement is
-   present).
-4. Open `ios/Runner.xcworkspace` in Xcode, Runner › Signing & Capabilities:
-   pick your team. Push Notifications and Background Modes should already
-   show up.
-5. Run on a real iPhone (the simulator gets no APNs token):
+        cd deploy\sygnal
+        .\deploy-cloud-run.ps1 -ProjectId <firebase-project-id> -KeyFile <path-to-key.json> -ApnsKeyFile <path-to-AuthKey.p8> -ApnsKeyId <key id> -TeamId <team id>
 
-        flutter run --release --dart-define=PUSH_GATEWAY_URL=https://<your-host>/_matrix/push/v1/notify
+3. The extension's App ID and provisioning profile for CI:
+   `docs/releases.md` › iOS › 4b (`IOS_NSE_PROVISIONING_PROFILE_BASE64`).
+4. Build with **iOS TestFlight build** and install from TestFlight. Open
+   dampchat once after updating (that registers the new pusher and gives
+   the extension its credentials), then lock the phone and send a message
+   from another account.
 
-   Allow notifications, check Settings › Notifications › Background push
-   says "On, via Firebase", then lock the phone and send a message from
-   another account.
-
-Limits: iOS delivers these as background pushes and may throttle them, and
-it doesn't wake an app the user force-quit from the app switcher. The
-reliable fix is a Notification Service Extension that decrypts before
-display (follow-up).
+Sygnal's APNs app uses `platform: production`, which is what TestFlight
+and App Store builds use. Builds run from Xcode use the sandbox and won't
+get pushes from it.
 
 ## Other platforms
 

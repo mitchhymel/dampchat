@@ -6,6 +6,7 @@ import 'package:matrix/matrix.dart';
 import 'local_notifier.dart';
 import 'notification_actions.dart';
 import 'notification_prefs.dart';
+import 'push/ios_push_bridge.dart';
 import 'push/remote_push.dart';
 import 'taskbar_badge.dart';
 
@@ -102,6 +103,7 @@ class NotificationService with WidgetsBindingObserver {
                 }
               case LoginState.loggedOut:
                 notifier.clearAll();
+                unawaited(IosPushBridge.clearCredentials());
                 // The homeserver dropped this device's pusher with the
                 // device; forget it so the next login registers afresh.
                 unawaited(prefs.setPushTarget());
@@ -110,6 +112,8 @@ class NotificationService with WidgetsBindingObserver {
             }
           }),
         );
+      // iOS: taps on notifications the push extension put up.
+      unawaited(IosPushBridge.listenForTaps(_requestOpen));
       // Android 13+ asks at runtime; it's a no-op once answered.
       unawaited(notifier.requestPermission().catchError((_) => false));
     }
@@ -155,6 +159,26 @@ class NotificationService with WidgetsBindingObserver {
         notifier.clearRoom(roomId);
       }
     }
+    _updateIosBadge();
+  }
+
+  int? _iosBadge;
+
+  /// iOS: the app icon badge, the homeserver's unread count (pushes set it
+  /// while the app is closed).
+  void _updateIosBadge() {
+    if (!IosPushBridge.isSupported) return;
+    var count = 0;
+    for (final room in client.rooms) {
+      if (room.membership == Membership.invite) {
+        count++;
+      } else if (room.membership == Membership.join) {
+        count += room.notificationCount;
+      }
+    }
+    if (count == _iosBadge) return;
+    _iosBadge = count;
+    unawaited(IosPushBridge.setBadge(count));
   }
 
   @override
@@ -165,6 +189,16 @@ class NotificationService with WidgetsBindingObserver {
     // Pick up notifications that pushes put up while we were in the
     // background, so reading those rooms clears them too.
     notifier.refreshShown();
+    // iOS: the access token may have been refreshed since the push
+    // extension got it.
+    if (IosPushBridge.isSupported &&
+        prefs.showOnDevice &&
+        remotePush.provider != null &&
+        client.isLogged()) {
+      unawaited(
+        IosPushBridge.setCredentials(client, showPreview: prefs.showPreview),
+      );
+    }
   }
 
   /// Turns notifications on or off for this device.
@@ -176,6 +210,14 @@ class NotificationService with WidgetsBindingObserver {
     } else {
       await notifier.clearAll();
       await remotePush.disable();
+    }
+  }
+
+  /// "Show message content". On iOS the push extension needs it too.
+  Future<void> setShowPreview(bool value) async {
+    await prefs.setShowPreview(value);
+    if (remotePush.provider != null && client.isLogged()) {
+      await IosPushBridge.setCredentials(client, showPreview: value);
     }
   }
 

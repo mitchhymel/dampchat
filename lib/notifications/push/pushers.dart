@@ -13,6 +13,27 @@ String get fcmAppId => Platform.isIOS
     ? 'com.dampchat.dampchat.ios'
     : 'com.dampchat.dampchat.android';
 
+/// App id of dampchat's iOS pushers: Sygnal sends straight to Apple (APNs)
+/// with the device's APNs token. Must match the Sygnal config.
+const apnsAppId = 'com.dampchat.dampchat.ios.apns';
+
+/// Extra pusher data for [apnsAppId]. Sygnal uses `default_payload` as the
+/// APNs payload of every message push: mutable-content hands it to the
+/// notification service extension (ios/NotificationService), which fetches
+/// the event and writes the text; the alert is only the fallback when the
+/// extension can't. "dampchat" marks the notification as ours. Pushes that
+/// only update the badge don't get it, so they stay silent.
+const apnsPusherData = <String, Object?>{
+  'default_payload': {
+    'dampchat': 1,
+    'aps': {
+      'mutable-content': 1,
+      'sound': 'default',
+      'alert': {'title': 'Dampchat', 'body': 'New message'},
+    },
+  },
+};
+
 /// Points this device's pusher on the homeserver at [pushkey], deleting the
 /// pusher it had before (from either provider) so the server never keeps
 /// waking the device through a provider it switched away from.
@@ -22,6 +43,7 @@ Future<void> setPusher(
   required String appId,
   required String pushkey,
   required String gateway,
+  Map<String, Object?> data = const {},
 }) async {
   if (prefs.pushEndpoint != pushkey || prefs.pushAppId != appId) {
     await removePusher(client, prefs);
@@ -39,6 +61,7 @@ Future<void> setPusher(
         // Only ids go through the gateway and push service; the message
         // itself is fetched and decrypted on the device.
         format: 'event_id_only',
+        additionalProperties: data,
       ),
     ),
     append: false,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:matrix/matrix.dart';
@@ -6,6 +8,7 @@ import 'notification_actions.dart';
 import 'notification_history.dart';
 import 'notification_prefs.dart';
 import 'notification_sounds.dart';
+import 'push/ios_push_bridge.dart';
 import 'sound_player.dart';
 
 /// Shows and clears system notifications on every platform: Android, iOS
@@ -132,6 +135,8 @@ class LocalNotifier {
     } catch (_) {
       // Not supported on this platform.
     }
+    // iOS: ones the push extension showed.
+    _shown.addAll(await IosPushBridge.deliveredRooms());
   }
 
   /// Whether the OS/browser lets us show notifications. Null if unknown.
@@ -461,6 +466,9 @@ class LocalNotifier {
       payload: payload.encode(),
     );
     _shown.add(room.id);
+    // iOS: this one is decrypted and grouped, so it replaces what the push
+    // extension showed for the room.
+    unawaited(IosPushBridge.removeDelivered(room.id));
     if (sound != null) _playInApp(sound);
   }
 
@@ -471,6 +479,7 @@ class LocalNotifier {
   Future<void> clearRoom(String roomId, {bool force = false}) async {
     if (!_shown.remove(roomId) && !force) return;
     await history.clear(roomId);
+    await IosPushBridge.removeDelivered(roomId);
     try {
       await _plugin.cancel(id: _idFor(roomId));
     } catch (_) {}
@@ -481,6 +490,7 @@ class LocalNotifier {
   Future<void> clearAll() async {
     _shown.clear();
     await history.clearAll();
+    await IosPushBridge.removeDelivered();
     try {
       await _plugin.cancelAll();
     } catch (_) {}

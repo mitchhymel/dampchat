@@ -73,6 +73,10 @@ jobs:
       IOS_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
       IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
       IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+      # Profile for the notification service extension
+      # (com.dampchat.dampchat.NotificationService). Optional: without it
+      # the extension is left out and pushes show a generic text.
+      IOS_NSE_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_NSE_PROVISIONING_PROFILE_BASE64 }}
       IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
       APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
       APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -125,6 +129,9 @@ jobs:
             --dart-define=LIVEKIT_SERVICE_URL="$LIVEKIT_SERVICE_URL"
           mkdir -p dist Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
+          # Sideloaded builds get no push, so the notification extension is
+          # dropped (it would cost free Apple IDs an extra App ID).
+          rm -rf Payload/Runner.app/PlugIns
           zip -qr "dist/dampchat-${{ steps.version.outputs.tag }}-ios-unsigned.ipa" Payload
       # Needs the certificate, profile and team. See docs/releases.md#ios.
       - name: Set up signing
@@ -171,17 +178,38 @@ jobs:
           done
           echo "Profile '$name' ($method), aps-environment=$aps"
 
+          # Notification service extension: its own App ID and profile.
+          nse_name=""
+          if [ -n "$IOS_NSE_PROVISIONING_PROFILE_BASE64" ]; then
+            nse_profile="$RUNNER_TEMP/nse.mobileprovision"
+            echo "$IOS_NSE_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$nse_profile"
+            security cms -D -i "$nse_profile" > "$RUNNER_TEMP/nse.plist"
+            nse_name=$(plutil -extract Name raw "$RUNNER_TEMP/nse.plist")
+            nse_uuid=$(plutil -extract UUID raw "$RUNNER_TEMP/nse.plist")
+            for dir in "$HOME/Library/MobileDevice/Provisioning Profiles" \
+                       "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+              cp "$nse_profile" "$dir/$nse_uuid.mobileprovision"
+            done
+            echo "Extension profile '$nse_name'"
+          else
+            echo "::warning::IOS_NSE_PROVISIONING_PROFILE_BASE64 not set: iOS notifications will only say \"New message\" and may not show when the app is closed. See docs/releases.md#ios."
+            python3 ios/ci/remove_notification_extension.py
+          fi
+
           # Distribution builds use the production APNs environment.
           plutil -replace aps-environment -string "$aps" ios/Runner/Runner.entitlements
-          python3 ios/ci/use_manual_signing.py "$IOS_TEAM_ID" "$name"
-          METHOD="$method" PROFILE="$name" python3 - <<'PY'
+          python3 ios/ci/use_manual_signing.py "$IOS_TEAM_ID" "$name" ${nse_name:+"$nse_name"}
+          METHOD="$method" PROFILE="$name" NSE_PROFILE="$nse_name" python3 - <<'PY'
           import os, plistlib
+          profiles = {"com.dampchat.dampchat": os.environ["PROFILE"]}
+          if os.environ["NSE_PROFILE"]:
+              profiles["com.dampchat.dampchat.NotificationService"] = os.environ["NSE_PROFILE"]
           options = {
               "method": os.environ["METHOD"],
               "teamID": os.environ["IOS_TEAM_ID"],
               "signingStyle": "manual",
               "signingCertificate": "Apple Distribution",
-              "provisioningProfiles": {"com.dampchat.dampchat": os.environ["PROFILE"]},
+              "provisioningProfiles": profiles,
               "manageAppVersionAndBuildNumber": False,
           }
           with open(os.path.join(os.environ["RUNNER_TEMP"], "ExportOptions.plist"), "wb") as f:

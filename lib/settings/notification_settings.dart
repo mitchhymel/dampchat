@@ -182,7 +182,7 @@ class _NotificationSettingsState extends State<NotificationSettings> {
           title: const Text('Show message content'),
           subtitle: const Text('Off shows "New message" instead of the text'),
           value: prefs.showPreview,
-          onChanged: prefs.showOnDevice ? prefs.setShowPreview : null,
+          onChanged: prefs.showOnDevice ? service.setShowPreview : null,
         ),
       ),
       SettingAnchor(

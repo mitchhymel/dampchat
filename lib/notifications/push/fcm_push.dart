@@ -8,6 +8,7 @@ import 'package:matrix/matrix.dart';
 import '../../matrix/client_setup.dart';
 import '../local_notifier.dart';
 import '../notification_prefs.dart';
+import 'ios_push_bridge.dart';
 import 'push_handler.dart';
 import 'pushers.dart';
 
@@ -17,9 +18,10 @@ import 'pushers.dart';
 /// Empty means Firebase push is off. See docs/push-notifications.md.
 const pushGatewayUrl = String.fromEnvironment('PUSH_GATEWAY_URL');
 
-/// Firebase Cloud Messaging (Android, and iOS via APNs once the Apple side
-/// is set up). Firebase is configured by `android/app/google-services.json`
-/// and `ios/Runner/GoogleService-Info.plist`; without them, or without
+/// Firebase Cloud Messaging on Android. On iOS Firebase only hands out the
+/// APNs token, and the pusher sends straight to APNs (see [enable]).
+/// Firebase is configured by `android/app/google-services.json` and
+/// `ios/Runner/GoogleService-Info.plist`; without them, or without
 /// [pushGatewayUrl], this stays unavailable and the app works without it.
 class FcmPush {
   final Client client;
@@ -54,6 +56,8 @@ class FcmPush {
       if (isForeground()) return;
       _handle(client, notifier, message.data);
     });
+    // iOS registers its APNs token instead (see enable()).
+    if (Platform.isIOS) return;
     // FCM registration tokens, not the newer installation-id API: Sygnal's
     // FCM pushkin sends to tokens.
     // ignore: deprecated_member_use
@@ -72,12 +76,31 @@ class FcmPush {
           'Notifications are turned off for dampchat in iOS Settings',
         );
       }
-      if (!await _waitForApnsToken(messaging)) {
+      final apnsToken = await _waitForApnsToken(messaging);
+      if (apnsToken == null) {
         throw StateError(
           'No Apple push token. Push needs a real device and a build '
           'signed with the Push Notifications capability',
         );
       }
+      // Sygnal sends straight to Apple: unlike Firebase, that lets pushes
+      // that only update the badge stay silent, while message pushes go
+      // through the notification service extension. It fetches the event
+      // with these credentials.
+      await IosPushBridge.setCredentials(
+        client,
+        showPreview: prefs.showPreview,
+      );
+      await setPusher(
+        client,
+        prefs,
+        appId: apnsAppId,
+        pushkey: apnsToken,
+        gateway: pushGatewayUrl,
+        data: apnsPusherData,
+      );
+      _token = apnsToken;
+      return;
     }
     // ignore: deprecated_member_use
     final token = await messaging.getToken();
@@ -100,7 +123,10 @@ class FcmPush {
   /// has) and drops the token.
   Future<void> disable() async {
     _token = null;
-    if (prefs.pushAppId == fcmAppId) await removePusher(client, prefs);
+    if (prefs.pushAppId == fcmAppId || prefs.pushAppId == apnsAppId) {
+      await removePusher(client, prefs);
+    }
+    await IosPushBridge.clearCredentials();
     if (available) {
       // ignore: deprecated_member_use
       await FirebaseMessaging.instance.deleteToken().catchError((_) {});
@@ -108,14 +134,14 @@ class FcmPush {
   }
 }
 
-/// On iOS the APNs token arrives a moment after registering, and Firebase
-/// can't hand out an FCM token before it has one.
-Future<bool> _waitForApnsToken(FirebaseMessaging messaging) async {
+/// On iOS the APNs token (hex) arrives a moment after registering.
+Future<String?> _waitForApnsToken(FirebaseMessaging messaging) async {
   for (var i = 0; i < 20; i++) {
-    if (await messaging.getAPNSToken() != null) return true;
+    final token = await messaging.getAPNSToken();
+    if (token != null && token.isNotEmpty) return token;
     await Future<void>.delayed(const Duration(milliseconds: 500));
   }
-  return false;
+  return null;
 }
 
 Future<bool> _initFirebase() async {
