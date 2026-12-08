@@ -133,6 +133,11 @@ rooms.
   custom emoji show inside message text (16 to 128 px, or "Match text size"
   to follow Appearance > Text size), independent of the text around them,
   and a second slider for custom emoji in reaction chips under messages.
+- **Same emoji everywhere**: Windows, Linux and Android draw emoji with a
+  bundled copy of Google's Noto Color Emoji (Unicode 16, with flags), so
+  newer emoji don't show as empty boxes or fall apart into pieces on systems
+  with an older emoji font. iOS and macOS use Apple's emoji; web uses the
+  Noto Color Emoji that Flutter web already loads from Google Fonts.
 - **Read receipts** ("seen by" avatars) and **typing indicators**, each of
   which you can turn off in Settings > Privacy.
 - **Link previews** that play in the app: Spotify, Apple Music and YouTube
@@ -397,3 +402,5 @@ sets the store build number itself (minutes since 2026-01-01), so the
 ## License note
 
 The Matrix Dart SDK (`matrix` package) is AGPL-3.0.
+The bundled JetBrains Mono and Noto Color Emoji fonts are under the SIL Open
+Font License ([assets/fonts](assets/fonts)).
