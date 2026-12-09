@@ -1,0 +1,10 @@
+# Files the Flutter tool rewrites on every `flutter pub get` / build. Flutter
+# always writes them with LF line endings, even on Windows. With Git for
+# Windows' default core.autocrlf=true they would be checked out as CRLF, so
+# each build made them look modified in `git status` (while `git diff` showed
+# nothing). Pinning them to LF keeps the checkout identical to what Flutter
+# writes.
+pubspec.lock text eol=lf
+**/flutter/generated_plugin_registrant.cc text eol=lf
+**/flutter/generated_plugin_registrant.h text eol=lf
+**/flutter/generated_plugins.cmake text eol=lf
