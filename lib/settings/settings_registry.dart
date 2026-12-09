@@ -936,6 +936,12 @@ final List<SettingEntry> settingEntries = [
       'phone',
       'computer',
       'log out device',
+      'sign out device',
+      'sign out everywhere',
+      'log out all',
+      'rename device',
+      'device name',
+      'last seen',
     ],
   ),
 
