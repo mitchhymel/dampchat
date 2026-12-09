@@ -965,6 +965,60 @@ final List<SettingEntry> settingEntries = [
     available: () => LinuxDesktopEntry.appImagePath != null,
   ),
 
+  // ── Diagnostics ──
+  const SettingEntry(
+    id: 'diagnostics.last-crash',
+    section: 'diagnostics',
+    title: 'Last crash',
+    description: 'The most recent crash or error, with its call stack',
+    keywords: [
+      'crash',
+      'error',
+      'exception',
+      'stack trace',
+      'call stack',
+      'bug',
+      'problem',
+      'broken',
+    ],
+  ),
+  const SettingEntry(
+    id: 'diagnostics.log',
+    section: 'diagnostics',
+    title: 'View log',
+    description: 'What dampchat recorded on this device',
+    keywords: ['logs', 'logging', 'debug', 'diagnostics', 'troubleshoot'],
+  ),
+  const SettingEntry(
+    id: 'diagnostics.share',
+    section: 'diagnostics',
+    title: 'Copy or save diagnostic report',
+    description: 'Send the log and last crash with a bug report',
+    keywords: [
+      'report',
+      'bug report',
+      'share',
+      'export',
+      'send logs',
+      'support',
+      'feedback',
+    ],
+  ),
+  const SettingEntry(
+    id: 'diagnostics.keep-log',
+    section: 'diagnostics',
+    title: 'Keep a diagnostic log',
+    description: 'Save app events and errors on this device',
+    keywords: ['logging', 'logs', 'telemetry', 'privacy', 'disable logs'],
+  ),
+  const SettingEntry(
+    id: 'diagnostics.verbose',
+    section: 'diagnostics',
+    title: 'Detailed logging',
+    description: 'Log routine sync and encryption steps too',
+    keywords: ['verbose', 'debug', 'trace', 'more logs', 'logging level'],
+  ),
+
   // ── Sidebar links ──
   SettingEntry(
     id: SettingsAction.shortcuts,

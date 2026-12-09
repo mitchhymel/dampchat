@@ -7,6 +7,7 @@ import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
@@ -20,6 +21,12 @@ class MainActivity : FlutterActivity() {
 
     /** The call notification was tapped before Dart was listening. */
     private var openCallPending = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Before the engine starts, so plugin crashes during startup count.
+        CrashRecorder.install(this)
+        super.onCreate(savedInstanceState)
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
