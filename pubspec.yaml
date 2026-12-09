@@ -136,6 +136,9 @@ flutter:
   # sources: assets/sounds/CREDITS.md. Android plays copies in res/raw.
   assets:
     - assets/sounds/
+    # Call reaction and raised hand sounds, from Element Call (see
+    # assets/sounds/CREDITS.md).
+    - assets/sounds/call/
     # Noto Color Emoji (flat vector, tool/emoji_font/), loaded at startup on Windows, Linux and Android so
     # newer emoji and flags don't show as boxes (lib/theme/emoji_font.dart).
     # SIL Open Font License, see assets/fonts/NotoColorEmoji-OFL.txt.

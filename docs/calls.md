@@ -107,6 +107,17 @@ call's server; starting one fails. A build can set a fallback with
   its own column right of any other panel. Opening the call page undocks.
   The floating window hides while a dock is on screen and the home page is
   the top route (`CallRouteObserver.atHome`).
+- **Chat beside the full-screen call**: at >= 800 px the call page's chat
+  button shows a 400 px `RoomView` of the call's room right of the call.
+  `openCall` does nothing when the call page is already showing, so the
+  room's "Return" banner there doesn't stack another call page.
+- **Reaction sounds** (`assets/sounds/call/`, from Element Call, credits in
+  `assets/sounds/CREDITS.md`): `reactionSoundFor` maps a reaction to Element
+  Call's sound (others play `generic`); someone else raising a hand plays
+  `raise_hand`. Played with the notification `SoundPlayer`; off with
+  `CallPrefs.reactionSounds` (Settings > Voice & video).
+- **Pre-join settings**: the gear on `CallPrejoinPage` opens the same sheet;
+  the preview restarts when `CallPrefs.cameraId` changes.
 - **Ongoing call notification** (`lib/calls/call_notification.dart`, channel
   `dampchat/call_notification`):
   - Android: `CallService.kt`, a foreground service of type

@@ -880,6 +880,14 @@ final List<SettingEntry> settingEntries = [
       'call window',
     ],
   ),
+  const SettingEntry(
+    id: 'calls.reaction-sounds',
+    section: 'calls',
+    title: 'Reaction sounds',
+    group: 'During calls',
+    description: 'Play a sound for reactions and raised hands in calls',
+    keywords: ['sound', 'noise', 'emoji', 'reaction', 'hand', 'mute', 'audio'],
+  ),
 
   // ── Privacy ──
   const SettingEntry(

@@ -5,6 +5,7 @@ import 'package:matrix/matrix.dart';
 
 import '../widgets/mxc_avatar.dart';
 import 'call_page.dart';
+import 'call_pip.dart';
 import 'call_prefs.dart';
 import 'room_call.dart';
 import 'rtc_membership.dart';
@@ -15,6 +16,8 @@ import '../widgets/hover_ink.dart';
 Future<void> openCall(BuildContext context, Room room) async {
   final active = RoomCall.active.value;
   if (active != null && active.room.id == room.id) {
+    // Already on the call screen (its chat panel): nothing to open.
+    if (CallRouteObserver.instance.callShowing.value) return;
     await Navigator.of(context).push(CallPage.route(active));
     return;
   }
@@ -45,7 +48,17 @@ class _CallPrejoinPageState extends State<CallPrejoinPage> {
   @override
   void initState() {
     super.initState();
+    // A camera picked in the settings shows in the preview right away.
+    CallPrefs.cameraId.addListener(_restartPreview);
     _startPreview();
+  }
+
+  Future<void> _restartPreview() async {
+    if (!_camera || _handedOver) return;
+    final old = _preview;
+    setState(() => _preview = null);
+    await old?.stop();
+    await _startPreview();
   }
 
   Future<void> _startPreview() async {
@@ -58,10 +71,13 @@ class _CallPrejoinPageState extends State<CallPrejoinPage> {
         await track.stop();
         return;
       }
+      final old = _preview;
       setState(() {
         _preview = track;
         _cameraError = null;
       });
+      // Two restarts in a row: keep only the newest camera.
+      if (old != null && !identical(old, track)) await old.stop();
     } catch (e) {
       if (mounted) setState(() => _cameraError = 'Camera unavailable');
     }
@@ -93,6 +109,7 @@ class _CallPrejoinPageState extends State<CallPrejoinPage> {
 
   @override
   void dispose() {
+    CallPrefs.cameraId.removeListener(_restartPreview);
     if (!_handedOver) _preview?.stop();
     super.dispose();
   }
@@ -186,6 +203,14 @@ class _CallPrejoinPageState extends State<CallPrejoinPage> {
                       offIcon: Icons.videocam_off,
                       label: _camera ? 'Camera on' : 'Camera off',
                       onPressed: _toggleCamera,
+                    ),
+                    const SizedBox(width: 20),
+                    CallToggleButton(
+                      on: true,
+                      onIcon: Icons.settings_outlined,
+                      offIcon: Icons.settings_outlined,
+                      label: 'Voice & video settings',
+                      onPressed: () => showCallSettings(context),
                     ),
                   ],
                 ),

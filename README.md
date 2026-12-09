@@ -448,6 +448,13 @@ including the Sygnal push gateway in [deploy/sygnal](deploy/sygnal).
 - **Side panel call** on wide windows: "Move to side panel" docks the call
   right of the chat so you can read and write messages while you talk;
   "Full screen" brings it back.
+- **Chat beside the full-screen call**: the chat button in the call header
+  opens the room's messages and composer next to the big call view.
+- **Reaction sounds**: call reactions and raised hands play the same sounds
+  as Element Call (a bark for 🐶, applause for 👏). Turn them off in
+  Settings > Voice & video.
+- **Settings before joining**: the gear on the pre-join screen opens Voice
+  & video, and a camera picked there shows in the preview straight away.
 - **Speaker or earpiece** on phones, switchable in a call; the default is
   in Settings > Voice & video.
 - **Ongoing call notification** on Android (for the whole call, call

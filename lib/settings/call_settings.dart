@@ -184,9 +184,9 @@ class _CallSettingsState extends State<CallSettings> {
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                         child: Text(
-                          'Changes apply to this call right away and are '
-                          'saved on this device. Test your camera and '
-                          'microphone in Settings › Voice & video.',
+                          'Changes apply right away and are saved on this '
+                          'device. Test your camera and microphone in '
+                          'Settings › Voice & video.',
                           style: TextStyle(color: c.muted, fontSize: 13),
                         ),
                       ),
@@ -316,6 +316,21 @@ class _CallSettingsState extends State<CallSettings> {
             'When you leave the call screen, keep the call in a '
             'small window over the app. Tap it to go back, drag '
             'it to any corner.',
+          ),
+        ),
+      ),
+    ),
+    ValueListenableBuilder<bool>(
+      valueListenable: CallPrefs.reactionSounds,
+      builder: (context, v, _) => SettingAnchor(
+        id: 'calls.reaction-sounds',
+        child: SwitchListTile(
+          value: v,
+          onChanged: CallPrefs.setReactionSounds,
+          title: const Text('Reaction sounds'),
+          subtitle: const Text(
+            'Play a sound for reactions and raised hands, like a '
+            'bark for 🐶 or applause for 👏',
           ),
         ),
       ),

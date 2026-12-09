@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'call_connection.dart';
 import 'call_keys.dart';
 import 'call_prefs.dart';
+import '../notifications/sound_player.dart';
 import 'platform/screen_share_service.dart';
 import 'platform/track_volume.dart';
 import 'rtc_backend.dart';
@@ -930,7 +931,15 @@ class RoomCall extends ChangeNotifier {
   void _showReaction(String key, String emoji) {
     if (reactions.containsKey(key)) return;
     reactions[key] = CallReaction(emoji, DateTime.now().add(reactionDuration));
+    _playSound(reactionSoundFor(emoji));
     _changed();
+  }
+
+  /// Plays a call sound (`assets/sounds/call/<name>.mp3`) unless reaction
+  /// sounds are off.
+  static void _playSound(String name) {
+    if (!CallPrefs.reactionSounds.value) return;
+    unawaited(SoundPlayer.playAsset('assets/sounds/call/$name.mp3'));
   }
 
   // ---------------------------------------------------------------------------
@@ -1179,6 +1188,7 @@ class RoomCall extends ChangeNotifier {
       membershipEventId: member.eventId!,
       time: event.originServerTs,
     );
+    if (member.key != ownKey) _playSound('raise_hand');
     _changed();
   }
 
@@ -1285,6 +1295,23 @@ class RoomCall extends ChangeNotifier {
     super.dispose();
   }
 }
+
+/// The sound Element Call plays for [emoji] (file name in
+/// `assets/sounds/call/`); reactions without their own play "generic".
+String reactionSoundFor(String emoji) => switch (reactionNames[emoji]) {
+  'party' => 'party',
+  'clapping' => 'clap',
+  'dog' => 'dog',
+  'cat' => 'cat',
+  'lightbulb' => 'lightbulb',
+  'crickets' => 'crickets',
+  'deer' => 'deer',
+  'rock' => 'rock',
+  'wave' => 'wave',
+  'drum' => 'baduntss',
+  'bell' => 'bell',
+  _ => 'generic',
+};
 
 /// Element Call's reaction set (emoji to name), in its order. Matching
 /// names make Element Call play the right sound.

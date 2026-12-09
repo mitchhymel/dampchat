@@ -5,6 +5,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:material_ui/material_ui.dart';
 
+import '../pages/room_page.dart';
 import '../settings/call_settings.dart';
 import '../widgets/mxc_avatar.dart';
 import 'call_dock.dart';
@@ -39,6 +40,14 @@ class CallPage extends StatefulWidget {
 
 class _CallPageState extends State<CallPage> {
   RoomCall get session => widget.session;
+
+  /// The room's chat beside the full-screen call; remembered while the app
+  /// runs.
+  static bool _chatOpen = false;
+
+  /// Windows at least this wide can show the chat beside the call.
+  static const _chatMinWidth = 800.0;
+  static const _chatWidth = 400.0;
 
   @override
   void initState() {
@@ -83,7 +92,10 @@ class _CallPageState extends State<CallPage> {
         .where((t) => t.key == session.focusedKey)
         .firstOrNull;
     final count = session.members.map((m) => m.userId).toSet().length;
-    final canDock = MediaQuery.sizeOf(context).width >= CallDock.minWindowWidth;
+    final width = MediaQuery.sizeOf(context).width;
+    final canDock = width >= CallDock.minWindowWidth;
+    final canChat = width >= _chatMinWidth;
+    final showChat = canChat && _chatOpen;
 
     return PopScope(
       // Back leaves focus first, then minimises the call (it keeps going;
@@ -128,6 +140,16 @@ class _CallPageState extends State<CallPage> {
           ),
           actions: [
             RaisedHandsButton(session: session),
+            if (canChat)
+              IconButton(
+                tooltip: showChat
+                    ? 'Hide the chat'
+                    : 'Show the chat beside the call',
+                isSelected: showChat,
+                icon: const Icon(Icons.chat_outlined),
+                selectedIcon: const Icon(Icons.chat),
+                onPressed: () => setState(() => _chatOpen = !_chatOpen),
+              ),
             if (canDock)
               IconButton(
                 tooltip: 'Move to side panel (see the chat too)',
@@ -137,7 +159,25 @@ class _CallPageState extends State<CallPage> {
             const SizedBox(width: 8),
           ],
         ),
-        body: SafeArea(child: CallView(session: session)),
+        body: Row(
+          children: [
+            Expanded(
+              child: SafeArea(child: CallView(session: session)),
+            ),
+            if (showChat) ...[
+              const VerticalDivider(width: 1, color: Colors.white12),
+              SizedBox(
+                width: _chatWidth,
+                child: RoomView(
+                  key: ValueKey('call-chat-${session.room.id}'),
+                  room: session.room,
+                  // Left the room from its menu: the call ends anyway.
+                  onLeft: () => setState(() => _chatOpen = false),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
