@@ -94,14 +94,14 @@ class NotificationHistory {
   /// Adds [message] to [roomId]'s notification. [fresh] starts over, e.g.
   /// because the user swiped the old notification away. A message that is
   /// already there (the same event delivered by both sync and push) is not
-  /// counted twice.
-  Future<RoomNotificationState> add(
+  /// counted twice: then this returns null.
+  Future<RoomNotificationState?> add(
     String roomId,
     NotifiedMessage message, {
     bool fresh = false,
   }) async {
     final old = fresh ? RoomNotificationState.empty : await get(roomId);
-    if (old.messages.any((m) => m.eventId == message.eventId)) return old;
+    if (old.messages.any((m) => m.eventId == message.eventId)) return null;
     final messages = [...old.messages, message]
       ..sort((a, b) => a.time.compareTo(b.time));
     final kept = messages.length > keep

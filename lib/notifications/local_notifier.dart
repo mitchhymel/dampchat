@@ -26,6 +26,18 @@ class LocalNotifier {
   /// Rooms that currently have a notification up.
   final Set<String> _shown = {};
 
+  /// Changes to notifications waiting their turn. Each one reads the room's
+  /// history, adds to it and shows the result, so two at once (several
+  /// messages in one sync, or a burst of pushes) would both start from the
+  /// same history and the last one would hide the other's message.
+  Future<void> _queue = Future.value();
+
+  Future<T> _serial<T>(Future<T> Function() step) {
+    final next = _queue.then((_) => step());
+    _queue = next.then<void>((_) {}, onError: (_) {});
+    return next;
+  }
+
   LocalNotifier(this.prefs);
 
   static const _messagesChannel = AndroidNotificationDetails(
@@ -325,7 +337,10 @@ class LocalNotifier {
   /// notification that collects its recent messages: it shows how many
   /// arrived since the room was last read and the last few of them, each
   /// shortened to one line ([shortenPreview]).
-  Future<void> showForEvent(Event event) async {
+  Future<void> showForEvent(Event event) =>
+      _serial(() => _showForEvent(event));
+
+  Future<void> _showForEvent(Event event) async {
     if (!prefs.showOnDevice) return;
     final room = event.room;
     final roomName = room.getLocalizedDisplayname();
@@ -352,6 +367,9 @@ class LocalNotifier {
       ),
       fresh: showing == false || isInvite,
     );
+    // Already showing (sync and a push both delivered it): don't alert
+    // again.
+    if (state == null) return;
     final messages = state.messages;
     final count = state.count;
     final latest = messages.isEmpty ? null : messages.last;
@@ -476,7 +494,10 @@ class LocalNotifier {
   ///
   /// [force] clears it even if this isolate didn't show it (a push handled
   /// in the background did).
-  Future<void> clearRoom(String roomId, {bool force = false}) async {
+  Future<void> clearRoom(String roomId, {bool force = false}) =>
+      _serial(() => _clearRoom(roomId, force: force));
+
+  Future<void> _clearRoom(String roomId, {required bool force}) async {
     if (!_shown.remove(roomId) && !force) return;
     await history.clear(roomId);
     await IosPushBridge.removeDelivered(roomId);
@@ -487,7 +508,9 @@ class LocalNotifier {
 
   Iterable<String> get shownRooms => List.of(_shown);
 
-  Future<void> clearAll() async {
+  Future<void> clearAll() => _serial(_clearAll);
+
+  Future<void> _clearAll() async {
     _shown.clear();
     await history.clearAll();
     await IosPushBridge.removeDelivered();
