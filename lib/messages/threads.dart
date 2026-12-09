@@ -17,6 +17,7 @@ import '../theme/dampchat_theme.dart';
 import '../widgets/side_panel.dart';
 import '../widgets/message_input.dart';
 import '../widgets/mxc_avatar.dart';
+import 'drafts.dart';
 import 'message_editing.dart';
 import 'message_list.dart';
 import 'message_row.dart';
@@ -523,6 +524,10 @@ class _ThreadPageState extends State<ThreadPage> {
   bool _loading = true;
   late final _typing = TypingSender(room: room, controller: _input);
 
+  /// Keeps what's in the composer when the thread is closed.
+  late final _draft = ComposerDraft(room, threadRootId: widget.root.eventId);
+  bool _draftRestored = false;
+
   Room get room => widget.room;
   Timeline get timeline => widget.timeline;
 
@@ -531,9 +536,49 @@ class _ThreadPageState extends State<ThreadPage> {
     super.initState();
     widget.updates.addListener(_refresh);
     _typing; // Start listening to the composer.
+    _restoreDraft();
     _load();
     // Opened to reply: start typing straight away.
     WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
+  }
+
+  Future<void> _restoreDraft() async {
+    await _draft.restore(
+      (draft) {
+        if (!mounted) return;
+        if (_input.text.isEmpty && draft.text.isNotEmpty) {
+          _typing.expectText(draft.text);
+          _input.value = TextEditingValue(
+            text: draft.text,
+            selection: TextSelection.collapsed(offset: draft.text.length),
+          );
+        }
+        if (_pending.isEmpty) _pending.add(draft.files);
+      },
+      onReply: (event) {
+        if (mounted && _replyTo == null && !_edit.active) {
+          setState(() => _replyTo = event);
+        }
+      },
+    );
+    if (!mounted) return;
+    _draftRestored = true;
+    _input.addListener(_saveDraft);
+    _pending.addListener(_saveDraft);
+  }
+
+  void _saveDraft() {
+    if (!_draftRestored) return;
+    _draft.save(
+      text: _edit.draftText,
+      replyTo: _edit.active ? null : _replyTo,
+      files: [for (final f in _pending.items) f.source],
+    );
+  }
+
+  void _cancelReply() {
+    setState(() => _replyTo = null);
+    _saveDraft();
   }
 
   Future<void> _load() async {
@@ -575,6 +620,7 @@ class _ThreadPageState extends State<ThreadPage> {
   @override
   void dispose() {
     widget.updates.removeListener(_refresh);
+    _saveDraft();
     _typing.dispose();
     _highlightTimer?.cancel();
     _input.dispose();
@@ -690,6 +736,7 @@ class _ThreadPageState extends State<ThreadPage> {
           if (_edit.active) _edit.end();
           _replyTo = e;
         });
+        _saveDraft();
         _focus.requestFocus();
       },
       onEdit: _startEdit,
@@ -803,15 +850,12 @@ class _ThreadPageState extends State<ThreadPage> {
                       )
                     : _replyTo == null
                     ? null
-                    : ReplyBar(
-                        event: _replyTo!,
-                        onCancel: () => setState(() => _replyTo = null),
-                      ),
+                    : ReplyBar(event: _replyTo!, onCancel: _cancelReply),
                 onEscape: editing != null
                     ? _cancelEdit
                     : _replyTo == null
                     ? null
-                    : () => setState(() => _replyTo = null),
+                    : _cancelReply,
                 onAttach: editing != null ? null : _pickFiles,
                 onGif: editing != null
                     ? null
@@ -822,9 +866,7 @@ class _ThreadPageState extends State<ThreadPage> {
                           gif,
                           target: _target(),
                         );
-                        if (_replyTo != null && mounted) {
-                          setState(() => _replyTo = null);
-                        }
+                        if (_replyTo != null && mounted) _cancelReply();
                       },
                 onImage: editing != null
                     ? null

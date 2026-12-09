@@ -14,6 +14,7 @@ import '../media/file_drop.dart';
 import '../media/gif_picker.dart';
 import '../media/pending_attachments.dart';
 import '../media/room_media_page.dart';
+import '../messages/drafts.dart';
 import '../messages/message_editing.dart';
 import '../messages/message_list.dart';
 import '../messages/message_row.dart';
@@ -192,6 +193,13 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
   /// Sends "typing" while the composer has text.
   late final _typing = TypingSender(room: room, controller: _input);
 
+  /// Keeps what's in the composer when the room is left, and puts it back.
+  late final _draft = ComposerDraft(room);
+
+  /// Set once the saved draft is back, so the empty composer before that
+  /// doesn't overwrite it.
+  bool _draftRestored = false;
+
   /// The read marker (`m.fully_read`) as it was when the room opened, if
   /// it had unread messages. The room marks messages read while it's open,
   /// so this keeps the "New" line in place until the room is closed.
@@ -214,6 +222,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     if (room.isUnread || room.hasNewMessages) _unreadMarker = room.fullyRead;
     if (room.membership != Membership.invite) _openTimeline();
     widget.keys?._attach(this);
+    _restoreDraft();
     // On desktop and web, a newly opened room is ready to type in.
     if (!touchFirst && room.membership == Membership.join) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -249,6 +258,41 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     );
     _focus.requestFocus();
     return true;
+  }
+
+  Future<void> _restoreDraft() async {
+    await _draft.restore(
+      (draft) {
+        if (!mounted) return;
+        if (_input.text.isEmpty && draft.text.isNotEmpty) {
+          _typing.expectText(draft.text);
+          _input.value = TextEditingValue(
+            text: draft.text,
+            selection: TextSelection.collapsed(offset: draft.text.length),
+          );
+        }
+        if (_pending.isEmpty) _pending.add(draft.files);
+      },
+      onReply: (event) {
+        if (mounted && _replyTo == null && !_edit.active) {
+          setState(() => _replyTo = event);
+        }
+      },
+    );
+    if (!mounted) return;
+    _draftRestored = true;
+    _input.addListener(_saveDraft);
+    _pending.addListener(_saveDraft);
+  }
+
+  /// Remembers the composer's text, reply and files for this room.
+  void _saveDraft() {
+    if (!_draftRestored) return;
+    _draft.save(
+      text: _edit.draftText,
+      replyTo: _edit.active ? null : _replyTo,
+      files: [for (final f in _pending.items) f.source],
+    );
   }
 
   @override
@@ -336,6 +380,8 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
       _scheduleMarkRead();
     } else {
       _typing.stop();
+      _saveDraft();
+      _draft.store.flush();
     }
   }
 
@@ -370,6 +416,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
   @override
   void dispose() {
     widget.keys?._detach(this);
+    _saveDraft();
     WidgetsBinding.instance.removeObserver(this);
     _readTimer?.cancel();
     _typing.dispose();
@@ -599,6 +646,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
       if (_edit.active) _edit.end();
       _replyTo = event;
     });
+    _saveDraft();
     _focus.requestFocus();
   }
 
@@ -613,6 +661,11 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
   }
 
   void _cancelEdit() => setState(_edit.end);
+
+  void _cancelReply() {
+    setState(() => _replyTo = null);
+    _saveDraft();
+  }
 
   void _mention(User user) {
     insertMention(_input, user);
@@ -852,15 +905,12 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
                       )
                     : _replyTo == null
                     ? null
-                    : ReplyBar(
-                        event: _replyTo!,
-                        onCancel: () => setState(() => _replyTo = null),
-                      ),
+                    : ReplyBar(event: _replyTo!, onCancel: _cancelReply),
                 onEscape: editing != null
                     ? _cancelEdit
                     : _replyTo == null
                     ? null
-                    : () => setState(() => _replyTo = null),
+                    : _cancelReply,
                 onAttach: editing != null ? null : _pickFiles,
                 onGif: editing != null
                     ? null
@@ -871,9 +921,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
                           gif,
                           target: MessageTarget(replyTo: _replyTo),
                         );
-                        if (_replyTo != null && mounted) {
-                          setState(() => _replyTo = null);
-                        }
+                        if (_replyTo != null && mounted) _cancelReply();
                       },
                 onImage: editing != null
                     ? null
