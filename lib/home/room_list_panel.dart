@@ -3,6 +3,7 @@ import 'package:matrix/matrix.dart';
 
 import '../calls/rtc_membership.dart';
 import '../inbox/inbox_page.dart';
+import '../messages/drafts.dart';
 import '../profile/own_profile.dart';
 import '../profile/profile_page.dart';
 import '../rooms/room_settings_page.dart';
@@ -388,6 +389,7 @@ class _RoomTileState extends State<RoomTile> {
 
     final compact = widget.compact;
     final preview = roomPreview(room);
+    final drafts = DraftStore.of(room.client);
     final previewStyle = TextStyle(
       color: unread ? c.text : c.muted,
       fontSize: compact ? 13.5 : 14,
@@ -472,22 +474,40 @@ class _RoomTileState extends State<RoomTile> {
                         Row(
                           children: [
                             Expanded(
-                              child: Text.rich(
-                                TextSpan(
-                                  children: [
-                                    if (preview.sender != null)
-                                      TextSpan(
-                                        text: '${preview.sender}: ',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                        ),
+                              child: ListenableBuilder(
+                                listenable: drafts,
+                                builder: (context, _) {
+                                  // The open room's composer already shows
+                                  // its draft.
+                                  final draft = invite || widget.selected
+                                      ? null
+                                      : drafts.forRoom(room.id);
+                                  if (draft != null) {
+                                    return _DraftPreview(
+                                      text: draft.preview,
+                                      style: previewStyle.copyWith(
+                                        fontStyle: FontStyle.normal,
                                       ),
-                                    TextSpan(text: preview.text),
-                                  ],
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: previewStyle,
+                                    );
+                                  }
+                                  return Text.rich(
+                                    TextSpan(
+                                      children: [
+                                        if (preview.sender != null)
+                                          TextSpan(
+                                            text: '${preview.sender}: ',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        TextSpan(text: preview.text),
+                                      ],
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: previewStyle,
+                                  );
+                                },
                               ),
                             ),
                             if (!invite && hasOngoingCall(room)) ...[
@@ -551,6 +571,45 @@ class _RoomTileState extends State<RoomTile> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// "✎ Draft: what was typed", in place of the latest message, for a room
+/// with an unsent message in its composer.
+class _DraftPreview extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+
+  const _DraftPreview({required this.text, required this.style});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return Text.rich(
+      TextSpan(
+        children: [
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Icon(
+                Icons.edit_outlined,
+                size: (style.fontSize ?? 14) + 1,
+                color: c.danger,
+              ),
+            ),
+          ),
+          TextSpan(
+            text: 'Draft: ',
+            style: TextStyle(color: c.danger, fontWeight: FontWeight.w700),
+          ),
+          TextSpan(text: text),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
     );
   }
 }

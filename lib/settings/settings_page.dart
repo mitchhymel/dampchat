@@ -5,6 +5,7 @@ import 'package:matrix/matrix.dart';
 
 import '../encryption/encryption_page.dart';
 import '../formatting/links.dart';
+import '../messages/drafts.dart';
 import '../profile/profile_page.dart';
 import '../shortcuts/key_labels.dart';
 import '../shortcuts/shortcuts_help.dart';
@@ -249,6 +250,7 @@ class _SettingsPageState extends State<SettingsPage> {
     );
     if (ok != true || !mounted) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
+    await DraftStore.forget(widget.client);
     await widget.client.logout();
   }
 

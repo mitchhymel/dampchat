@@ -58,6 +58,10 @@ class ComposerEdit {
 
   bool get active => event != null;
 
+  /// The text to keep as the composer's draft: what was there before
+  /// editing began, or what's there now when not editing.
+  String get draftText => active ? (_draft?.text ?? '') : input.text;
+
   /// Puts [original]'s current text in the composer.
   void start(Event original, Timeline timeline) {
     if (event == null) _draft = input.value;

@@ -49,6 +49,10 @@ class TypingSender {
     }
   }
 
+  /// [text] is about to be put in the composer by the app (a restored
+  /// draft), not typed: don't tell the room.
+  void expectText(String text) => _lastText = text;
+
   void stop() {
     _idleTimer?.cancel();
     if (!_typing) return;

@@ -159,6 +159,11 @@ rooms.
 - **Edit your sent messages** (in rooms and threads) from the hover toolbar,
   the long-press menu, or Up arrow in an empty composer on desktop. Edits
   follow the spec's `m.replace` and show "(edited)" to everyone.
+- **Drafts**: an unsent message stays in a room's (or thread's) composer
+  when you switch away, with its reply and attached files, and comes back
+  when you return. The room list shows "Draft:" and the text for rooms with
+  one. Draft text and replies are kept on this device across restarts
+  (attached files only until the app closes) and are cleared on sign out.
 - **Custom emoji and stickers** from MSC2545 image packs: upload your own
   packs for a room or space, use them in messages and reactions, with
   `:shortcode:` autocomplete (tap a suggestion, or use Left/Right and
