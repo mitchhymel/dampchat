@@ -36,8 +36,10 @@ env:
   KLIPY_API_KEY: ${{ secrets.KLIPY_API_KEY }}
   PUSH_GATEWAY_URL: ${{ vars.PUSH_GATEWAY_URL }}
   LIVEKIT_SERVICE_URL: ${{ vars.LIVEKIT_SERVICE_URL }}
-  # Where the app looks for updates, and a read-only token to read releases
-  # (the repo is private). See docs/releases.md > Windows installer and updates.
+  # Where the app's updater looks for releases. UPDATE_TOKEN is optional and
+  # only needed while the repo is private; once it's public, delete the secret
+  # and builds read releases anonymously. See docs/releases.md > Windows
+  # installer and updates.
   UPDATE_REPO: ${{ github.repository }}
   UPDATE_TOKEN: ${{ secrets.UPDATE_TOKEN }}
 
@@ -52,7 +54,7 @@ jobs:
     environment: Release
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref }}
       - name: Work out version
@@ -72,17 +74,16 @@ jobs:
             desktop-file-utils
           pc=/usr/lib/x86_64-linux-gnu/pkgconfig
           sed 's/^Name:.*/Name: webkit2gtk-4.0/' $pc/webkit2gtk-4.1.pc | sudo tee $pc/webkit2gtk-4.0.pc > /dev/null
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable (2026-12-09)
+        with:
+          toolchain: stable
       - name: Build
         run: |
-          if [ -z "$UPDATE_TOKEN" ]; then
-            echo "::warning::UPDATE_TOKEN secret not set: this build can't check for updates (the repo is private)."
-          fi
           flutter build linux --release \
             --build-name=${{ steps.version.outputs.name }} \
             --build-number=${{ steps.version.outputs.number }} \
@@ -98,7 +99,7 @@ jobs:
         run: |
           bash tool/ci/build_appimage.sh build/linux/x64/release/bundle \
             "dist/dampchat-${{ steps.version.outputs.tag }}-linux-x64.AppImage"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux
           path: dist/*

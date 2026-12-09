@@ -28,7 +28,7 @@ jobs:
       tag: ${{ steps.v.outputs.tag }}
       sha: ${{ github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # Name from pubspec.yaml as it is; build number = minutes since
       # 2026-01-01 so Android version codes always go up.
       - id: v

@@ -128,13 +128,19 @@ class AppUpdater extends ChangeNotifier {
     defaultValue: 'https://api.github.com',
   );
 
-  /// Read-only GitHub token (CI secret `UPDATE_TOKEN`), needed because the
-  /// repo is private. Empty: releases are read anonymously.
+  /// Read-only GitHub token (CI secret `UPDATE_TOKEN`), only needed while
+  /// the repo was private. Empty: releases are read anonymously.
   static const _token = String.fromEnvironment('UPDATE_TOKEN');
+
+  /// Set once GitHub rejects [_token] (revoked or expired). From then on
+  /// releases are read anonymously, which works now that the repo is public.
+  static bool _tokenRejected = false;
+
+  static bool get _useToken => _token.isNotEmpty && !_tokenRejected;
 
   static Map<String, String> get _apiHeaders => {
     'X-GitHub-Api-Version': '2022-11-28',
-    if (_token.isNotEmpty) 'Authorization': 'Bearer $_token',
+    if (_useToken) 'Authorization': 'Bearer $_token',
   };
 
   static const _autoCheckKey = 'updates.auto_check';
@@ -260,23 +266,30 @@ class AppUpdater extends ChangeNotifier {
   }
 
   Future<AppRelease?> _fetchLatest() async {
-    final response = await http
+    Future<http.Response> get() => http
         .get(
           Uri.parse('$_apiBase/repos/$repo/releases/latest'),
           headers: {'Accept': 'application/vnd.github+json', ..._apiHeaders},
         )
         .timeout(const Duration(seconds: 30));
+    var response = await get();
+    if (response.statusCode == 401 && _useToken) {
+      // A revoked or expired token gets 401 even on a public repo, where no
+      // token is needed at all: drop it and ask again anonymously.
+      _tokenRejected = true;
+      response = await get();
+    }
     if (response.statusCode == 401) {
       throw const UpdateException(
-        "This build's update token was rejected (expired or revoked). "
+        "GitHub rejected this build's update token (expired or revoked). "
         'Install a newer version from GitHub by hand.',
       );
     }
     if (response.statusCode == 404) {
       throw UpdateException(
-        _token.isEmpty
-            ? "Couldn't find releases for $repo (it's private and this "
-                  "build has no update token, or it has no releases yet)."
+        !_useToken
+            ? "Couldn't find releases for $repo (it has none yet, or "
+                  "it's private and this build has no update token)."
             : "Couldn't find releases for $repo (none yet, or the update "
                   "token can't read it).",
       );
@@ -472,7 +485,7 @@ class AppUpdater extends ChangeNotifier {
     ReleaseAsset asset,
   ) async {
     final apiUrl = asset.apiUrl;
-    if (_token.isEmpty || apiUrl == null) {
+    if (!_useToken || apiUrl == null) {
       return http.Request('GET', asset.url);
     }
     final request = http.Request('GET', apiUrl)
@@ -480,6 +493,11 @@ class AppUpdater extends ChangeNotifier {
       ..headers.addAll({'Accept': 'application/octet-stream', ..._apiHeaders});
     final response = await client.send(request);
     await response.stream.drain<void>();
+    if (response.statusCode == 401) {
+      // Token revoked: the public download link works without one.
+      _tokenRejected = true;
+      return http.Request('GET', asset.url);
+    }
     final location = response.headers['location'];
     if (response.isRedirect && location != null) {
       return http.Request('GET', apiUrl.resolve(location));
