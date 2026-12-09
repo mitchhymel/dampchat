@@ -1,8 +1,9 @@
 # Release builds (GitHub Actions)
 
 There is one workflow per platform, plus two that build several platforms
-and publish a GitHub Release. All of them only run when you start them, to
-save Actions minutes: go to **Actions**, pick the workflow on the left, press
+and publish a GitHub Release. All of them only run when you start them (so
+pull requests, including ones from forks, never run them or see the
+secrets): go to **Actions**, pick the workflow on the left, press
 **Run workflow**, pick `main`, and press **Run workflow** again.
 
 | Workflow | File | What it does |
@@ -127,16 +128,17 @@ Add a **secret** named `KLIPY_API_KEY` with your KLIPY API key as the value.
 ### 3. Push gateway URL
 
 Under **Environment variables**, add a **variable** named `PUSH_GATEWAY_URL` with
-the value:
+your push gateway's URL, the one `deploy/sygnal/deploy-cloud-run.ps1` prints
+(see [push-notifications.md](push-notifications.md)). It looks like:
 
 ```
-https://sygnal-981468551757.us-west1.run.app/_matrix/push/v1/notify
+https://sygnal-<number>.<region>.run.app/_matrix/push/v1/notify
 ```
 
 ### 4. Firebase config files
 
 GitHub secrets hold text, so the two Firebase files are stored as base64.
-In PowerShell, from your local checkout (`E:\Dev\claudeProjects\dampchat`):
+In PowerShell, from the root of your local checkout:
 
 ```powershell
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\android\app\google-services.json")) | Set-Clipboard
@@ -165,7 +167,7 @@ different key for the same app).
 
    ```powershell
    & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v `
-     -keystore "E:\Dev\claudeProjects\dampchat-upload-keystore.jks" `
+     -keystore "C:\keys\dampchat-upload-keystore.jks" `
      -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 -alias upload
    ```
 
@@ -177,7 +179,7 @@ different key for the same app).
 3. Copy the keystore as base64:
 
    ```powershell
-   [Convert]::ToBase64String([IO.File]::ReadAllBytes("E:\Dev\claudeProjects\dampchat-upload-keystore.jks")) | Set-Clipboard
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\keys\dampchat-upload-keystore.jks")) | Set-Clipboard
    ```
 
 4. Add these **secrets**:
@@ -199,7 +201,7 @@ To build a release-signed APK locally too, create `android/key.properties`
 (gitignored) with:
 
 ```properties
-storeFile=E:/Dev/claudeProjects/dampchat-upload-keystore.jks
+storeFile=C:/keys/dampchat-upload-keystore.jks
 storePassword=<password>
 keyAlias=upload
 keyPassword=<password>
@@ -396,27 +398,29 @@ opens the new version. Chats, keys and settings aren't in the install
 folder, so they're kept (and kept on uninstall too). A downloaded update
 doesn't trigger SmartScreen; only the first manual install does.
 
-**Update token (needed while the repo is private).** The app reads
-`https://api.github.com/repos/mitchhymel/dampchat/releases/latest`, which
-a private repo only answers with a token. CI bakes a read-only token into
-the Windows and Linux builds from the `UPDATE_TOKEN` secret (without it the build
-still works, with a warning, but can't check for updates):
+**Update token (only while the repo was private).** The app reads
+`https://api.github.com/repos/mitchhymel/dampchat/releases/latest`. A public
+repo answers that without a token, so builds made without the `UPDATE_TOKEN`
+secret check for updates anonymously. That's the normal setup now.
 
-1. **GitHub Settings > Developer settings > Personal access tokens >
-   Fine-grained tokens > Generate new token.**
-2. **Repository access:** Only select repositories > `dampchat`.
-   **Permissions:** Repository > **Contents: Read-only** (Metadata:
-   Read-only is added automatically). Nothing else.
-3. Expiration: as long as GitHub allows. When it expires, installed copies
-   can't see new versions, so make a new one before then, run a release,
-   and install that one by hand.
-4. In this repo's "Release" environment add the secret `UPDATE_TOKEN`.
+Earlier builds, made while the repo was private, have a read-only
+fine-grained token baked in. If GitHub rejects it (revoked or expired), the
+updater drops it and asks again without one, so revoking it doesn't break
+updates for copies that include this fallback. Copies older than the
+fallback show "GitHub rejected this build's update token" and need one
+manual reinstall. To retire the token after making the repo public:
 
-Anyone with the installer can pull the token out of `dampchat.exe` and
-use it to read this repo's code and releases (nothing more: it can't
-write). That was the accepted trade-off. If the token leaks somewhere it
-shouldn't, revoke it and make a new one; copies built with the old token
-then need a manual reinstall.
+1. Run a release (this version or later) and let installed copies update
+   to it.
+2. Make the repo public.
+3. Delete the `UPDATE_TOKEN` secret from the "Release" environment.
+4. Revoke the token under **GitHub Settings > Developer settings > Personal
+   access tokens > Fine-grained tokens**.
+
+If the repo is ever private again, make a new fine-grained token with
+**Repository access:** only `dampchat` and **Contents: Read-only**, and add
+it back as the `UPDATE_TOKEN` secret. Anyone with the installer can pull it
+out of `dampchat.exe`, so give it nothing more.
 
 **Code signing.** The installer and exe are unsigned. Signing them (for
 example with Azure Trusted Signing, about $10 a month) would remove the
@@ -469,15 +473,14 @@ replace without root:
 
 ## Cost
 
-The repo is private, so these runs use GitHub Actions minutes from your
-account's monthly free allowance (2,000 minutes on GitHub Free). macOS
-minutes count 10 times and Windows minutes 2 times, so one full release
-uses roughly 150 to 250 of those minutes, mostly for iOS. That's why the
-workflows only run when started by hand, and why running just the platform
-you need saves minutes: roughly 15 for Android, 30 for Windows, 5 for
-Linux, and 40 to 80 for each iOS workflow. Check usage at
-**GitHub Settings > Billing and licensing > Usage**. Public repos have no
-limit.
+Standard GitHub-hosted runners (Linux, Windows and macOS) are free and
+unlimited for public repos, so these runs cost nothing while the repo is
+public. If it's private, runs use the account's monthly allowance (2,000
+minutes on GitHub Free), where macOS minutes count 10 times and Windows
+minutes 2 times: one full release uses roughly 150 to 250 of those minutes,
+mostly for iOS. Either way a full release takes a while, so running just the
+platform you need is quicker: roughly 15 minutes for Android, 30 for
+Windows, 5 for Linux, and 40 to 80 for each iOS workflow.
 
 ## iOS runners
 

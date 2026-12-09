@@ -476,8 +476,24 @@ sets the store build number itself (minutes since 2026-01-01), so the
 `+build` part stays `+0`. Details in
 [docs/releases.md](docs/releases.md#versioning).
 
-## License note
+## Contributing and security
 
-The Matrix Dart SDK (`matrix` package) is AGPL-3.0.
-The bundled JetBrains Mono and Noto Color Emoji fonts are under the SIL Open
-Font License ([assets/fonts](assets/fonts)).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build, test and send a pull
+request. Please report security problems privately as described in
+[SECURITY.md](SECURITY.md), not in a public issue.
+
+## License
+
+dampchat is free software under the GNU Affero General Public License,
+version 3 or (at your option) any later version. See [LICENSE](LICENSE).
+
+Third-party parts keep their own licenses:
+
+- The Matrix Dart SDK (`matrix` package) and the vendored
+  [`third_party/flutter_vodozemac`](third_party/flutter_vodozemac) are
+  AGPL-3.0.
+- The bundled JetBrains Mono and Noto Color Emoji fonts are under the SIL
+  Open Font License ([assets/fonts](assets/fonts)).
+- The bundled notification sounds are CC0 1.0, CC BY-SA 4.0 or
+  LGPL-3.0-or-later; sources and credits are in
+  [assets/sounds/CREDITS.md](assets/sounds/CREDITS.md).
