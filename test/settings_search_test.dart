@@ -58,6 +58,8 @@ void main() {
       expect(top('display name').first, 'profile.display-name');
       expect(top('timezone').first, 'profile.time-zone');
       expect(top('mic test').first, 'calls.microphone');
+      expect(top('tray').first, 'app-info.close-to-tray');
+      expect(top('minimize to tray').first, 'app-info.close-to-tray');
       expect(top('webcam').first, 'calls.camera');
       expect(top('speakerphone').first, 'calls.speakerphone');
       expect(top('pip').first, 'calls.pip');

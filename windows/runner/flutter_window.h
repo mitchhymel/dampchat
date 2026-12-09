@@ -6,10 +6,20 @@
 #include <flutter/method_channel.h>
 #include <flutter/encodable_value.h>
 
+#include <cstdint>
 #include <memory>
 
 #include "taskbar_badge.h"
+#include "tray_icon.h"
 #include "win32_window.h"
+
+// Posted to every top-level window by a second launch of the app (wparam =
+// InstanceKey()), so the running copy shows its window, from the tray too.
+UINT ShowWindowMessage();
+
+// Identifies this exe by path, so a debug build and the installed app don't
+// treat each other as the same app.
+uint32_t InstanceKey();
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -38,12 +48,28 @@ class FlutterWindow : public Win32Window {
       clipboard_channel_;
 
   // dampchat/app: closeWindow closes the window the normal way (so the
-  // window placement is saved) before an update installs; setTaskbarBadge
-  // sets the overlay on the taskbar button (unread, in a call).
+  // window placement is saved) before an update installs, and always quits,
+  // even with close to tray on; setTaskbarBadge sets the overlay on the
+  // taskbar button (unread, in a call) and the tray icon; setCloseToTray
+  // turns the tray icon and hide-on-close on or off.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       app_channel_;
 
   TaskbarBadge taskbar_badge_;
+
+  // Shows the window again from the tray (or wherever it is).
+  void ShowFromTray();
+  // Really closes the window and exits, even with close to tray on.
+  void Quit();
+  void ShowTrayMenu();
+
+  TrayIcon tray_icon_;
+  // Settings > App info > Close to system tray: the close button hides the
+  // window instead of quitting.
+  bool close_to_tray_ = false;
+  // Set once the app should truly exit (Quit in the tray menu, closeWindow
+  // for an update, Windows signing out).
+  bool quitting_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

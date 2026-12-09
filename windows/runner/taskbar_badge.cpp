@@ -1,8 +1,5 @@
 #include "taskbar_badge.h"
 
-namespace {
-
-// An HICON from straight-alpha RGBA pixels.
 HICON IconFromRgba(const std::vector<uint8_t>& rgba, int width, int height) {
   if (width <= 0 || height <= 0 ||
       rgba.size() < static_cast<size_t>(width) * height * 4) {
@@ -48,8 +45,6 @@ HICON IconFromRgba(const std::vector<uint8_t>& rgba, int width, int height) {
   ::DeleteObject(mask);
   return icon;
 }
-
-}  // namespace
 
 TaskbarBadge::TaskbarBadge()
     : button_created_message_(

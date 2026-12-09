@@ -8,6 +8,10 @@
 #include <string>
 #include <vector>
 
+// An HICON from |width| x |height| straight-alpha RGBA pixels (rows top to
+// bottom), or null. Also used for the tray icon.
+HICON IconFromRgba(const std::vector<uint8_t>& rgba, int width, int height);
+
 // The small overlay icon Windows draws over the bottom-right corner of the
 // app's taskbar button (ITaskbarList3::SetOverlayIcon). Dart draws the
 // picture (unread dot or count, in-call icon) and hands over its pixels.
