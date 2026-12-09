@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../theme/dampchat_theme.dart';
+import 'explore_rooms_page.dart';
+import 'knocks.dart';
 
 /// Room versions the server can create, newest first, and its default.
 typedef RoomVersions = ({List<String> stable, String? defaultVersion});
@@ -277,6 +279,9 @@ class _ReplacedRoomBannerState extends State<ReplacedRoomBanner> {
     try {
       final id = await joinReplacementRoom(widget.room);
       widget.onOpenRoom?.call(id);
+    } on MatrixException catch (e) {
+      if (e.error != MatrixError.M_FORBIDDEN || !mounted) rethrow;
+      await _notAllowed();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -286,6 +291,28 @@ class _ReplacedRoomBannerState extends State<ReplacedRoomBanner> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// The new room didn't let us in: upgrades copy the join rule, so an
+  /// invite-only or knock room stays closed to people who weren't invited.
+  /// Offer to ask to join where the rule allows it.
+  Future<void> _notAllowed() async {
+    final client = widget.room.client;
+    final newId = widget.room.extinctInformations?.replacementRoom ?? '';
+    final preview = await fetchRoomPreview(client, newId);
+    if (!mounted) return;
+    if (preview != null && isKnockable(preview.joinRule)) {
+      final id = await showRoomPreviewSheet(context, client, preview);
+      if (id != null) widget.onOpenRoom?.call(id);
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'The new room is invite-only. Ask someone in it to invite you.',
+        ),
+      ),
+    );
   }
 
   @override
