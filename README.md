@@ -142,7 +142,9 @@ rooms.
   the decrypted and the original encrypted event in separate tabs for
   encrypted messages, each with a Copy button.
 - **GIF search** in the composer through KLIPY (built in) or GIPHY with
-  your own API key, chosen in Settings > Media. The GIPHY key is kept in
+  your own API key, chosen in Settings > Media. On wide windows the GIF and
+  emoji buttons open one popover just above the composer, right-aligned to
+  it, with GIFs and Emoji tabs; phones keep the bottom sheets. The GIPHY key is kept in
   the platform's secure storage on that device only.
 - **Reactions** with an emoji picker and recent emoji, **replies**,
   **pinned messages**, and **threads** (create, reply and view).
