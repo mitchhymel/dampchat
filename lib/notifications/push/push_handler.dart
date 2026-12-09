@@ -2,11 +2,31 @@ import 'package:matrix/matrix.dart';
 
 import '../local_notifier.dart';
 
+/// Pushes waiting to be handled in this isolate, one at a time.
+Future<void> _queue = Future.value();
+
 /// Turns one push from the homeserver (via UnifiedPush or Firebase) into a
 /// notification: fetch the event, decrypt it on the device, re-check the
 /// push rules, show it. Pushes carry only ids (`event_id_only`), so no
 /// message content ever passes through a push service.
+///
+/// Pushes are handled one after another, never side by side. Android
+/// delivers the pushes it held back while the phone was dozing all at once,
+/// and handled together they would each start the room's notification from
+/// the same state, so the room ended up showing only one of the messages.
 Future<void> handlePushNotification(
+  Client client,
+  LocalNotifier notifier,
+  PushNotification notification,
+) {
+  final next = _queue.then(
+    (_) => _handleOne(client, notifier, notification),
+  );
+  _queue = next.catchError((_) {});
+  return next;
+}
+
+Future<void> _handleOne(
   Client client,
   LocalNotifier notifier,
   PushNotification notification,
