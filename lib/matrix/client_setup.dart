@@ -9,6 +9,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart' as sqflite_ffi;
 
 import '../calls/rtc_membership.dart';
 import '../emotes/image_packs.dart';
+import '../encryption/qr_scan_page.dart';
 import '../media/upload_progress.dart';
 import '../rooms/member_colors.dart';
 
@@ -29,10 +30,14 @@ Future<Client> createMatrixClient() async {
       // Web: null makes the SDK fall back to IndexedDB.
       database: kIsWeb ? null : await _openDatabase(),
     ),
-    // Supports in-app verification of other devices with emoji/numbers.
+    // Verification by emoji/numbers, by showing a QR code everywhere, and
+    // by scanning one on phones (which have a camera to point).
     verificationMethods: {
       KeyVerificationMethod.emoji,
       KeyVerificationMethod.numbers,
+      KeyVerificationMethod.qrShow,
+      KeyVerificationMethod.reciprocate,
+      if (canScanQr) KeyVerificationMethod.qrScan,
     },
     // Runs heavy crypto work (key derivation etc.) off the UI isolate.
     nativeImplementations: kIsWeb

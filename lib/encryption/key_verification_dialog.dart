@@ -1,10 +1,15 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
-/// Walks through an emoji (SAS) verification with another session, either
-/// one we started or an incoming request. QR codes are not offered, so the
-/// other side always lands on emoji comparison.
+import 'qr_scan_page.dart';
+
+/// Walks through verifying another session or person, either one we
+/// started or an incoming request: by QR code (show ours, or scan theirs
+/// on a phone) or by comparing emoji (SAS).
 class KeyVerificationDialog extends StatefulWidget {
   final KeyVerification request;
 
@@ -119,20 +124,57 @@ class _KeyVerificationDialogState extends State<KeyVerificationDialog> {
         ],
       ),
       KeyVerificationState.askChoice => (
-        'Compare emoji',
-        const Text(
-          'Both sessions are ready. Start an emoji comparison to finish '
-          'verifying.',
-        ),
+        _qrShown || _canScan ? 'Verify with a QR code' : 'Compare emoji',
+        _choice(context),
         [
           TextButton(onPressed: _close, child: const Text('Cancel')),
+          if (_canScan)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.qr_code_scanner),
+              onPressed: _busy ? null : _scan,
+              label: const Text('Scan their code'),
+            ),
           FilledButton(
             onPressed:
                 _busy || !request.possibleMethods.contains(EventTypes.Sas)
                 ? null
                 : () =>
                       _run(() => request.continueVerification(EventTypes.Sas)),
-            child: const Text('Start'),
+            child: Text(
+              _qrShown || _canScan ? 'Compare emoji instead' : 'Start',
+            ),
+          ),
+        ],
+      ),
+      KeyVerificationState.showQRSuccess => (
+        'Code scanned',
+        Row(
+          children: [
+            Icon(Icons.verified, color: Theme.of(context).colorScheme.primary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text('Waiting for $_otherSide to confirm the scan…'),
+            ),
+          ],
+        ),
+        [TextButton(onPressed: _close, child: const Text('Cancel'))],
+      ),
+      KeyVerificationState.confirmQRScan => (
+        'Was the code scanned?',
+        Text(
+          'Check that $_otherSide shows a check mark saying it scanned '
+          'this code.',
+        ),
+        [
+          TextButton(
+            onPressed: _busy ? null : () => _run(() => request.cancel()),
+            child: const Text('No'),
+          ),
+          FilledButton(
+            onPressed: _busy
+                ? null
+                : () => _run(request.acceptQRScanConfirmation),
+            child: const Text('Yes, it shows a check'),
           ),
         ],
       ),
@@ -188,7 +230,7 @@ class _KeyVerificationDialogState extends State<KeyVerificationDialog> {
           ),
         ],
       ),
-      // waitingAccept, waitingSas, and the QR states we never advertise.
+      // waitingAccept and waitingSas.
       _ => (
         'Verifying',
         Row(
@@ -233,6 +275,66 @@ class _KeyVerificationDialogState extends State<KeyVerificationDialog> {
         ),
       ),
       actions: actions,
+    );
+  }
+
+  /// Our QR code, when the other side can scan it.
+  bool get _qrShown =>
+      request.qrCode != null &&
+      request.possibleMethods.contains(EventTypes.QRShow);
+
+  /// Whether we can scan theirs.
+  bool get _canScan =>
+      canScanQr && request.possibleMethods.contains(EventTypes.QRScan);
+
+  Future<void> _scan() async {
+    final bytes = await QrScanPage.scan(context);
+    if (bytes == null || !mounted) return;
+    await _run(
+      () => request.continueVerification(
+        EventTypes.Reciprocate,
+        qrDataRawBytes: bytes,
+      ),
+    );
+  }
+
+  Widget _choice(BuildContext context) {
+    final qr = request.qrCode;
+    if (!_qrShown || qr == null) {
+      return Text(
+        _canScan
+            ? 'Scan the QR code shown on $_otherSide, or compare emoji.'
+            : 'Both sides are ready. Start an emoji comparison to finish '
+                  'verifying.',
+      );
+    }
+    final code = QrCode.fromUint8List(
+      data: Uint8List.fromList(qr.qrDataRawBytes),
+      errorCorrectLevel: QrErrorCorrectLevel.L,
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          _canScan
+              ? 'Scan the code on $_otherSide, or let it scan this one.'
+              : 'Scan this code with $_otherSide (in Element: Verify with '
+                    'QR code), or compare emoji instead.',
+        ),
+        const SizedBox(height: 12),
+        Center(
+          child: Container(
+            color: Colors.white,
+            padding: const EdgeInsets.all(12),
+            child: QrImageView.withQr(
+              qr: code,
+              size: 220,
+              backgroundColor: Colors.white,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
