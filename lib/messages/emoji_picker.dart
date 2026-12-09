@@ -422,14 +422,14 @@ const _categoryIcons = {
 
 List<PickerSection>? _unicodeSections;
 
-/// Unicode emoji by category. Leaves out emoji newer than Emoji 15.1, which
-/// Windows' emoji font can't draw yet.
+/// Unicode emoji by category. Leaves out emoji newer than Emoji 17.0, the
+/// newest the bundled Noto Color Emoji (lib/theme/emoji_font.dart) draws.
 List<PickerSection> unicodeSections() => _unicodeSections ??= () {
   final byCategory = <ue.Category, List<PickerItem>>{};
   final all = [...ue.UnicodeEmojis.allEmojis]
     ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
   for (final e in all) {
-    if ((double.tryParse(e.addedIn) ?? 99) > 15.1) continue;
+    if ((double.tryParse(e.addedIn) ?? 99) > 17.0) continue;
     if (e.obsoletedBy != null) continue;
     byCategory
         .putIfAbsent(e.category, () => [])
