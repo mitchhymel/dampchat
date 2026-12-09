@@ -51,6 +51,22 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // Re-registered every start, so it follows the exe when it moves.
   RegisterToastActivator();
 
+  // One copy per exe: launching it again (Start menu, a pinned icon) while
+  // it runs, maybe hidden in the tray, shows the running window instead of
+  // opening a second copy on the same database.
+  const std::wstring mutex_name =
+      L"Local\\dampchat-" + std::to_wstring(InstanceKey());
+  HANDLE instance_mutex = ::CreateMutexW(nullptr, TRUE, mutex_name.c_str());
+  if (instance_mutex && ::GetLastError() == ERROR_ALREADY_EXISTS) {
+    // We were just launched by the user, so we may hand over the right to
+    // take the foreground.
+    ::AllowSetForegroundWindow(ASFW_ANY);
+    ::PostMessageW(HWND_BROADCAST, ShowWindowMessage(), InstanceKey(), 0);
+    ::CloseHandle(instance_mutex);
+    ::CoUninitialize();
+    return EXIT_SUCCESS;
+  }
+
   flutter::DartProject project(L"data");
 
   std::vector<std::string> command_line_arguments =
@@ -74,6 +90,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
+  if (instance_mutex) ::CloseHandle(instance_mutex);
   ::CoUninitialize();
   return EXIT_SUCCESS;
 }

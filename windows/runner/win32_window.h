@@ -77,6 +77,10 @@ class Win32Window {
   // Called when Destroy is called.
   virtual void OnDestroy();
 
+  // Writes the last normal bounds and maximized state to the registry.
+  // Does nothing while the window is hidden.
+  void SavePlacement(HWND window);
+
  private:
   friend class WindowClassRegistrar;
 
@@ -99,8 +103,6 @@ class Win32Window {
   // Records the current normal (not maximized or minimized) bounds.
   void TrackPlacement(HWND window);
 
-  // Writes the last normal bounds and maximized state to the registry.
-  void SavePlacement(HWND window);
 
   bool quit_on_close_ = false;
 
