@@ -69,6 +69,19 @@ jobs:
       # 2026-01-01 so Android and TestFlight builds always go up.
       - id: v
         run: bash tool/ci/version.sh
+      # Tag the release commit now, while it is still the tip of main.
+      # GitHub refuses (403 "Resource not accessible by integration") to let
+      # GITHUB_TOKEN create a new ref whose workflow files differ from the
+      # default branch, so tagging at publish time fails if a PR that touches
+      # .github/workflows merged during the builds. The publish step reuses
+      # this tag.
+      - name: Tag release commit
+        if: ${{ github.ref == 'refs/heads/main' }}
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          git tag "$TAG"
+          git push origin "refs/tags/$TAG"
 
   android:
     needs: version

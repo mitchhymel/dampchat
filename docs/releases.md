@@ -50,6 +50,13 @@ The version in `pubspec.yaml` is `MAJOR.MINOR.PATCH+build`, starting from
   that commit and tags the release on it. The next PR then goes to `1.1.1+0`.
   Run from any branch other than `main`, it builds with the bumped version
   but commits nothing and publishes no release.
+- Both release workflows push the release tag before the builds start, while
+  the commit is still the tip of `main`; publishing then reuses that tag.
+  Tagging at the end used to fail with `HTTP 403: Resource not accessible by
+  integration` when a PR that changed `.github/workflows` merged during the
+  builds, because `GITHUB_TOKEN` may not create a ref whose workflow files
+  differ from `main`. If every platform fails, the tag is left without a
+  release; delete it on GitHub if you like.
 - The bump is committed before the builds start, so a run where every
   platform fails still uses up that minor version. Just run it again; the
   next one is `1.2.0`.
