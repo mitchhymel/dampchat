@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../media/copy_image.dart';
+import '../moderation/report.dart';
 import '../theme/dampchat_theme.dart';
 import 'message_row.dart';
 import 'message_source.dart';
@@ -233,6 +234,16 @@ class _MessageActionsSheet extends StatelessWidget {
               () =>
                   _closeThen(context, (host) => showMessageSource(host, event)),
             ),
+            if (event.senderId != room.client.userID && event.status.isSent)
+              tile(
+                Icons.flag_outlined,
+                'Report',
+                () => _closeThen(
+                  context,
+                  (host) => showReportDialog(host, ReportMessage(event)),
+                ),
+                color: c.danger,
+              ),
             if (event.canRedact)
               tile(
                 Icons.delete_outline,

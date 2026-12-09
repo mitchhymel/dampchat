@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../encryption/key_verification_dialog.dart';
+import '../moderation/report.dart';
 import '../rooms/assign_role_page.dart';
 import '../rooms/kick_dialog.dart';
 import '../theme/dampchat_theme.dart';
@@ -330,6 +331,15 @@ class _UserSheetState extends State<_UserSheet> {
     }
   }
 
+  void _report() {
+    Navigator.pop(context);
+    if (!_host.mounted) return;
+    showReportDialog(
+      _host,
+      ReportUser(client, userId, displayName: _name),
+    );
+  }
+
   Future<void> _unignore() => _closeThen(
     'Could not stop ignoring $_name',
     () => client.unignoreUser(userId),
@@ -515,6 +525,13 @@ class _UserSheetState extends State<_UserSheet> {
                       color: c.danger,
                       onTap: _ignore,
                     ),
+            if (!_isMe)
+              _Action(
+                icon: Icons.flag_outlined,
+                label: 'Report',
+                color: c.danger,
+                onTap: _report,
+              ),
             if (moderation.isNotEmpty) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 2),

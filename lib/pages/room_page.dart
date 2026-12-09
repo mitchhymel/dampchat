@@ -37,6 +37,7 @@ import '../widgets/hover_ink.dart';
 import '../widgets/mxc_avatar.dart';
 import '../home/invites.dart';
 import '../rooms/invite_dialog.dart';
+import '../moderation/report.dart';
 
 const _shownTypes = {
   EventTypes.Message,
@@ -1223,6 +1224,15 @@ class _RoomHeader extends StatelessWidget {
                             onTap: () => showInviteDialog(context, room),
                           ),
                         const PopupMenuDivider(),
+                        if (!room.isDirectChat)
+                          _menuItem(
+                            context,
+                            icon: Icons.flag_outlined,
+                            label: 'Report room',
+                            danger: true,
+                            onTap: () =>
+                                showReportDialog(context, ReportRoom(room)),
+                          ),
                         _menuItem(
                           context,
                           icon: Icons.logout,
