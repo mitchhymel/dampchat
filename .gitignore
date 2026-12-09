@@ -44,6 +44,10 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Android build output of vendored plugins (e.g. third_party/flutter_vodozemac)
+/third_party/*/android/.gradle/
+/third_party/*/android/build/
+
 # Widget Preview related
 .widget_preview/
 
