@@ -5,6 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../presence/presence.dart';
+import '../settings/privacy_settings.dart';
+
 import '../formatting/links.dart';
 import '../settings/account_management.dart';
 import '../settings/setting_anchor.dart';
@@ -269,6 +272,10 @@ class _ProfilePageState extends State<ProfilePage> {
                       child: _nameEditor(c),
                     ),
                     const SizedBox(height: 8),
+                    SettingAnchor(
+                      id: 'profile.status',
+                      child: _StatusTile(client: client),
+                    ),
                     _heading(c, 'Account'),
                     _infoTile(
                       c,
@@ -796,6 +803,94 @@ class _FieldDialogState extends State<_FieldDialog> {
         ),
         FilledButton(onPressed: _submit, child: const Text('Save')),
       ],
+    );
+  }
+}
+
+/// The user's presence status message ("In a meeting"), shown on their
+/// profile to people they share rooms with.
+class _StatusTile extends StatelessWidget {
+  final Client client;
+  const _StatusTile({required this.client});
+
+  Future<void> _edit(BuildContext context, String? current) async {
+    final controller = TextEditingController(text: current ?? '');
+    final text = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Status'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 120,
+          onSubmitted: (v) => Navigator.pop(context, v),
+          decoration: const InputDecoration(
+            border: OutlineInputBorder(),
+            hintText: 'What are you up to?',
+          ),
+        ),
+        actions: [
+          if ((current ?? '').isNotEmpty)
+            TextButton(
+              onPressed: () => Navigator.pop(context, ''),
+              child: const Text('Clear'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (text == null) return;
+    try {
+      await PresenceController.setStatusMessage(client, text);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Could not set your status. Your homeserver may have '
+              'presence turned off. ($e)',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return PresenceBuilder(
+      client: client,
+      userId: client.userID!,
+      fetch: true,
+      builder: (context, p) {
+        final status = p?.statusMsg;
+        final shared = PrivacyPrefs.of(client).presence;
+        return ListTile(
+          leading: Icon(Icons.emoji_people_outlined, color: c.muted),
+          title: Text('Status', style: TextStyle(color: c.text)),
+          subtitle: Text(
+            [
+              if (status != null && status.isNotEmpty)
+                status
+              else
+                'No status message',
+              if (!shared) 'you appear offline (Settings › Privacy)',
+            ].join(' · '),
+            style: TextStyle(color: c.muted),
+          ),
+          trailing: Icon(Icons.edit_outlined, size: 18, color: c.muted),
+          onTap: () => _edit(context, status),
+        );
+      },
     );
   }
 }

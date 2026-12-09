@@ -93,6 +93,13 @@ final List<SettingEntry> settingEntries = [
     keywords: ['name', 'nickname', 'nick', 'username', 'rename', 'me'],
   ),
   const SettingEntry(
+    id: 'profile.status',
+    section: 'profile',
+    title: 'Status',
+    description: 'A short status message others see on your profile',
+    keywords: ['status', 'status message', 'presence', 'away message', 'mood'],
+  ),
+  const SettingEntry(
     id: 'profile.time-zone',
     section: 'profile',
     title: 'Time zone',
