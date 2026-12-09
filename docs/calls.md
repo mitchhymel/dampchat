@@ -65,3 +65,31 @@ call's server; starting one fails. A build can set a fallback with
 | Android | The system consent dialog. A `mediaProjection` foreground service (`ScreenShareService.kt`) runs while sharing, as Android 14+ requires, and shows a "Sharing your screen" notification |
 | iOS | Not yet: needs a broadcast upload extension target, an App Group and its own provisioning profile |
 | Mobile browsers | Not possible (no screen capture API) |
+
+## Around the call screen
+
+- **Floating window** (`lib/calls/call_pip.dart`): `CallPip` sits above the
+  root navigator in `MaterialApp.builder`; `CallRouteObserver` hides it while
+  the call page (route name `call`) is the top non-popup route. It shows the
+  focused tile, else the last remote speaker. Settings > Voice & video can
+  turn it off.
+- **Connection quality**: LiveKit's per-participant `connectionQuality`
+  (measured by the SFU) as signal bars on each tile; `RoomReconnectingEvent`
+  on our own SFU shows "Reconnecting…".
+- **Ongoing call notification** (`lib/calls/call_notification.dart`, channel
+  `dampchat/call_notification`):
+  - Android: `CallService.kt`, a foreground service of type
+    mediaPlayback|microphone|camera (only types whose permission is granted),
+    `Notification.CallStyle.forOngoingCall` on Android 12+. Buttons come back
+    as service intents and go to Dart as `action` calls (mute, unmute, leave);
+    a tap opens `MainActivity` with `OPEN_CALL`.
+  - iOS: `CallNotificationChannel` in `AppDelegate.swift` posts a passive
+    notification when the app enters the background during a call and removes
+    it on return. Categories `dampchat_call_live` / `dampchat_call_muted` are
+    merged with flutter_local_notifications' own.
+- **Device settings** (`lib/calls/call_prefs.dart`, per device in
+  SharedPreferences `calls.*`): camera/mic/speaker device ids, speakerphone
+  default (phones, via `AudioManager.setSpeakerOutputPreferred`), and audio
+  processing switches, used for every call's capture options. The mic test in
+  Settings sends the microphone over a local WebRTC loopback, reads
+  `audioLevel` from its stats and can play the far end back.

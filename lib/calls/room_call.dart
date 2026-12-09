@@ -8,6 +8,7 @@ import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'call_keys.dart';
+import 'call_prefs.dart';
 import 'platform/screen_share_service.dart';
 import 'platform/track_volume.dart';
 import 'rtc_backend.dart';
@@ -68,6 +69,11 @@ class CallTile {
 
   bool get speaking => participant?.isSpeaking ?? false;
   bool get micOn => participant?.isMicrophoneEnabled() ?? false;
+
+  /// How well this member's connection to the call server is doing, as the
+  /// server measures it (packet loss, jitter, round trip time).
+  lk.ConnectionQuality get quality =>
+      participant?.connectionQuality ?? lk.ConnectionQuality.unknown;
 }
 
 /// Our side of a MatrixRTC call in one room: our membership state event,
@@ -89,6 +95,13 @@ class RoomCall extends ChangeNotifier {
 
   bool micEnabled;
   bool cameraEnabled;
+
+  /// Phones: sound plays on the loudspeaker rather than the earpiece.
+  bool speakerOn = true;
+
+  /// The connection to our call server dropped and LiveKit is trying to
+  /// get it back.
+  bool reconnecting = false;
 
   /// Every member in the call, us included, oldest first.
   List<CallMember> members = const [];
@@ -156,6 +169,9 @@ class RoomCall extends ChangeNotifier {
 
   Future<void> _join(lk.LocalVideoTrack? preview) async {
     try {
+      await CallPrefs.load();
+      speakerOn = CallPrefs.speakerphone.value;
+      await CallPrefs.applyOutput(speakerphoneOn: speakerOn);
       await _loadVolumes();
       final existing = callMembersOf(room);
       final own = await ownFoci(client);
@@ -200,6 +216,9 @@ class RoomCall extends ChangeNotifier {
       }
       if (micEnabled) await local.setMicrophoneEnabled(true);
 
+      // Connecting can reset the audio route on phones.
+      await CallPrefs.applyOutput(speakerphoneOn: speakerOn);
+
       _listen();
       await _sendMembership(focus);
       if (existing.isEmpty) unawaited(_notifyCallStarted());
@@ -219,14 +238,8 @@ class RoomCall extends ChangeNotifier {
       roomOptions: lk.RoomOptions(
         adaptiveStream: true,
         dynacast: true,
-        defaultCameraCaptureOptions: const lk.CameraCaptureOptions(
-          params: lk.VideoParametersPresets.h720_169,
-        ),
-        defaultAudioCaptureOptions: const lk.AudioCaptureOptions(
-          noiseSuppression: true,
-          echoCancellation: true,
-          autoGainControl: true,
-        ),
+        defaultCameraCaptureOptions: CallPrefs.cameraOptions(),
+        defaultAudioCaptureOptions: CallPrefs.audioOptions(),
         encryption: keys == null
             ? null
             : lk.E2EEOptions(keyProvider: keys.provider),
@@ -246,6 +259,12 @@ class RoomCall extends ChangeNotifier {
         if (e.publication.source == lk.TrackSource.screenShareVideo) {
           _onScreenShareStopped();
         }
+      })
+      ..on<lk.RoomReconnectingEvent>((_) {
+        if (identical(lkRoom, _home)) reconnecting = true;
+      })
+      ..on<lk.RoomReconnectedEvent>((_) {
+        if (identical(lkRoom, _home)) reconnecting = false;
       })
       ..on<lk.RoomDisconnectedEvent>((e) {
         if (identical(lkRoom, _home) && !_leaving) {
@@ -539,6 +558,18 @@ class RoomCall extends ChangeNotifier {
     _changed();
     await _home?.localParticipant?.setCameraEnabled(on);
   }
+
+  /// Phones: switches between the loudspeaker and the earpiece.
+  Future<void> setSpeakerphone(bool on) async {
+    speakerOn = on;
+    _changed();
+    await CallPrefs.applyOutput(speakerphoneOn: on);
+  }
+
+  /// How well our own connection to the call server is doing.
+  lk.ConnectionQuality get ownQuality =>
+      _home?.localParticipant?.connectionQuality ??
+      lk.ConnectionQuality.unknown;
 
   Future<void> flipCamera() async {
     final track = _home?.localParticipant?.videoTrackPublications

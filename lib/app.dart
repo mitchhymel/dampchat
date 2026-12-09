@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
+import 'calls/call_notification.dart';
+import 'calls/call_pip.dart';
+import 'calls/call_prefs.dart';
 import 'encryption/key_backup.dart';
 import 'encryption/key_verification_dialog.dart';
 import 'home/home_page.dart';
@@ -52,6 +55,8 @@ class _DampchatAppState extends State<DampchatApp> {
       }
     });
     AppUpdater.instance.start();
+    CallPrefs.load();
+    CallNotification.instance.start(_navigatorKey);
   }
 
   @override
@@ -70,6 +75,7 @@ class _DampchatAppState extends State<DampchatApp> {
       builder: (context, theme, _) => MaterialApp(
         title: 'dampchat',
         navigatorKey: _navigatorKey,
+        navigatorObservers: [CallRouteObserver.instance],
         theme: buildDampTheme(
           Brightness.light,
           colors: theme.light,
@@ -94,7 +100,14 @@ class _DampchatAppState extends State<DampchatApp> {
                 system / ThemeConfig.defaultFontSize * theme.textScale,
               ),
             ),
-            child: child!,
+            // The floating call window sits over every page.
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                child!,
+                CallPip(navigatorKey: _navigatorKey),
+              ],
+            ),
           );
         },
         // Swap between login and the home layout whenever the login state

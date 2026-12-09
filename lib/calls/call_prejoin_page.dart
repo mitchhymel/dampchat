@@ -5,6 +5,7 @@ import 'package:matrix/matrix.dart';
 
 import '../widgets/mxc_avatar.dart';
 import 'call_page.dart';
+import 'call_prefs.dart';
 import 'room_call.dart';
 import 'rtc_membership.dart';
 import '../widgets/hover_ink.dart';
@@ -49,10 +50,9 @@ class _CallPrejoinPageState extends State<CallPrejoinPage> {
 
   Future<void> _startPreview() async {
     try {
+      await CallPrefs.load();
       final track = await lk.LocalVideoTrack.createCameraTrack(
-        const lk.CameraCaptureOptions(
-          params: lk.VideoParametersPresets.h720_169,
-        ),
+        CallPrefs.cameraOptions(),
       );
       if (!mounted || !_camera) {
         await track.stop();

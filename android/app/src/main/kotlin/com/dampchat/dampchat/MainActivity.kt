@@ -16,6 +16,26 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : FlutterActivity() {
+    private var callChannel: MethodChannel? = null
+
+    /** The call notification was tapped before Dart was listening. */
+    private var openCallPending = false
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == CallService.ACTION_OPEN) {
+            callChannel?.invokeMethod("action", "open")
+        }
+    }
+
+    override fun onDestroy() {
+        // The call lives in this activity's Flutter engine; without it the
+        // call is over, so don't leave its notification behind.
+        CallService.onAction = null
+        CallService.hide(this)
+        super.onDestroy()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // dampchat/clipboard: "Copy image". Images go on the clipboard as a
@@ -79,6 +99,40 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // The ongoing call notification (lib/calls/call_notification.dart).
+        val callChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "dampchat/call_notification",
+        )
+        CallService.onAction = { action -> callChannel.invokeMethod("action", action) }
+        callChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "show" -> {
+                    try {
+                        CallService.show(
+                            this,
+                            call.argument<String>("title") ?: "Call",
+                            call.argument<Boolean>("muted") ?: false,
+                            call.argument<String>("status"),
+                        )
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("show_failed", e.message, null)
+                    }
+                }
+                "hide" -> {
+                    CallService.hide(this)
+                    result.success(null)
+                }
+                "takeLaunchAction" -> {
+                    result.success(if (openCallPending) "open" else null)
+                    openCallPending = false
+                }
+                else -> result.notImplemented()
+            }
+        }
+        this.callChannel = callChannel
+        if (intent?.action == CallService.ACTION_OPEN) openCallPending = true
         // Screen sharing in calls (lib/calls/platform/screen_share_service.dart).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dampchat/screen_share")
             .setMethodCallHandler { call, result ->

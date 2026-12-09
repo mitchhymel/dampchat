@@ -347,6 +347,20 @@ including the Sygnal push gateway in [deploy/sygnal](deploy/sygnal).
 - **Screen sharing** in calls from Windows, Linux, desktop browsers and
   Android, shown as its own tile; screens shared from Element Call show up
   the same way.
+- **Floating call window**: leave the call screen and the call follows you
+  in a small draggable window over every page, with mute and hang up
+  buttons; tap it to go back.
+- **Connection quality bars** on each person's tile (green, amber, red),
+  and "Reconnecting…" when your own connection drops.
+- **Speaker or earpiece** on phones, switchable in a call; the default is
+  in Settings > Voice & video.
+- **Ongoing call notification** on Android (for the whole call, call
+  style, keeps the microphone and camera going in the background) and iOS
+  (while the app is in the background), with Mute/Unmute and Leave
+  buttons; tapping it opens the call.
+- **Settings > Voice & video**: pick and test your camera, microphone and
+  speakers (level meter, "Hear yourself"), noise suppression, echo
+  cancellation and automatic volume.
 
 ## Not done yet
 

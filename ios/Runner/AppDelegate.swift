@@ -29,6 +29,11 @@ import flutter_local_notifications
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
     let content = notification.request.content
+    if content.userInfo["dampchat_call"] != nil {
+      // The call notification is only for when the app is in the background.
+      completionHandler([])
+      return
+    }
     if content.userInfo["dampchat"] != nil {
       // While dampchat is open, sync shows notifications itself.
       completionHandler([])
@@ -43,6 +48,11 @@ import flutter_local_notifications
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
     let info = response.notification.request.content.userInfo
+    if info["dampchat_call"] != nil {
+      CallNotificationChannel.handle(action: response.actionIdentifier)
+      completionHandler()
+      return
+    }
     if info["dampchat"] != nil {
       if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
          let roomId = info["room_id"] as? String {
@@ -66,6 +76,9 @@ import flutter_local_notifications
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatPush") {
       PushChannel.register(messenger: registrar.messenger())
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatCallNotification") {
+      CallNotificationChannel.register(messenger: registrar.messenger())
     }
   }
 }
@@ -212,5 +225,120 @@ enum PushChannel {
       }
     }
     self.channel = channel
+  }
+}
+
+/// dampchat/call_notification: the "You're in a call" notification
+/// (lib/calls/call_notification.dart). iOS notifications can't stay pinned
+/// like Android's, so it's posted when the app goes to the background during
+/// a call (the call keeps running: UIBackgroundModes audio) and taken down
+/// when the app comes back. Its Mute/Unmute and Leave buttons run without
+/// opening the app; tapping it opens the call.
+enum CallNotificationChannel {
+  private static var channel: FlutterMethodChannel?
+  private static var title: String?
+  private static var muted = false
+  private static var status: String?
+  private static var observers: [NSObjectProtocol] = []
+  private static let identifier = "dampchat.call"
+
+  /// Tapped before Dart was listening.
+  private static var launchAction: String?
+
+  static func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "dampchat/call_notification", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      let args = call.arguments as? [String: Any] ?? [:]
+      switch call.method {
+      case "show":
+        title = args["title"] as? String ?? "Call"
+        muted = args["muted"] as? Bool ?? false
+        status = args["status"] as? String
+        registerCategories()
+        if UIApplication.shared.applicationState != .active { post() }
+        result(nil)
+      case "hide":
+        title = nil
+        remove()
+        result(nil)
+      case "takeLaunchAction":
+        result(launchAction)
+        launchAction = nil
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    self.channel = channel
+    let center = NotificationCenter.default
+    observers = [
+      center.addObserver(
+        forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+      ) { _ in
+        if title != nil { post() }
+      },
+      center.addObserver(
+        forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+      ) { _ in
+        remove()
+      },
+    ]
+  }
+
+  static func handle(action: String) {
+    let name: String
+    switch action {
+    case "mute", "unmute", "leave": name = action
+    default: name = "open"
+    }
+    if let channel = channel {
+      channel.invokeMethod("action", arguments: name)
+    } else if name == "open" {
+      launchAction = name
+    }
+  }
+
+  private static var categoriesRegistered = false
+
+  /// Adds our two categories (microphone on / off) next to the ones
+  /// flutter_local_notifications registered.
+  private static func registerCategories() {
+    if categoriesRegistered { return }
+    categoriesRegistered = true
+    let leave = UNNotificationAction(identifier: "leave", title: "Leave call", options: [.destructive])
+    let mute = UNNotificationAction(identifier: "mute", title: "Mute", options: [])
+    let unmute = UNNotificationAction(identifier: "unmute", title: "Unmute", options: [])
+    let live = UNNotificationCategory(
+      identifier: "dampchat_call_live", actions: [mute, leave], intentIdentifiers: [], options: [])
+    let silenced = UNNotificationCategory(
+      identifier: "dampchat_call_muted", actions: [unmute, leave], intentIdentifiers: [], options: [])
+    let center = UNUserNotificationCenter.current()
+    center.getNotificationCategories { existing in
+      let others = existing.filter { !$0.identifier.hasPrefix("dampchat_call") }
+      center.setNotificationCategories(others.union([live, silenced]))
+    }
+  }
+
+  private static func post() {
+    guard let title = title else { return }
+    let content = UNMutableNotificationContent()
+    content.title = title
+    content.body = status ?? (muted
+      ? "You're in a call. Your microphone is off."
+      : "You're in a call. Your microphone is on.")
+    content.categoryIdentifier = muted ? "dampchat_call_muted" : "dampchat_call_live"
+    content.userInfo = ["dampchat_call": true]
+    content.threadIdentifier = "dampchat.call"
+    if #available(iOS 15.0, *) {
+      // No banner or sound: it's a status, not news.
+      content.interruptionLevel = .passive
+    }
+    let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
+    UNUserNotificationCenter.current().add(request)
+  }
+
+  private static func remove() {
+    let center = UNUserNotificationCenter.current()
+    center.removeDeliveredNotifications(withIdentifiers: [identifier])
+    center.removePendingNotificationRequests(withIdentifiers: [identifier])
   }
 }

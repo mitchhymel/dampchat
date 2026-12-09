@@ -11,6 +11,10 @@
     <!-- Screen sharing in calls: a mediaProjection foreground service. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
+    <!-- The ongoing call notification keeps audio and video going in the background. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
     <application
@@ -61,6 +65,11 @@
             android:name=".ScreenShareService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
+        <!-- Runs while in a call: the ongoing call notification (lib/calls/call_notification.dart). -->
+        <service
+            android:name=".CallService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback|microphone|camera" />
         <!-- Handles notification buttons ("Mark as read") without opening the app. -->
         <receiver
             android:exported="false"
