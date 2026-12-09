@@ -38,6 +38,7 @@ import '../widgets/mxc_avatar.dart';
 import '../home/invites.dart';
 import '../rooms/invite_dialog.dart';
 import '../moderation/report.dart';
+import '../messages/polls.dart';
 import '../rooms/room_upgrade.dart';
 
 /// How far (in pixels) the user must scroll up from the newest message
@@ -751,7 +752,9 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
       .where(
         (e) =>
             e.relationshipType != RelationshipTypes.edit &&
-            e.relationshipType != RelationshipTypes.thread,
+            e.relationshipType != RelationshipTypes.thread &&
+            // Poll votes and ends refer to their poll.
+            e.relationshipType != RelationshipTypes.reference,
       )
       .toList();
 
@@ -913,6 +916,11 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
                     ? null
                     : _cancelReply,
                 onAttach: editing != null ? null : _pickFiles,
+                onPoll:
+                    editing != null ||
+                        !room.canSendEvent(PollEventContent.startType)
+                    ? null
+                    : () => showCreatePollDialog(context, room),
                 onGif: editing != null
                     ? null
                     : (gif) async {

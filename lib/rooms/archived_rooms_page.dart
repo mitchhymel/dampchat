@@ -259,7 +259,8 @@ class _ArchivedRoomViewState extends State<ArchivedRoomView> {
         .where(
           (e) =>
               e.relationshipType != RelationshipTypes.edit &&
-              e.relationshipType != RelationshipTypes.thread,
+              e.relationshipType != RelationshipTypes.thread &&
+              e.relationshipType != RelationshipTypes.reference,
         )
         .toList();
     final scope = MessageListScope(

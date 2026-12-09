@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
+import 'polls.dart';
+
 import '../emotes/big_emoji.dart';
 import '../encryption/encryption_page.dart';
 import '../formatting/formatted_body.dart';
@@ -534,7 +536,12 @@ class _MessageRowState extends State<MessageRow> {
         display.type != EventTypes.Encrypted &&
         bigEmojiParts(display) != null;
 
-    final body = display.type == EventTypes.Encrypted
+    final body = isPollStart(display)
+        ? Align(
+            alignment: own ? Alignment.centerRight : Alignment.centerLeft,
+            child: PollCard(event: display, timeline: timeline),
+          )
+        : display.type == EventTypes.Encrypted
         ? (card
               ? inCard(UndecryptableBody(event: display))
               : UndecryptableBody(event: display))
