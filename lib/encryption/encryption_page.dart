@@ -5,6 +5,7 @@ import 'package:matrix/matrix.dart';
 
 import '../settings/setting_anchor.dart';
 import 'key_verification_dialog.dart';
+import 'offline_device.dart';
 import 'sessions.dart';
 
 typedef CryptoIdentityState = ({
@@ -212,6 +213,14 @@ class _EncryptionPageState extends State<EncryptionPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: _statusSection(context, state),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                SettingAnchor(
+                  id: 'encryption.offline-device',
+                  child: OfflineDeviceSection(
+                    client: client,
+                    connected: state.connected,
                   ),
                 ),
                 const SizedBox(height: 24),

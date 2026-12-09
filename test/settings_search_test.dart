@@ -81,7 +81,7 @@ void main() {
       expect(top('autopl').first, 'media.autoplay-gifs');
       expect(top('sounds').first, 'notifications.sound');
       expect(top('notifcation sound').first, 'notifications.sound');
-      expect(top('recieve').isEmpty, isTrue); // Nothing is about receiving.
+      expect(top('recieve').first, 'encryption.offline-device');
       expect(top('youtub').first, 'media.youtube-previews');
     });
 

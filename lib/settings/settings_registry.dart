@@ -960,6 +960,21 @@ final List<SettingEntry> settingEntries = [
     ],
   ),
   const SettingEntry(
+    id: 'encryption.offline-device',
+    section: 'encryption',
+    title: 'Receive messages while signed out',
+    description:
+        'An offline device that keeps keys for you (dehydrated device)',
+    keywords: [
+      'dehydrated device',
+      'offline device',
+      'signed out',
+      'missed messages',
+      'unable to decrypt',
+      'msc3814',
+    ],
+  ),
+  const SettingEntry(
     id: 'encryption.sessions',
     section: 'encryption',
     title: 'Your sessions',

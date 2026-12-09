@@ -9,6 +9,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart' as sqflite_ffi;
 
 import '../calls/rtc_membership.dart';
 import '../emotes/image_packs.dart';
+import '../encryption/offline_device.dart';
 import '../encryption/qr_scan_page.dart';
 import '../media/upload_progress.dart';
 import '../rooms/member_colors.dart';
@@ -22,6 +23,7 @@ const _clientName = 'dampchat';
 /// (see README for how to refresh it when bumping the vodozemac version).
 Future<Client> createMatrixClient() async {
   await vod.init();
+  final offlineDevice = await OfflineDevicePrefs.enabled();
 
   return Client(
     _clientName,
@@ -45,6 +47,10 @@ Future<Client> createMatrixClient() async {
         : NativeImplementationsIsolate(compute, vodozemacInit: vod.init),
     // Reports how far attachment uploads have got, for the progress bar.
     httpClient: ProgressHttpClient(),
+    // An offline (dehydrated) device collects keys for messages sent while
+    // no session is signed in (Settings › Encryption).
+    enableDehydratedDevices: offlineDevice,
+    dehydratedDeviceDisplayName: OfflineDevicePrefs.displayName,
     // Retry with a refresh token when the server soft-logs us out.
     onSoftLogout: (client) => client.refreshAccessToken(),
     // Image packs are needed outside the open room: a space's packs work
