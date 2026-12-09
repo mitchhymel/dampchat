@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../calls/call_prefs.dart';
 import '../media/spotify_account.dart';
 import '../notifications/notification_service.dart';
 import '../notifications/push_rule_categories.dart';
@@ -693,6 +694,115 @@ final List<SettingEntry> settingEntries = [
       'url',
       'link',
       'preview',
+    ],
+  ),
+
+  // ── Voice & video ──
+  const SettingEntry(
+    id: 'calls.camera',
+    section: 'calls',
+    title: 'Camera',
+    group: 'Camera',
+    description: 'Pick your camera and test how you look',
+    keywords: [
+      'webcam',
+      'video',
+      'test camera',
+      'preview',
+      'video call',
+      'selfie',
+      'device',
+    ],
+  ),
+  const SettingEntry(
+    id: 'calls.microphone',
+    section: 'calls',
+    title: 'Microphone test',
+    group: 'Microphone',
+    description: 'Pick your microphone, see its level, hear yourself',
+    keywords: [
+      'mic',
+      'microphone',
+      'test mic',
+      'input',
+      'level',
+      'voice',
+      'audio',
+      'hear yourself',
+      'loopback',
+      'headset',
+      'device',
+    ],
+  ),
+  SettingEntry(
+    id: 'calls.speaker',
+    section: 'calls',
+    title: 'Speakers or headphones',
+    group: 'Microphone',
+    description: 'Where call sound plays',
+    keywords: const [
+      'output',
+      'speakers',
+      'headphones',
+      'headset',
+      'audio device',
+      'sound',
+    ],
+    available: () => CallPrefs.canPickSpeaker,
+  ),
+  const SettingEntry(
+    id: 'calls.noise-suppression',
+    section: 'calls',
+    title: 'Noise suppression',
+    group: 'Microphone',
+    description: 'Filter out background noise',
+    keywords: ['noise', 'background noise', 'krisp', 'filter', 'mic'],
+  ),
+  const SettingEntry(
+    id: 'calls.echo-cancellation',
+    section: 'calls',
+    title: 'Echo cancellation',
+    group: 'Microphone',
+    description: 'Stop others hearing themselves',
+    keywords: ['echo', 'feedback', 'aec', 'mic'],
+  ),
+  const SettingEntry(
+    id: 'calls.auto-gain',
+    section: 'calls',
+    title: 'Automatic volume',
+    group: 'Microphone',
+    description: 'Even out how loud your microphone is',
+    keywords: ['gain', 'agc', 'auto gain', 'mic volume', 'loudness'],
+  ),
+  SettingEntry(
+    id: 'calls.speakerphone',
+    section: 'calls',
+    title: 'Speaker or earpiece',
+    group: 'During calls',
+    description: 'Whether calls play on the loudspeaker or like a phone call',
+    keywords: const [
+      'speakerphone',
+      'speaker',
+      'earpiece',
+      'phone call',
+      'loudspeaker',
+      'audio output',
+    ],
+    available: () => CallPrefs.isPhone,
+  ),
+  const SettingEntry(
+    id: 'calls.pip',
+    section: 'calls',
+    title: 'Floating call window',
+    group: 'During calls',
+    description: 'Keep the call in a small window when you leave it',
+    keywords: [
+      'picture in picture',
+      'pip',
+      'mini player',
+      'overlay',
+      'minimize',
+      'call window',
     ],
   ),
 

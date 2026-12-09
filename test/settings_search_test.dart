@@ -26,6 +26,7 @@ List<String> top(String query, [int n = 3]) {
       'appearance': 'Appearance',
       'reactions': 'Reactions',
       'media': 'Media',
+      'calls': 'Voice & video',
       'privacy': 'Privacy',
       'encryption': 'Encryption',
       'app-info': 'App info',
@@ -55,6 +56,10 @@ void main() {
       expect(top('avatar', 2), contains('profile.picture'));
       expect(top('display name').first, 'profile.display-name');
       expect(top('timezone').first, 'profile.time-zone');
+      expect(top('mic test').first, 'calls.microphone');
+      expect(top('webcam').first, 'calls.camera');
+      expect(top('speakerphone').first, 'calls.speakerphone');
+      expect(top('pip').first, 'calls.pip');
     });
 
     test('font finds the font and the text size', () {
@@ -117,6 +122,7 @@ void main() {
       'appearance',
       'reactions',
       'media',
+      'calls',
       'privacy',
       'encryption',
       'app-info',

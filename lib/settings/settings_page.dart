@@ -11,6 +11,7 @@ import '../shortcuts/shortcuts_help.dart';
 import '../theme/dampchat_theme.dart';
 import 'account_management.dart';
 import 'app_info_settings.dart';
+import 'call_settings.dart';
 import 'appearance_settings.dart';
 import 'media_settings.dart';
 import 'notification_settings.dart';
@@ -68,6 +69,12 @@ final settingsSections = <SettingsSection>[
     title: 'Media',
     icon: Icons.perm_media_outlined,
     builder: (client) => MediaSettings(client: client),
+  ),
+  SettingsSection(
+    id: 'calls',
+    title: 'Voice & video',
+    icon: Icons.videocam_outlined,
+    builder: (_) => const CallSettings(),
   ),
   SettingsSection(
     id: 'privacy',

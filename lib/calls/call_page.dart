@@ -21,9 +21,11 @@ class CallPage extends StatefulWidget {
   final RoomCall session;
   const CallPage({required this.session, super.key});
 
+  static const routeName = 'call';
+
   static Route<void> route(RoomCall session) => MaterialPageRoute(
     builder: (_) => CallPage(session: session),
-    settings: const RouteSettings(name: 'call'),
+    settings: const RouteSettings(name: routeName),
   );
 
   @override
@@ -199,6 +201,8 @@ class _CallPageState extends State<CallPage> {
               Text(
                 session.phase == CallPhase.connecting
                     ? 'Connecting…'
+                    : session.reconnecting
+                    ? 'Reconnecting…'
                     : '$count ${count == 1 ? 'person' : 'people'}'
                           '${session.encrypted ? ' · End-to-end encrypted' : ''}',
                 style: const TextStyle(fontSize: 12, color: Colors.white60),
@@ -224,6 +228,7 @@ class _CallPageState extends State<CallPage> {
               _Controls(
                 session: session,
                 showFlip: isMobile,
+                showSpeaker: isMobile,
                 onReact: _pickReaction,
                 onShareScreen: RoomCall.canShareScreen
                     ? _toggleScreenShare
@@ -384,6 +389,7 @@ class CallTileView extends StatelessWidget {
     final volume = session.volumeOf(tile.userId);
     final micOn = tile.isLocal ? session.micEnabled : tile.micOn;
 
+    final quality = tile.quality;
     String? status;
     if (!tile.isLocal) {
       if (tile.participant == null) {
@@ -391,6 +397,11 @@ class CallTileView extends StatelessWidget {
       } else if (!tile.hasKey) {
         status = 'Waiting for encryption keys…';
       }
+    }
+    if (status == null && quality == lk.ConnectionQuality.lost) {
+      status = tile.isLocal
+          ? 'Your connection was lost. Reconnecting…'
+          : 'Connection lost';
     }
 
     return MouseRegion(
@@ -458,6 +469,16 @@ class CallTileView extends StatelessWidget {
                   ),
                 if (reaction != null)
                   Center(child: _ReactionBurst(emoji: reaction.emoji)),
+                if (!tile.isScreen && quality != lk.ConnectionQuality.unknown)
+                  Positioned(
+                    top: compact ? 4 : 6,
+                    left: compact ? 4 : 6,
+                    child: ConnectionQualityBadge(
+                      quality: quality,
+                      who: tile.isLocal ? 'Your' : "$person's",
+                      compact: compact,
+                    ),
+                  ),
                 Positioned(
                   left: 6,
                   bottom: 6,
@@ -648,9 +669,119 @@ class _VolumeSheetState extends State<_VolumeSheet> {
   }
 }
 
+/// Signal bars on a tile showing how stable someone's connection is, as
+/// the call server measures it. Coloured so a bad one stands out.
+class ConnectionQualityBadge extends StatelessWidget {
+  final lk.ConnectionQuality quality;
+
+  /// "Your" or "Ann's", for the tooltip.
+  final String who;
+  final bool compact;
+
+  const ConnectionQualityBadge({
+    required this.quality,
+    required this.who,
+    this.compact = false,
+    super.key,
+  });
+
+  static (IconData, Color, String) describe(lk.ConnectionQuality q) =>
+      switch (q) {
+        lk.ConnectionQuality.excellent => (
+          Icons.signal_cellular_alt,
+          const Color(0xFF3BA55C),
+          'excellent',
+        ),
+        lk.ConnectionQuality.good => (
+          Icons.signal_cellular_alt_2_bar,
+          const Color(0xFFF0B232),
+          'good, a little unstable',
+        ),
+        lk.ConnectionQuality.poor => (
+          Icons.signal_cellular_alt_1_bar,
+          const Color(0xFFF23F43),
+          'poor, expect lag or dropouts',
+        ),
+        lk.ConnectionQuality.lost => (
+          Icons.signal_cellular_connected_no_internet_0_bar,
+          const Color(0xFFF23F43),
+          'lost',
+        ),
+        lk.ConnectionQuality.unknown => (
+          Icons.signal_cellular_null,
+          Colors.white54,
+          'unknown',
+        ),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, color, label) = describe(quality);
+    return Tooltip(
+      message: '$who connection: $label',
+      child: Container(
+        padding: EdgeInsets.all(compact ? 2 : 3),
+        decoration: BoxDecoration(
+          color: Colors.black54,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Semantics(
+          label: '$who connection: $label',
+          child: quality == lk.ConnectionQuality.lost
+              ? Icon(icon, size: compact ? 12 : 16, color: color)
+              : _Bars(
+                  lit: switch (quality) {
+                    lk.ConnectionQuality.excellent => 3,
+                    lk.ConnectionQuality.good => 2,
+                    lk.ConnectionQuality.poor => 1,
+                    _ => 0,
+                  },
+                  color: color,
+                  size: compact ? 12 : 16,
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Three signal bars, [lit] of them coloured, the rest dim.
+class _Bars extends StatelessWidget {
+  final int lit;
+  final Color color;
+  final double size;
+  const _Bars({required this.lit, required this.color, required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    final w = size / 5;
+    return SizedBox.square(
+      dimension: size,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          for (var i = 0; i < 3; i++) ...[
+            if (i > 0) SizedBox(width: w / 2),
+            Container(
+              width: w,
+              height: size * (0.4 + 0.3 * i),
+              decoration: BoxDecoration(
+                color: i < lit ? color : Colors.white24,
+                borderRadius: BorderRadius.circular(1),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _Controls extends StatelessWidget {
   final RoomCall session;
   final bool showFlip;
+  final bool showSpeaker;
   final VoidCallback onReact;
   final VoidCallback? onShareScreen;
   final VoidCallback onHangUp;
@@ -658,6 +789,7 @@ class _Controls extends StatelessWidget {
   const _Controls({
     required this.session,
     required this.showFlip,
+    required this.showSpeaker,
     required this.onReact,
     required this.onShareScreen,
     required this.onHangUp,
@@ -686,6 +818,16 @@ class _Controls extends StatelessWidget {
             label: session.cameraEnabled ? 'Turn camera off' : 'Turn camera on',
             onPressed: () => session.setCamera(!session.cameraEnabled),
           ),
+          if (showSpeaker)
+            CallToggleButton(
+              on: true,
+              onIcon: session.speakerOn ? Icons.volume_up : Icons.phone_in_talk,
+              offIcon: Icons.phone_in_talk,
+              label: session.speakerOn
+                  ? 'Speaker on (tap for earpiece)'
+                  : 'Earpiece (tap for speaker)',
+              onPressed: () => session.setSpeakerphone(!session.speakerOn),
+            ),
           if (showFlip && session.cameraEnabled)
             CallToggleButton(
               on: true,
