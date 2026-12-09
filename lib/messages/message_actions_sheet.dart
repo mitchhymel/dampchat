@@ -10,6 +10,7 @@ import 'message_row.dart';
 import 'message_source.dart';
 import 'message_text.dart';
 import 'pinned_messages.dart';
+import 'message_gestures.dart';
 import 'quick_reaction.dart';
 import 'reactions.dart';
 import 'recent_emoji.dart';
@@ -119,9 +120,9 @@ class _MessageActionsSheet extends StatelessWidget {
       for (final g in reactionGroups(event, scope.timeline))
         if (g.mine != null) g.key,
     };
-    // The double-tap reaction first (it may be a custom emoji), then the
+    // The gesture reaction first (it may be a custom emoji), then the
     // most used emoji.
-    final double = QuickReaction.of(room.client);
+    final double = MessageGestures.of(room.client).favouriteReaction;
     final quick = [
       double.key,
       ...frequentEmoji(room.client).where((k) => k != double.key),
@@ -162,7 +163,7 @@ class _MessageActionsSheet extends StatelessWidget {
                         emoji: key,
                         client: room.client,
                         tooltip: key == double.key && double.isCustom
-                            ? double.label
+                            ? double.emojiLabel
                             : null,
                         selected: mine.contains(key),
                         onTap: () => _closeThen(

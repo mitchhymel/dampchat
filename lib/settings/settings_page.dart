@@ -13,6 +13,7 @@ import '../theme/dampchat_theme.dart';
 import 'account_management.dart';
 import 'app_info_settings.dart';
 import 'diagnostics_settings.dart';
+import 'gesture_settings.dart';
 import 'call_settings.dart';
 import 'appearance_settings.dart';
 import 'media_settings.dart';
@@ -65,6 +66,12 @@ final settingsSections = <SettingsSection>[
     title: 'Reactions',
     icon: Icons.add_reaction_outlined,
     builder: (client) => ReactionSettings(client: client),
+  ),
+  SettingsSection(
+    id: 'gestures',
+    title: 'Gestures',
+    icon: Icons.touch_app_outlined,
+    builder: (client) => GestureSettings(client: client),
   ),
   SettingsSection(
     id: 'media',
