@@ -30,8 +30,9 @@ apps:
     api_version: v1
     project_id: PROJECT_ID
     service_account_file: /secrets/firebase-service-account.json
-  # iOS also goes through Firebase (FCM forwards to APNs once the Apple
-  # push key is uploaded in Firebase › Cloud Messaging).
+  # iOS builds before 1.3.2 went through Firebase (FCM forwards to APNs
+  # once the Apple push key is uploaded in Firebase › Cloud Messaging).
+  # Kept so those installs still get pushes until they update.
   com.dampchat.dampchat.ios:
     type: gcm
     api_version: v1
@@ -44,3 +45,20 @@ apps:
             content-available: 1
             mutable-content: 1
             alert: ""
+  # BEGIN APNS (deploy-cloud-run.ps1 drops this block without -ApnsKeyFile)
+  # iOS from 1.3.2 on: straight to Apple with the APNs auth key (.p8).
+  # Message pushes use the pusher's default_payload (mutable-content, so
+  # the app's notification service extension writes the text); pushes that
+  # only update the badge carry no alert, so they stay silent. TestFlight
+  # and App Store builds use the production APNs environment.
+  com.dampchat.dampchat.ios.apns:
+    type: apns
+    keyfile: /apns/apns-key.p8
+    key_id: APNS_KEY_ID
+    team_id: APPLE_TEAM_ID
+    topic: com.dampchat.dampchat
+    platform: production
+    push_type: alert
+    # The app sends the token as hex already.
+    convert_device_token_to_hex: false
+  # END APNS

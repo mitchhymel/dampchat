@@ -21,6 +21,39 @@ import flutter_local_notifications
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
+  // Pushes from the notification service extension (not Firebase, not
+  // flutter_local_notifications) are handled here.
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    let content = notification.request.content
+    if content.userInfo["dampchat"] != nil {
+      // While dampchat is open, sync shows notifications itself.
+      completionHandler([])
+      return
+    }
+    super.userNotificationCenter(center, willPresent: notification, withCompletionHandler: completionHandler)
+  }
+
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    let info = response.notification.request.content.userInfo
+    if info["dampchat"] != nil {
+      if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+         let roomId = info["room_id"] as? String {
+        PushChannel.opened(roomId: roomId)
+      }
+      completionHandler()
+      return
+    }
+    super.userNotificationCenter(center, didReceive: response, withCompletionHandler: completionHandler)
+  }
+
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     // "Mark as read" on a notification runs in a background isolate when
     // the app isn't running; it needs the plugins (database, HTTP) there too.
@@ -30,6 +63,9 @@ import flutter_local_notifications
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatClipboard") {
       ClipboardChannel.register(messenger: registrar.messenger())
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatPush") {
+      PushChannel.register(messenger: registrar.messenger())
     }
   }
 }
@@ -79,6 +115,98 @@ enum ClipboardChannel {
         pasteboard.setItems([item])
         // iOS shows no confirmation of its own.
         result(false)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    self.channel = channel
+  }
+}
+
+/// dampchat/push: the app's side of the notification service extension
+/// (ios/NotificationService), which builds the notification for each push.
+/// - setCredentials / clearCredentials: the homeserver, access token and
+///   preview setting the extension uses, in the shared keychain group.
+/// - removeDelivered: takes down notifications the extension showed for a
+///   room (or all of them), e.g. once the room is read or the app has shown
+///   its own, decrypted notification for it.
+/// - deliveredRooms: rooms that have such a notification up.
+/// - setBadge: the app icon's unread count.
+enum PushChannel {
+  private static var channel: FlutterMethodChannel?
+
+  /// Room tapped in a push notification before Dart was listening (the tap
+  /// launched the app).
+  static var launchRoom: String?
+
+  /// Whether a notification came from a push (the pusher's default_payload
+  /// marks them "dampchat"; older Firebase pushes have gcm.message_id), not
+  /// from the app itself.
+  static func isRemote(_ content: UNNotificationContent) -> Bool {
+    content.userInfo["dampchat"] != nil || content.userInfo["gcm.message_id"] != nil
+  }
+
+  private static func isRemote(_ n: UNNotification) -> Bool { isRemote(n.request.content) }
+
+  /// The user tapped a push notification: open its room.
+  static func opened(roomId: String) {
+    if let channel = channel {
+      channel.invokeMethod("openRoom", arguments: roomId)
+    }
+    launchRoom = roomId
+  }
+
+  static func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "dampchat/push", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      let args = call.arguments as? [String: Any] ?? [:]
+      let center = UNUserNotificationCenter.current()
+      switch call.method {
+      case "setCredentials":
+        guard let homeserver = args["homeserver"] as? String,
+              let token = args["accessToken"] as? String,
+              let userId = args["userId"] as? String else {
+          result(FlutterError(code: "bad_args", message: "Missing credentials", details: nil))
+          return
+        }
+        let status = PushCredentials(
+          homeserver: homeserver,
+          accessToken: token,
+          userId: userId,
+          showPreview: args["showPreview"] as? Bool ?? true
+        ).save()
+        result(status == errSecSuccess)
+      case "clearCredentials":
+        PushCredentials.clear()
+        result(nil)
+      case "removeDelivered":
+        let roomId = args["roomId"] as? String
+        center.getDeliveredNotifications { list in
+          let ids = list.filter { n in
+            isRemote(n)
+              && (roomId == nil || n.request.content.userInfo["room_id"] as? String == roomId)
+          }.map { $0.request.identifier }
+          if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+          DispatchQueue.main.async { result(ids.count) }
+        }
+      case "deliveredRooms":
+        center.getDeliveredNotifications { list in
+          let rooms = Set(list.filter(isRemote).compactMap {
+            $0.request.content.userInfo["room_id"] as? String
+          })
+          DispatchQueue.main.async { result(Array(rooms)) }
+        }
+      case "takeLaunchRoom":
+        result(launchRoom)
+        launchRoom = nil
+      case "setBadge":
+        let count = args["count"] as? Int ?? 0
+        if #available(iOS 16.0, *) {
+          center.setBadgeCount(count) { _ in }
+        } else {
+          UIApplication.shared.applicationIconBadgeNumber = count
+        }
+        result(nil)
       default:
         result(FlutterMethodNotImplemented)
       }

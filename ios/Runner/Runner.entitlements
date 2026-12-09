@@ -6,5 +6,13 @@
 	     when an archive is exported for TestFlight / the App Store. -->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- The app's own group comes first so it stays the default for
+	     everything else the app keeps in the keychain. The shared group
+	     hands push credentials to the notification service extension. -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.dampchat.dampchat</string>
+		<string>$(AppIdentifierPrefix)com.dampchat.dampchat.shared</string>
+	</array>
 </dict>
 </plist>

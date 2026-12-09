@@ -303,9 +303,12 @@ All in Settings > Appearance, saved on the device unless noted:
   Settings > Notifications edits (they're shared with other clients). They
   are grouped per room, with a **Mark as read** action.
 - **Background push** on Android through Firebase or UnifiedPush (ntfy,
-  Sunup or any installed distributor), and on iOS through Firebase and APNs
-  (TestFlight builds). Pushes carry only event IDs; the app fetches and
-  decrypts the message on the device.
+  Sunup or any installed distributor), and on iOS straight through APNs
+  (TestFlight builds), even when the app was swiped away. Pushes carry only
+  event IDs; the app fetches and decrypts the message on the device. On
+  iOS a notification extension fetches the message while the app is closed;
+  it can't decrypt, so encrypted messages say "Encrypted message" (with
+  room and sender) until you open the app.
 - While the app is running, Windows, Linux and web show notifications from
   sync.
 - **Taskbar badge** on Windows: the taskbar button gets a red count for

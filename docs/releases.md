@@ -234,13 +234,15 @@ for Windows). No Mac needed.
 | `IOS_CERTIFICATE_P12_BASE64` | Secret | Apple Distribution certificate + private key as `.p12`, base64 |
 | `IOS_CERTIFICATE_PASSWORD` | Secret | Password of that `.p12` |
 | `IOS_PROVISIONING_PROFILE_BASE64` | Secret | App Store provisioning profile for `com.dampchat.dampchat`, base64 |
+| `IOS_NSE_PROVISIONING_PROFILE_BASE64` | Secret | App Store provisioning profile for `com.dampchat.dampchat.NotificationService` (the notification extension), base64. Without it the extension is left out and iOS pushes only say "New message" |
 | `APP_STORE_CONNECT_KEY_ID` | Secret | App Store Connect API key ID (for the TestFlight upload) |
 | `APP_STORE_CONNECT_ISSUER_ID` | Secret | Issuer ID shown above the API keys list |
 | `APP_STORE_CONNECT_KEY_BASE64` | Secret | That API key's `.p8` file, base64 |
 | `GOOGLE_SERVICE_INFO_PLIST_BASE64` | Secret | Firebase iOS config (see step 4 above); needed for push |
 
-The APNs key you uploaded to Firebase is separate from all of these and
-stays only in Firebase.
+The APNs key (`.p8`) is separate from all of these: it goes on the push
+gateway (`deploy/sygnal/deploy-cloud-run.ps1 -ApnsKeyFile`, see
+[push-notifications.md](push-notifications.md#4-ios)) and in Firebase.
 
 ### 1. Team ID
 
@@ -300,6 +302,27 @@ base64 -w0 ~/Downloads/dampchat_App_Store.mobileprovision | clip
 Save it as `IOS_PROVISIONING_PROFILE_BASE64`. If you change the App ID's
 capabilities later, edit and download the profile again (the build stops
 with an error if the profile has no Push Notifications).
+
+### 4b. Notification extension App ID and profile
+
+iOS shows push notifications through a small extension inside the app
+(`ios/NotificationService`), which needs its own App ID and profile.
+
+1. <https://developer.apple.com/account/resources/identifiers/list> > **+**
+   > **App IDs** > **App**. Description `dampchat notifications`,
+   **Explicit** Bundle ID `com.dampchat.dampchat.NotificationService`. No
+   capabilities needed > **Continue** > **Register**.
+2. <https://developer.apple.com/account/resources/profiles/list> > **+** >
+   **App Store Connect** > App ID `com.dampchat.dampchat.NotificationService`
+   > the same certificate as step 3 > name it `dampchat NSE App Store` >
+   **Generate** > **Download**. Then in Git Bash:
+
+```bash
+base64 -w0 ~/Downloads/dampchat_NSE_App_Store.mobileprovision | clip
+```
+
+Save it as `IOS_NSE_PROVISIONING_PROFILE_BASE64`. When you renew the
+distribution certificate, regenerate this profile too.
 
 ### 5. App in App Store Connect
 

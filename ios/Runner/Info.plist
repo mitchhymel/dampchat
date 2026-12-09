@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Team prefix of the keychain group shared with the notification
+	     service extension (Shared/PushCredentials.swift). -->
+	<key>AppIdentifierPrefix</key>
+	<string>$(AppIdentifierPrefix)</string>
 	<key>NSCameraUsageDescription</key>
 	<string>dampchat uses your camera for video calls.</string>
 	<key>NSMicrophoneUsageDescription</key>

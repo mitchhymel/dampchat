@@ -106,6 +106,9 @@ jobs:
             --dart-define=LIVEKIT_SERVICE_URL="$LIVEKIT_SERVICE_URL"
           mkdir -p dist Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
+          # Sideloaded builds get no push, so the notification extension is
+          # dropped (it would cost free Apple IDs an extra App ID).
+          rm -rf Payload/Runner.app/PlugIns
           zip -qr "dist/dampchat-${{ steps.version.outputs.tag }}-ios-unsigned.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
