@@ -141,7 +141,10 @@ rooms.
   (and @everyone, if you're allowed to notify the whole room), narrowing
   as you type by name or user ID. Tap one, or use Up/Down and Enter or Tab
   on a keyboard, to insert a mention that pings that person (a pill plus
-  `m.mentions`; @everyone sends an `@room` mention).
+  `m.mentions`; @everyone sends an `@room` mention). Typing a member's
+  name or user ID part in full (`@mitch`, any capitalisation) mentions
+  them too, even without picking from the list. Tap a mention pill in a
+  message to open that person's profile card.
 - **Media**: send photos, videos and files from the attach button, by
   dragging files onto a room or thread (Windows, web, Android), or by
   pasting them (an image, or files copied in Explorer on Windows; any file

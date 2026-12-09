@@ -106,6 +106,31 @@ void main() {
     expect(spans.any((s) => s.text!.contains('quoted')), isFalse);
   });
 
+  testWidgets('tapping a mention pill opens that user', (tester) async {
+    final opened = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildDampTheme(Brightness.dark),
+        home: Scaffold(
+          body: MentionTap(
+            onTap: (_, id) => opened.add(id),
+            child: FormattedBody(
+              event: _event(
+                room,
+                'hi Alice',
+                'hi <a href="https://matrix.to/#/@alice:localhost">@Alice</a>',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final pill = _spans(tester).firstWhere((s) => s.text == '@Alice');
+    expect(pill.mouseCursor, SystemMouseCursors.click);
+    (pill.recognizer as dynamic).onTap();
+    expect(opened, ['@alice:localhost']);
+  });
+
   testWidgets('plain bodies linkify', (tester) async {
     await _pump(tester, _event(room, 'see https://dart.dev, ok'));
     final link = _spans(tester).firstWhere((s) => s.recognizer != null);
