@@ -7,6 +7,7 @@ import 'media_cache.dart';
 import 'media_info.dart';
 import 'media_top_bar.dart';
 import 'save_attachment.dart';
+import '../theme/text_zoom.dart';
 
 const _minScale = 1.0;
 const _maxScale = 8.0;
@@ -68,6 +69,8 @@ class _ImageViewerPageState extends State<ImageViewerPage>
   @override
   void initState() {
     super.initState();
+    // Ctrl+wheel and pinches zoom the image here, not the app's text.
+    TextZoom.suppress.value++;
     _zoomAnim =
         AnimationController(
           vsync: this,
@@ -85,6 +88,7 @@ class _ImageViewerPageState extends State<ImageViewerPage>
 
   @override
   void dispose() {
+    TextZoom.suppress.value--;
     _transform.removeListener(_onTransform);
     _transform.dispose();
     _zoomAnim.dispose();

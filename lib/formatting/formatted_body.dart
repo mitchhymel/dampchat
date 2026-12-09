@@ -62,7 +62,10 @@ class _FormattedBodyState extends State<FormattedBody> {
   void initState() {
     super.initState();
     _parse();
+    EmoteSizePrefs.systemEffective.addListener(_emojiSizeChanged);
   }
+
+  void _emojiSizeChanged() => setState(() {});
 
   @override
   void didUpdateWidget(FormattedBody old) {
@@ -101,6 +104,7 @@ class _FormattedBodyState extends State<FormattedBody> {
 
   @override
   void dispose() {
+    EmoteSizePrefs.systemEffective.removeListener(_emojiSizeChanged);
     _disposeRecognizers();
     super.dispose();
   }
@@ -115,6 +119,8 @@ class _FormattedBodyState extends State<FormattedBody> {
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
     final event = widget.event;
+    final emojiHeight = EmoteSizePrefs.systemEffective.value.text;
+    final textScale = MediaQuery.textScalerOf(context).scale(100) / 100;
     final emoteName = event.messageType == MessageTypes.Emote
         ? event.senderFromMemoryOrFallback.calcDisplayname()
         : null;
@@ -127,6 +133,8 @@ class _FormattedBodyState extends State<FormattedBody> {
       emoteName,
       event.room.client.userID,
       widget.selectable,
+      emojiHeight,
+      textScale,
     );
     if (_built != null && key == _builtKey) return _built!;
     if (_bigEmoji case final parts?) {
@@ -151,12 +159,23 @@ class _FormattedBodyState extends State<FormattedBody> {
       onToggleSpoiler: (i) => setState(() {
         if (!_revealed.remove(i)) _revealed.add(i);
       }),
+      emojiHeight: emojiHeight,
+      textScale: textScale,
     );
 
     final html = _html;
     final List<Widget> blocks;
     if (html == null) {
-      blocks = [Text.rich(TextSpan(children: renderer.linkify(_plain, base)))];
+      blocks = [
+        Text.rich(
+          TextSpan(
+            children: [
+              for (final s in renderer.linkify(_plain, base))
+                ...renderer.sizeEmoji(s),
+            ],
+          ),
+        ),
+      ];
     } else {
       final prefix = emoteName == null ? null : '* $emoteName ';
       blocks = renderer.render(html.nodes, prefix: prefix);
@@ -270,6 +289,11 @@ class _Renderer {
   final TapGestureRecognizer Function(VoidCallback) tap;
   final void Function(int) onToggleSpoiler;
 
+  /// On-screen height for Unicode emoji, or null to keep them at the text
+  /// size (Settings › Reactions › System emoji size).
+  final double? emojiHeight;
+  final double textScale;
+
   var _spoilerCount = 0;
 
   _Renderer({
@@ -280,7 +304,41 @@ class _Renderer {
     required this.revealed,
     required this.tap,
     required this.onToggleSpoiler,
+    this.emojiHeight,
+    this.textScale = 1,
   });
+
+  /// [span] split so its Unicode emoji get their own size, each piece
+  /// keeping the span's style, link and cursor. [scale] is the size of the
+  /// text relative to body text (headings are bigger).
+  List<InlineSpan> sizeEmoji(InlineSpan span, {double scale = 1}) {
+    final height = emojiHeight;
+    final text = span is TextSpan ? span.text : null;
+    if (span is! TextSpan ||
+        height == null ||
+        text == null ||
+        span.children != null) {
+      return [span];
+    }
+    final runs = splitEmojiRuns(text);
+    if (runs.every((r) => !r.$2)) return [span];
+    final emojiStyle = (span.style ?? const TextStyle()).copyWith(
+      fontSize: EmoteSizePrefs.emojiFontSize(
+        height: height,
+        textScale: textScale,
+        scale: scale,
+      ),
+    );
+    return [
+      for (final (run, emoji) in runs)
+        TextSpan(
+          text: run,
+          style: emoji ? emojiStyle : span.style,
+          recognizer: span.recognizer,
+          mouseCursor: span.mouseCursor,
+        ),
+    ];
+  }
 
   static const _maxDepth = 100;
 
@@ -653,14 +711,14 @@ class _Blocks {
   void addRaw(String text, _Fmt f) {
     if (text.isEmpty) return;
     final recognizer = r.recognizerFor(f);
-    _spans.add(
-      TextSpan(
-        text: text,
-        style: r.styleFor(f),
-        recognizer: recognizer,
-        mouseCursor: recognizer != null ? SystemMouseCursors.click : null,
-      ),
+    final span = TextSpan(
+      text: text,
+      style: r.styleFor(f),
+      recognizer: recognizer,
+      mouseCursor: recognizer != null ? SystemMouseCursors.click : null,
     );
+    // Code keeps its emoji at the code's size.
+    _spans.addAll(f.code ? [span] : r.sizeEmoji(span, scale: f.scale));
     _lastChar = text[text.length - 1];
   }
 

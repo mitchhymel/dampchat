@@ -12,6 +12,7 @@ import 'encryption/key_verification_dialog.dart';
 import 'home/home_page.dart';
 import 'pages/login_page.dart';
 import 'theme/dampchat_theme.dart';
+import 'theme/text_zoom.dart';
 import 'theme/theme_prefs.dart';
 import 'updates/app_updater.dart';
 import 'updates/update_ui.dart';
@@ -100,13 +101,16 @@ class _DampchatAppState extends State<DampchatApp> {
                 system / ThemeConfig.defaultFontSize * theme.textScale,
               ),
             ),
-            // The floating call window sits over every page.
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                child!,
-                CallPip(navigatorKey: _navigatorKey),
-              ],
+            // Ctrl+wheel, pinch and Ctrl+plus/minus change the text size.
+            child: TextZoom(
+              // The floating call window sits over every page.
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  child!,
+                  CallPip(navigatorKey: _navigatorKey),
+                ],
+              ),
             ),
           );
         },

@@ -1,8 +1,14 @@
+// The in-memory prefs backend comes with shared_preferences.
+// ignore_for_file: depend_on_referenced_packages
+
 import 'package:dampchat/formatting/formatted_body.dart';
+import 'package:dampchat/settings/emote_size_prefs.dart';
 import 'package:dampchat/theme/dampchat_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 Event _event(Room room, String body, [String? html]) => Event.fromJson({
@@ -104,5 +110,31 @@ void main() {
     await _pump(tester, _event(room, 'see https://dart.dev, ok'));
     final link = _spans(tester).firstWhere((s) => s.recognizer != null);
     expect(link.text, 'https://dart.dev');
+  });
+
+  testWidgets('system emoji in a message follow their size setting', (
+    tester,
+  ) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    await EmoteSizePrefs.setSyncWithCustom(false);
+    await EmoteSizePrefs.setSystemText(null);
+    await _pump(
+      tester,
+      _event(room, 'hi 😀 <b>yo 🎉</b>', 'hi 😀 <b>yo 🎉</b>'),
+    );
+    TextSpan span(String t) => _spans(tester).firstWhere((s) => s.text == t);
+    // Matching the text size: the emoji stay inside the text runs.
+    expect(_spans(tester).any((s) => s.text == '😀'), isFalse);
+
+    await EmoteSizePrefs.setSystemText(47);
+    await tester.pump();
+    final size = EmoteSizePrefs.emojiFontSize(height: 47, textScale: 1);
+    expect(span('😀').style!.fontSize, closeTo(size, 1e-9));
+    expect(span('🎉').style!.fontSize, closeTo(size, 1e-9));
+    // Bold stays bold around the bigger emoji.
+    expect(span('🎉').style!.fontWeight, FontWeight.w600);
+    expect(span('hi ').style!.fontSize, 15);
+    await EmoteSizePrefs.setSystemText(null);
   });
 }

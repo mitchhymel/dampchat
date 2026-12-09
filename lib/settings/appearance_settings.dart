@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
 
 import '../rooms/room_background.dart';
+import '../shortcuts/key_labels.dart';
 import '../theme/dampchat_theme.dart';
 import '../theme/theme_colors_page.dart';
 import '../theme/theme_prefs.dart';
@@ -615,6 +616,16 @@ class ThemeSettingsSection extends StatelessWidget {
                     ),
                   ),
                   _FontSizeSlider(value: config.fontSize),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Text(
+                      'Anywhere in the app, $primaryKeyLabel+scroll, '
+                      '$primaryKeyLabel+plus and $primaryKeyLabel+minus, or a '
+                      'two-finger pinch change this too ($primaryKeyLabel+0 '
+                      'goes back to 14 pt).',
+                      style: TextStyle(color: c.muted, fontSize: 13),
+                    ),
+                  ),
                 ],
               ),
             ),
