@@ -110,7 +110,8 @@ rooms.
   text as the first file's caption. In Cards style a caption shows in a
   card above its media.
   Attachments show an upload progress bar while they're sent. Images, GIFs and videos show inline, with a zoomable image
-  viewer and a video player. GIF links show as GIFs, with tap to play or
+  viewer (click or tap the black around the image to close it) and a video
+  player. GIF links show as GIFs, with tap to play or
   pause.
 - **Sending and failed messages**: a message shows faded with a clock
   while it's sent (attachments show their upload bar). One that fails says

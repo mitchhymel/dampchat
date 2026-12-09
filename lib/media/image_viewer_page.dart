@@ -174,16 +174,62 @@ class _ImageViewerPageState extends State<ImageViewerPage>
     }
   }
 
-  Widget _image(MatrixFile file) => Image.memory(
-    file.bytes,
-    fit: BoxFit.contain,
-    gaplessPlayback: true,
-    filterQuality: FilterQuality.medium,
-    errorBuilder: (_, _, _) => const _Message(
-      icon: Icons.broken_image_outlined,
-      text: "This image can't be shown.",
-    ),
-  );
+  /// Pixel size of the image on show, once decoded, so a tap can tell the
+  /// image from the black bars around it.
+  Size? _imageSize;
+  final _sizeListeners = <Object>{};
+
+  /// Area the viewer fills, from the last layout.
+  Size _viewport = Size.zero;
+
+  Widget _image(MatrixFile file) {
+    final provider = MemoryImage(file.bytes);
+    if (_sizeListeners.add(file.bytes)) {
+      final stream = provider.resolve(ImageConfiguration.empty);
+      late final ImageStreamListener listener;
+      listener = ImageStreamListener((info, _) {
+        stream.removeListener(listener);
+        final size = Size(
+          info.image.width.toDouble(),
+          info.image.height.toDouble(),
+        );
+        info.dispose();
+        if (mounted && size != _imageSize) {
+          setState(() => _imageSize = size);
+        }
+      }, onError: (_, _) => stream.removeListener(listener));
+      stream.addListener(listener);
+    }
+    return Image(
+      image: provider,
+      fit: BoxFit.contain,
+      gaplessPlayback: true,
+      filterQuality: FilterQuality.medium,
+      errorBuilder: (_, _, _) => const _Message(
+        icon: Icons.broken_image_outlined,
+        text: "This image can't be shown.",
+      ),
+    );
+  }
+
+  /// Whether [local] (a point in the viewer) is on the image itself, as
+  /// zoomed and panned, rather than on the black around it. Null while the
+  /// image isn't loaded.
+  bool? _onImage(Offset local) {
+    final image = _imageSize;
+    if (image == null || _viewport.isEmpty) return null;
+    return isOnFittedImage(image, _viewport, _transform.toScene(local));
+  }
+
+  /// A tap on the image shows or hides the buttons; a tap on the black
+  /// around it closes the viewer.
+  void _onTapUp(TapUpDetails d) {
+    if (_onImage(d.localPosition) == false) {
+      Navigator.of(context).maybePop();
+    } else {
+      setState(() => _chromeVisible = !_chromeVisible);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -245,17 +291,22 @@ class _ImageViewerPageState extends State<ImageViewerPage>
             fit: StackFit.expand,
             children: [
               Positioned.fill(
-                child: GestureDetector(
-                  onTap: () => setState(() => _chromeVisible = !_chromeVisible),
-                  onDoubleTapDown: (d) => _lastTapDown = d.localPosition,
-                  onDoubleTap: _onDoubleTap,
-                  child: InteractiveViewer(
-                    transformationController: _transform,
-                    minScale: _minScale,
-                    maxScale: _maxScale,
-                    panEnabled: _scale > _minScale + 0.01,
-                    child: SizedBox.expand(child: viewer),
-                  ),
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    _viewport = box.biggest;
+                    return GestureDetector(
+                      onTapUp: _onTapUp,
+                      onDoubleTapDown: (d) => _lastTapDown = d.localPosition,
+                      onDoubleTap: _onDoubleTap,
+                      child: InteractiveViewer(
+                        transformationController: _transform,
+                        minScale: _minScale,
+                        maxScale: _maxScale,
+                        panEnabled: _scale > _minScale + 0.01,
+                        child: SizedBox.expand(child: viewer),
+                      ),
+                    );
+                  },
                 ),
               ),
               Positioned(
@@ -350,4 +401,14 @@ class _Message extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Whether [scene] (a point in the viewer before zooming) falls on an image
+/// of [image] pixels shown centred with [BoxFit.contain] in [viewport].
+@visibleForTesting
+bool isOnFittedImage(Size image, Size viewport, Offset scene) {
+  final fitted = applyBoxFit(BoxFit.contain, image, viewport).destination;
+  return Alignment.center
+      .inscribe(fitted, Offset.zero & viewport)
+      .contains(scene);
 }
