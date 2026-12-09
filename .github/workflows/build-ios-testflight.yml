@@ -232,6 +232,11 @@ jobs:
           unzip -q -o build/ios/ipa/*.ipa -d "$RUNNER_TEMP/ipa"
           codesign -d --entitlements - --xml "$RUNNER_TEMP"/ipa/Payload/*.app | plutil -p - | grep aps-environment
       - name: Upload to TestFlight
+        # altool normally finishes in about 1.5 minutes, but it can hang with
+        # no output (run 48207131448 sat here for over an hour). Without a
+        # limit the job runs until GitHub's 6-hour cap, burning macOS minutes.
+        # A timeout fails just this step; the .ipa is still kept as an artifact.
+        timeout-minutes: 20
         run: |
           if [ "${{ steps.signing.outputs.method }}" != app-store-connect ]; then
             echo "::warning::The provisioning profile is Ad Hoc, not App Store: TestFlight can't take this build. The signed .ipa is in the run's artifacts."
