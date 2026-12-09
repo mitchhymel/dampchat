@@ -38,6 +38,7 @@ import '../widgets/mxc_avatar.dart';
 import '../home/invites.dart';
 import '../rooms/invite_dialog.dart';
 import '../moderation/report.dart';
+import '../rooms/room_upgrade.dart';
 
 const _shownTypes = {
   EventTypes.Message,
@@ -857,7 +858,10 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
                           top: Builder(
                             builder: (context) {
                               if (!timeline.canRequestHistory) {
-                                return _RoomStart(room: room);
+                                return _RoomStart(
+                                  room: room,
+                                  onOpenRoom: widget.onOpenRoom,
+                                );
                               }
                               // The spinner is on screen, so the user has
                               // reached the top (or the room is short).
@@ -886,7 +890,9 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
             ),
             if (room.membership != Membership.invite)
               TypingIndicator(room: room),
-            if (room.membership != Membership.invite)
+            if (room.membership == Membership.join && room.isExtinct)
+              ReplacedRoomBanner(room: room, onOpenRoom: widget.onOpenRoom)
+            else if (room.membership != Membership.invite)
               MessageInput(
                 controller: _input,
                 focusNode: _focus,
@@ -1278,8 +1284,29 @@ PopupMenuItem<void> _menuItem(
 /// Shown above the oldest message once there's no more history to load.
 class _RoomStart extends StatelessWidget {
   final Room room;
+  final ValueChanged<String>? onOpenRoom;
 
-  const _RoomStart({required this.room});
+  const _RoomStart({required this.room, this.onOpenRoom});
+
+  /// Opens the room this one was upgraded from, joining it if needed.
+  Future<void> _openPredecessor(BuildContext context, String id) async {
+    final open = onOpenRoom;
+    if (open == null) return;
+    final client = room.client;
+    if (client.getRoomById(id)?.membership == Membership.join) return open(id);
+    try {
+      final creator = room.getState(EventTypes.RoomCreate)?.senderId.domain;
+      final joined = await client.joinRoom(id, via: [?creator]);
+      await client.waitForRoomInSync(joined, join: true);
+      open(joined);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not open the old room: $e')),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1312,6 +1339,18 @@ class _RoomStart extends StatelessWidget {
                 : 'This is the start of $name.',
             style: TextStyle(color: c.muted),
           ),
+          if (predecessorRoomId(room) case final old?)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: TextButton.icon(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                icon: const Icon(Icons.history, size: 18),
+                label: const Text(
+                  'This room continues an older one. See older messages',
+                ),
+                onPressed: () => _openPredecessor(context, old),
+              ),
+            ),
         ],
       ),
     );

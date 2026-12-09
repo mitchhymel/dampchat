@@ -80,7 +80,19 @@ class RoomListPanel extends StatelessWidget {
       roomsFor(client, space)..sort(_compare);
 
   /// Rooms that belong on the list for [space] (null = Home), unsorted.
-  static List<Room> roomsFor(Client client, Room? space) {
+  static List<Room> roomsFor(Client client, Room? space) =>
+      _roomsFor(client, space).where((r) => !_replacedAndJoined(r)).toList();
+
+  /// An upgraded room whose replacement the user is in: the new one takes
+  /// its place in the list (its history is linked from the new room).
+  static bool _replacedAndJoined(Room r) {
+    if (!r.isExtinct) return false;
+    final next = r.extinctInformations?.replacementRoom;
+    return next != null &&
+        r.client.getRoomById(next)?.membership == Membership.join;
+  }
+
+  static List<Room> _roomsFor(Client client, Room? space) {
     if (space == null) {
       // Home: direct chats, invites, and rooms that sit in no space.
       final inSpaces = client.roomIdsInSpaces;
