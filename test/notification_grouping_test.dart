@@ -1,7 +1,12 @@
+// The in-memory prefs backend comes with shared_preferences.
+// ignore_for_file: depend_on_referenced_packages
+
 import 'package:dampchat/notifications/notification_actions.dart';
 import 'package:dampchat/notifications/notification_history.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 void main() {
   group('shortenPreview', () {
@@ -71,6 +76,28 @@ void main() {
         ),
       )!;
       expect(tap.action, isNull);
+    });
+  });
+
+  group('NotificationHistory', () {
+    setUp(() {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+    });
+
+    NotifiedMessage msg(String id, int t) => NotifiedMessage(
+      eventId: id,
+      senderId: '@a:x',
+      senderName: 'A',
+      text: id,
+      time: DateTime.fromMillisecondsSinceEpoch(t),
+    );
+
+    test('returns null for a message it already has', () async {
+      final history = NotificationHistory();
+      expect(await history.add('!r:x', msg(r'$e', 1)), isNotNull);
+      expect(await history.add('!r:x', msg(r'$e', 1)), isNull);
+      expect((await history.get('!r:x')).count, 1);
     });
   });
 }
