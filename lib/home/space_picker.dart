@@ -6,6 +6,7 @@ import '../inbox/inbox_page.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/hover_ink.dart';
 import '../widgets/mxc_avatar.dart';
+import '../rooms/archived_rooms_page.dart';
 import '../rooms/explore_rooms_page.dart';
 import '../rooms/invite_dialog.dart';
 import 'invites.dart';
@@ -16,6 +17,7 @@ const _create = '+create';
 const _join = '+join';
 const _newChat = '+chat';
 const _explore = '+explore';
+const _archived = '+archived';
 const _search = '+search';
 const _inbox = '+inbox';
 const _spaceSettings = '+settings';
@@ -114,8 +116,10 @@ class SpacePickerHeader extends StatelessWidget {
         if (id != null) onSelect(id);
       case _newChat:
         onNewChat();
-      case _explore:
-        final id = await showExploreRooms(context, client);
+      case _explore || _archived:
+        final id = value == _explore
+            ? await showExploreRooms(context, client)
+            : await showArchivedRooms(context, client);
         final room = id == null ? null : client.getRoomById(id);
         if (room == null) return;
         if (room.isSpace) {
@@ -276,6 +280,15 @@ class SpacePickerHeader extends StatelessWidget {
           contentPadding: EdgeInsets.zero,
           leading: Icon(Icons.travel_explore, color: c.muted),
           title: const Text('Explore public rooms'),
+        ),
+      ),
+      PopupMenuItem(
+        value: _archived,
+        child: ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.inventory_2_outlined, color: c.muted),
+          title: const Text('Archived rooms'),
         ),
       ),
     ];

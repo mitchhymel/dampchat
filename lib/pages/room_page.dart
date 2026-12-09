@@ -40,12 +40,6 @@ import '../rooms/invite_dialog.dart';
 import '../moderation/report.dart';
 import '../rooms/room_upgrade.dart';
 
-const _shownTypes = {
-  EventTypes.Message,
-  EventTypes.Encrypted, // Still encrypted = we lack the keys to read it.
-  EventTypes.Sticker,
-};
-
 /// How far (in pixels) the user must scroll up from the newest message
 /// before the "jump to latest" button shows.
 const _jumpButtonThreshold = 300.0;
@@ -753,7 +747,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
   /// thread replies show elsewhere (on the message, in its text, in the
   /// thread).
   List<Event> _shownEvents(Timeline timeline) => timeline.events
-      .where((e) => _shownTypes.contains(e.type) && !e.redacted)
+      .where((e) => timelineEventTypes.contains(e.type) && !e.redacted)
       .where(
         (e) =>
             e.relationshipType != RelationshipTypes.edit &&

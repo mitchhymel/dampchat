@@ -10,6 +10,14 @@ import 'unread_divider.dart';
 /// Messages from the same sender this close together share one header.
 const _groupGap = Duration(minutes: 7);
 
+/// Event types the main timeline shows as messages.
+const timelineEventTypes = {
+  EventTypes.Message,
+  EventTypes.Encrypted, // Still encrypted = we lack the keys to read it.
+  EventTypes.Sticker,
+  PollEventContent.startType,
+};
+
 /// Finds a message's row on screen so the list can scroll to it.
 class MessageJumper {
   final _keys = <String, GlobalKey>{};
