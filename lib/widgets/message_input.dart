@@ -15,6 +15,7 @@ import '../media/gif_picker.dart';
 import '../media/pending_attachments.dart';
 import '../messages/emoji_picker.dart';
 import '../theme/dampchat_theme.dart';
+import 'composer_picker.dart';
 import 'mention_suggestions.dart';
 import 'hover_ink.dart';
 
@@ -104,6 +105,11 @@ class _MessageInputState extends State<MessageInput> {
   /// Whether the emoji or GIF picker is open. It takes focus from the
   /// field, but the button row should stay put meanwhile.
   bool _pickerOpen = false;
+
+  /// The composer box, so the wide-window picker popover can sit just
+  /// above it, right-aligned.
+  final _pickerLink = LayerLink();
+  final _pickerAnchor = GlobalKey();
 
   /// Emoji matching the `:name` being typed, shown above the text.
   List<PickerItem> _suggestions = const [];
@@ -381,9 +387,7 @@ class _MessageInputState extends State<MessageInput> {
 
   void _moveEmoji(int delta) {
     if (_suggestions.isEmpty) return;
-    setState(
-      () => _emojiIndex = (_emojiIndex + delta) % _suggestions.length,
-    );
+    setState(() => _emojiIndex = (_emojiIndex + delta) % _suggestions.length);
   }
 
   /// Custom emoji first, then Unicode emoji, whose shortcode starts with
@@ -442,9 +446,46 @@ class _MessageInputState extends State<MessageInput> {
     _focus.requestFocus();
   }
 
+  bool get _usePopover =>
+      MediaQuery.sizeOf(context).width >= composerPopoverMinWidth;
+
+  /// Wide windows: one popover above the composer with GIF and emoji tabs.
+  Future<void> _openPopover(ComposerPickerTab tab) async {
+    final room = widget.room;
+    if (room == null) return;
+    final onGif = widget.onGif;
+    setState(() => _pickerOpen = true);
+    try {
+      final pick = await showComposerPicker(
+        context,
+        link: _pickerLink,
+        anchorKey: _pickerAnchor,
+        client: room.client,
+        packs: availablePacks(room),
+        tab: tab,
+        gifs: onGif != null,
+      );
+      if (!mounted) return;
+      switch (pick) {
+        case EmojiPick(:final item):
+          _insert(item);
+        case GifPick(:final gif):
+          await onGif?.call(gif);
+        case null:
+          break;
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _pickerOpen = false);
+        _focus.requestFocus();
+      }
+    }
+  }
+
   Future<void> _openEmojiPicker() async {
     final room = widget.room;
     if (room == null) return;
+    if (_usePopover) return _openPopover(ComposerPickerTab.emoji);
     setState(() => _pickerOpen = true);
     final PickerItem? item;
     try {
@@ -468,6 +509,7 @@ class _MessageInputState extends State<MessageInput> {
     final room = widget.room;
     final onGif = widget.onGif;
     if (room == null || onGif == null) return;
+    if (_usePopover) return _openPopover(ComposerPickerTab.gifs);
     setState(() => _pickerOpen = true);
     try {
       final picked = await showGifPicker(context, client: room.client);
@@ -578,10 +620,8 @@ class _MessageInputState extends State<MessageInput> {
     } else if (_suggestions.isNotEmpty) ...{
       // Left/Right pick an emoji, Tab (and Enter on desktop) inserts it,
       // Escape closes the row.
-      const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
-          _moveEmoji(-1),
-      const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
-          _moveEmoji(1),
+      const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _moveEmoji(-1),
+      const SingleActivator(LogicalKeyboardKey.arrowRight): () => _moveEmoji(1),
       const SingleActivator(LogicalKeyboardKey.tab): () =>
           _complete(_suggestions[_emojiIndex]),
       const SingleActivator(LogicalKeyboardKey.escape): _dismissSuggestions,
@@ -694,137 +734,141 @@ class _MessageInputState extends State<MessageInput> {
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Container(
-          decoration: BoxDecoration(
-            color: c.input,
-            borderRadius: BorderRadius.circular(
-              DampStyle.of(context).scaled(10),
+        child: CompositedTransformTarget(
+          link: _pickerLink,
+          child: Container(
+            key: _pickerAnchor,
+            decoration: BoxDecoration(
+              color: c.input,
+              borderRadius: BorderRadius.circular(
+                DampStyle.of(context).scaled(10),
+              ),
             ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ?widget.header,
-              if (widget.attachments case final pending?)
-                TextFieldTapRegion(
-                  child: ExcludeFocus(
-                    child: PendingAttachmentStrip(
-                      pending: pending,
-                      onAddMore: widget.onAttach == null
-                          ? null
-                          : () => widget.onAttach!(AttachmentKind.file),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ?widget.header,
+                if (widget.attachments case final pending?)
+                  TextFieldTapRegion(
+                    child: ExcludeFocus(
+                      child: PendingAttachmentStrip(
+                        pending: pending,
+                        onAddMore: widget.onAttach == null
+                            ? null
+                            : () => widget.onAttach!(AttachmentKind.file),
+                      ),
                     ),
                   ),
-                ),
-              if (_mentions.isNotEmpty && widget.room != null)
-                TextFieldTapRegion(
-                  child: ExcludeFocus(
-                    child: MentionSuggestions(
-                      items: _mentions,
-                      selected: _mentionIndex,
-                      client: widget.room!.client,
-                      onPick: _completeMention,
+                if (_mentions.isNotEmpty && widget.room != null)
+                  TextFieldTapRegion(
+                    child: ExcludeFocus(
+                      child: MentionSuggestions(
+                        items: _mentions,
+                        selected: _mentionIndex,
+                        client: widget.room!.client,
+                        onPick: _completeMention,
+                      ),
                     ),
                   ),
-                ),
-              if (_suggestions.isNotEmpty)
-                TextFieldTapRegion(
-                  child: ExcludeFocus(
-                    child: _EmojiSuggestions(
-                      items: _suggestions,
-                      selected: _emojiIndex,
-                      client: widget.room?.client,
-                      onPick: _complete,
+                if (_suggestions.isNotEmpty)
+                  TextFieldTapRegion(
+                    child: ExcludeFocus(
+                      child: _EmojiSuggestions(
+                        items: _suggestions,
+                        selected: _emojiIndex,
+                        client: widget.room?.client,
+                        onPick: _complete,
+                      ),
                     ),
                   ),
-                ),
-              if (compact)
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 120),
-                  alignment: Alignment.bottomCenter,
-                  child: showTools
-                      ? TextFieldTapRegion(
-                          child: ExcludeFocus(
-                            child: Padding(
-                              padding: const EdgeInsets.only(left: 4, top: 2),
-                              child: Row(children: tools),
+                if (compact)
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 120),
+                    alignment: Alignment.bottomCenter,
+                    child: showTools
+                        ? TextFieldTapRegion(
+                            child: ExcludeFocus(
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: 4, top: 2),
+                                child: Row(children: tools),
+                              ),
                             ),
-                          ),
-                        )
-                      : const SizedBox(width: double.infinity),
-                ),
-              if (_toolbar && showTools)
-                // Counts as part of the text field, so tapping a button
-                // doesn't take focus (and the keyboard) away from it.
-                // ExcludeFocus keeps focus (and the selection) in the field.
-                TextFieldTapRegion(
-                  child: ExcludeFocus(
-                    child: _FormatToolbar(apple: _apple, onFormat: _format),
+                          )
+                        : const SizedBox(width: double.infinity),
                   ),
-                ),
-              Padding(
-                padding: EdgeInsets.only(
-                  left: widget.onAttach == null ? 16 : 4,
-                  right: 4,
-                ),
-                child: Row(
-                  children: [
-                    if (widget.onAttach != null)
-                      _AttachButton(onAttach: widget.onAttach!),
-                    // Keyed, so the field (and its focus) survives the
-                    // buttons around it coming and going while editing.
-                    Expanded(
-                      key: const ValueKey('composer-text'),
-                      child: CallbackShortcuts(
-                        bindings: _shortcuts,
-                        child: _withImagePaste(
-                          TextField(
-                            contentInsertionConfiguration:
-                                widget.onImage == null
-                                ? null
-                                : ContentInsertionConfiguration(
-                                    onContentInserted: _onContentInserted,
-                                  ),
-                            contextMenuBuilder: _contextMenu,
-                            onTap: _checkClipboard,
-                            controller: controller,
-                            focusNode: _focus,
-                            minLines: 1,
-                            maxLines: 8,
-                            keyboardType: TextInputType.multiline,
-                            textInputAction: TextInputAction.newline,
-                            textCapitalization: TextCapitalization.sentences,
-                            style: TextStyle(color: c.text, fontSize: 15),
-                            cursorColor: c.accent,
-                            decoration: InputDecoration(
-                              hintText: widget.hint,
-                              hintStyle: TextStyle(color: c.muted),
-                              border: InputBorder.none,
-                              isDense: true,
-                              contentPadding: const EdgeInsets.symmetric(
-                                vertical: 13,
+                if (_toolbar && showTools)
+                  // Counts as part of the text field, so tapping a button
+                  // doesn't take focus (and the keyboard) away from it.
+                  // ExcludeFocus keeps focus (and the selection) in the field.
+                  TextFieldTapRegion(
+                    child: ExcludeFocus(
+                      child: _FormatToolbar(apple: _apple, onFormat: _format),
+                    ),
+                  ),
+                Padding(
+                  padding: EdgeInsets.only(
+                    left: widget.onAttach == null ? 16 : 4,
+                    right: 4,
+                  ),
+                  child: Row(
+                    children: [
+                      if (widget.onAttach != null)
+                        _AttachButton(onAttach: widget.onAttach!),
+                      // Keyed, so the field (and its focus) survives the
+                      // buttons around it coming and going while editing.
+                      Expanded(
+                        key: const ValueKey('composer-text'),
+                        child: CallbackShortcuts(
+                          bindings: _shortcuts,
+                          child: _withImagePaste(
+                            TextField(
+                              contentInsertionConfiguration:
+                                  widget.onImage == null
+                                  ? null
+                                  : ContentInsertionConfiguration(
+                                      onContentInserted: _onContentInserted,
+                                    ),
+                              contextMenuBuilder: _contextMenu,
+                              onTap: _checkClipboard,
+                              controller: controller,
+                              focusNode: _focus,
+                              minLines: 1,
+                              maxLines: 8,
+                              keyboardType: TextInputType.multiline,
+                              textInputAction: TextInputAction.newline,
+                              textCapitalization: TextCapitalization.sentences,
+                              style: TextStyle(color: c.text, fontSize: 15),
+                              cursorColor: c.accent,
+                              decoration: InputDecoration(
+                                hintText: widget.hint,
+                                hintStyle: TextStyle(color: c.muted),
+                                border: InputBorder.none,
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 13,
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    if (!compact) ...tools,
-                    TextFieldTapRegion(
-                      child: IconButton(
-                        tooltip: widget.editing ? 'Save edit' : 'Send',
-                        icon: Icon(
-                          widget.editing ? Icons.check : Icons.send_rounded,
-                          color: widget.editing ? c.accent : c.muted,
+                      if (!compact) ...tools,
+                      TextFieldTapRegion(
+                        child: IconButton(
+                          tooltip: widget.editing ? 'Save edit' : 'Send',
+                          icon: Icon(
+                            widget.editing ? Icons.check : Icons.send_rounded,
+                            color: widget.editing ? c.accent : c.muted,
+                          ),
+                          onPressed: widget.onSend,
                         ),
-                        onPressed: widget.onSend,
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
