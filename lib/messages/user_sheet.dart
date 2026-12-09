@@ -4,6 +4,7 @@ import 'package:matrix/matrix.dart';
 
 import '../encryption/key_verification_dialog.dart';
 import '../rooms/assign_role_page.dart';
+import '../rooms/kick_dialog.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 
@@ -233,28 +234,16 @@ class _UserSheetState extends State<_UserSheet> {
   }
 
   Future<void> _kick() async {
-    final invited = _user.membership == Membership.invite;
+    final membership = _user.membership;
     Navigator.pop(context);
-    final reason = await _askReason(
+    if (!_host.mounted) return;
+    await confirmKick(
       _host,
-      title: invited ? 'Cancel invite?' : 'Remove $_name?',
-      body: invited
-          ? '$_name won\'t be able to join with this invite.'
-          : '$_name can rejoin if the room lets them or they get invited '
-                'again.',
-      action: invited ? 'Cancel invite' : 'Remove',
+      room: room,
+      userId: userId,
+      name: _name,
+      membership: membership,
     );
-    if (reason == null) return;
-    try {
-      await client.kick(
-        room.id,
-        userId,
-        reason: reason.isEmpty ? null : reason,
-      );
-      _snack(invited ? 'Invite cancelled' : 'Removed $_name');
-    } catch (e) {
-      _snack('Could not remove $_name: $e');
-    }
   }
 
   Future<void> _ban() async {

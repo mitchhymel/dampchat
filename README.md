@@ -87,6 +87,10 @@ rooms.
   a message, mention, copy user ID, verify, ignore, and for moderators change
   role, remove from the room or space, ban or unban, and remove their recent
   messages. Only actions your power level allows are shown.
+- **Remove (kick) people** from a room or space, from their profile sheet or
+  by right-clicking / long-pressing them in the member list. Confirm with an
+  optional reason. Removing someone from a space also offers to remove them
+  from the rooms inside it (all ticked by default) in the same step.
 
 ### Messages
 
