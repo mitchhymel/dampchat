@@ -82,10 +82,53 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
         .listen((_) {
           if (!mounted) return;
           setState(_pending.clear);
+          _loadRoleMemberships();
         });
     _loadDirectoryState();
     _loadFullState();
+    _loadRoleMemberships();
   }
+
+  /// Membership ('join', 'ban', 'leave', ...) of each person in the power
+  /// levels `users` map. Rooms lazy-load members, so ask the server for
+  /// anyone whose member event isn't here. 'none' when they were never in
+  /// the room.
+  final _roleMemberships = <String, String>{};
+
+  Future<void> _loadRoleMemberships() async {
+    if (room.partial) await room.postLoad();
+    for (final id in _users.keys) {
+      if (_roleMemberships.containsKey(id)) continue;
+      final local = room
+          .getState(EventTypes.RoomMember, id)
+          ?.content
+          .tryGet<String>('membership');
+      if (local != null) {
+        _roleMemberships[id] = local;
+        continue;
+      }
+      try {
+        final content = await client.getRoomStateWithKey(
+          room.id,
+          EventTypes.RoomMember,
+          id,
+        );
+        _roleMemberships[id] = content.tryGet<String>('membership') ?? 'none';
+      } on MatrixException catch (e) {
+        if (e.error == MatrixError.M_NOT_FOUND) _roleMemberships[id] = 'none';
+      } catch (_) {}
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// Membership of [id], preferring a member event that arrived since
+  /// [_loadRoleMemberships] ran.
+  String? _membershipOf(String id) =>
+      room
+          .getState(EventTypes.RoomMember, id)
+          ?.content
+          .tryGet<String>('membership') ??
+      _roleMemberships[id];
 
   /// Rooms restored from the local store only carry their important state
   /// (name, avatar, ...). Load the rest (topic, join rules, power levels,
@@ -986,9 +1029,23 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
         if (room.getPowerLevelByUserId(id).level == PowerLevel.ownerPowerLevel)
           id,
     ];
+    final usersDefault = _level(['users_default'], 0);
+    bool isFormer(String id) => switch (_membershipOf(id)) {
+      'ban' || 'leave' || 'none' => true,
+      _ => false,
+    };
     final privileged = [
       for (final id in owners) MapEntry(id, PowerLevel.ownerPowerLevel),
-      ...users.entries.where((e) => !owners.contains(e.key)),
+      ...users.entries.where(
+        (e) => !owners.contains(e.key) && !isFormer(e.key),
+      ),
+    ]..sort((a, b) => b.value.compareTo(a.value));
+    // Banned people and people who left keep their power levels entry
+    // until someone removes it.
+    final former = [
+      ...users.entries.where(
+        (e) => !owners.contains(e.key) && isFormer(e.key),
+      ),
     ]..sort((a, b) => b.value.compareTo(a.value));
 
     final permissions = <(String, List<String>, int)>[
@@ -1074,11 +1131,63 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
                     value: entry.value,
                     max: own,
                     enabled: editable,
-                    onChanged: (v) => _setPowerLevel(['users', entry.key], v),
+                    // Back to the default level: drop the entry instead of
+                    // storing it.
+                    onChanged: (v) => _setPowerLevel([
+                      'users',
+                      entry.key,
+                    ], v == usersDefault ? null : v),
                   ),
                 );
               },
             ),
+        if (former.isNotEmpty) ...[
+          _Subheading('Former members with a role'),
+          _Hint(
+            "They're no longer in this $_noun but its permissions still "
+            'name them. Clear their role to remove them from this list.',
+          ),
+          for (final entry in former)
+            Builder(
+              builder: (context) {
+                final user = room.unsafeGetUserFromMemoryOrFallback(entry.key);
+                final status = switch (_membershipOf(entry.key)) {
+                  'ban' => 'Banned',
+                  'leave' => 'Left',
+                  _ => 'Never joined',
+                };
+                final clearable =
+                    can && (entry.key == client.userID || entry.value < own);
+                return ListTile(
+                  onTap: () => showUserSheet(
+                    context,
+                    room: room,
+                    userId: entry.key,
+                    onOpenRoom: widget.onOpenRoom,
+                  ),
+                  leading: MxcAvatar(
+                    client: client,
+                    mxc: user.avatarUrl,
+                    name: user.calcDisplayname(),
+                    size: 36,
+                  ),
+                  title: Text(user.calcDisplayname()),
+                  subtitle: Text(
+                    '$status · ${roleName(entry.value)} · ${entry.key}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: clearable
+                      ? TextButton(
+                          onPressed: () =>
+                              _setPowerLevel(['users', entry.key], null),
+                          child: const Text('Clear role'),
+                        )
+                      : null,
+                );
+              },
+            ),
+        ],
         if (can)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),

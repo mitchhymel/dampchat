@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../messages/user_sheet.dart';
 import '../rooms/invite_dialog.dart';
+import '../rooms/kick_dialog.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 import '../widgets/hover_ink.dart';
@@ -35,11 +38,13 @@ class MemberPanel extends StatefulWidget {
 
 class _MemberPanelState extends State<MemberPanel> {
   late Future<List<User>> _members;
+  StreamSubscription<Object>? _sub;
 
   @override
   void initState() {
     super.initState();
     _members = widget.room.requestParticipants();
+    _subscribe();
   }
 
   @override
@@ -47,7 +52,31 @@ class _MemberPanelState extends State<MemberPanel> {
     super.didUpdateWidget(old);
     if (old.room.id != widget.room.id) {
       _members = widget.room.requestParticipants();
+      _sub?.cancel();
+      _subscribe();
     }
+  }
+
+  /// Joins, leaves, kicks and role changes update the list as they arrive.
+  void _subscribe() {
+    final room = widget.room;
+    _sub = room.client.onRoomState.stream
+        .where(
+          (u) =>
+              u.roomId == room.id &&
+              (u.state.type == EventTypes.RoomMember ||
+                  u.state.type == EventTypes.RoomPowerLevels),
+        )
+        .listen((_) {
+          if (!mounted) return;
+          setState(() => _members = Future.value(room.getParticipants()));
+        });
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
   }
 
   @override
@@ -159,6 +188,68 @@ class _MemberTile extends StatelessWidget {
 
   const _MemberTile({required this.user, this.onOpenRoom});
 
+  void _profile(BuildContext context) => showUserSheet(
+    context,
+    room: user.room,
+    userId: user.id,
+    onOpenRoom: onOpenRoom,
+  );
+
+  /// Right-click / long-press menu: profile, and removing them when your
+  /// power level allows it.
+  Future<void> _menu(BuildContext context, Offset at) async {
+    final room = user.room;
+    final c = DampColors.of(context);
+    final canKick = canKickUser(room, user.id, user.membership);
+    final invited = user.membership == Membership.invite;
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox;
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        at & const Size(1, 1),
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        const PopupMenuItem(
+          value: 'profile',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.person_outline),
+            title: Text('View profile'),
+          ),
+        ),
+        if (canKick)
+          PopupMenuItem(
+            value: 'kick',
+            child: ListTile(
+              dense: true,
+              leading: Icon(Icons.person_remove_outlined, color: c.danger),
+              title: Text(
+                invited
+                    ? 'Cancel invite'
+                    : 'Remove from ${room.isSpace ? 'space' : 'room'}',
+                style: TextStyle(color: c.danger),
+              ),
+            ),
+          ),
+      ],
+    );
+    if (!context.mounted) return;
+    switch (choice) {
+      case 'profile':
+        _profile(context);
+      case 'kick':
+        await confirmKick(
+          context,
+          room: room,
+          userId: user.id,
+          name: user.calcDisplayname(),
+          membership: user.membership,
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
@@ -168,12 +259,13 @@ class _MemberTile extends StatelessWidget {
       waitDuration: const Duration(milliseconds: 600),
       child: HoverInk(
         borderRadius: BorderRadius.circular(6),
-        onTap: () => showUserSheet(
-          context,
-          room: user.room,
-          userId: user.id,
-          onOpenRoom: onOpenRoom,
-        ),
+        onTap: () => _profile(context),
+        onSecondaryTapUp: (d) => _menu(context, d.globalPosition),
+        onLongPress: () {
+          final box = context.findRenderObject() as RenderBox?;
+          if (box == null) return;
+          _menu(context, box.localToGlobal(box.size.center(Offset.zero)));
+        },
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           child: Row(
