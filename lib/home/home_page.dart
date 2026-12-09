@@ -27,6 +27,7 @@ import 'member_panel.dart';
 import 'room_list_panel.dart';
 import 'sidebar_prefs.dart';
 import 'sidebar_resize_handle.dart';
+import 'invites.dart';
 import 'spaces.dart';
 
 /// Below this width the rail and room list move into a drawer.
@@ -810,6 +811,11 @@ class _HomePageState extends State<HomePage> {
     return StreamBuilder(
       stream: client.onSync.stream,
       builder: (context, _) {
+        // Invites restored from the cache need their full state for the
+        // inviter's name and message.
+        loadInviteStates(client, () {
+          if (mounted) setState(() {});
+        });
         // A space or room we were showing may have been left elsewhere.
         if (_spaceId != null && client.getRoomById(_spaceId!) == null) {
           _spaceId = null;

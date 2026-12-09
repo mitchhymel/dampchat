@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../messages/user_sheet.dart';
+import '../rooms/invite_dialog.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 import '../widgets/hover_ink.dart';
@@ -120,6 +121,15 @@ class _MemberPanelState extends State<MemberPanel> {
                         ),
                       ),
                     ),
+                    if (canInviteTo(widget.room))
+                      IconButton(
+                        tooltip: 'Invite people',
+                        icon: Icon(
+                          Icons.person_add_alt_1_outlined,
+                          color: c.muted,
+                        ),
+                        onPressed: () => showInviteDialog(context, widget.room),
+                      ),
                     if (widget.onClose != null)
                       IconButton(
                         tooltip: 'Hide members',
