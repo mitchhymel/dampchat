@@ -94,6 +94,41 @@ List<PickerSection> packSections(List<PackRef> packs) {
   ];
 }
 
+/// [items] (one pack's custom emoji) in [sort] order. [recent] is the
+/// custom emoji keys, most recently used first ([recentEmotes]). Used ones
+/// come first by recency, the rest A to Z by shortcode.
+List<PickerItem> sortEmotes(
+  List<PickerItem> items,
+  EmoteSort sort, {
+  List<String> recent = const [],
+}) {
+  String name(PickerItem i) => (i.shortcode ?? i.label).toLowerCase();
+  int az(PickerItem a, PickerItem b) {
+    final byName = name(a).compareTo(name(b));
+    return byName != 0 ? byName : a.key.compareTo(b.key);
+  }
+
+  final sorted = [...items];
+  switch (sort) {
+    case EmoteSort.alphabetical:
+      mergeSort(sorted, compare: az);
+    case EmoteSort.recent:
+      final rank = {for (final (i, k) in recent.indexed) k: i};
+      mergeSort(
+        sorted,
+        compare: (a, b) {
+          final ra = rank[a.key];
+          final rb = rank[b.key];
+          if (ra != null && rb != null) return ra.compareTo(rb);
+          if (ra != null) return -1;
+          if (rb != null) return 1;
+          return az(a, b);
+        },
+      );
+  }
+  return sorted;
+}
+
 /// Opens the emoji picker and returns the choice, or null. A dialog on
 /// wide windows, a sheet from the bottom on phones. Custom emoji come from
 /// [packs] (see [availablePacks]).
@@ -195,6 +230,17 @@ class _EmojiPickerState extends State<EmojiPicker> {
     );
   }
 
+  /// Custom emoji keys, most recently used first, read once per opening.
+  late final List<String> _recentEmotes = [
+    for (final (key, _) in recentEmotes(widget.client)) key,
+  ];
+
+  /// The open tab's items, with an image pack in the chosen sort order.
+  List<PickerItem> _sectionItems(PickerSection section, EmoteSort sort) =>
+      widget.extraSections.contains(section)
+      ? sortEmotes(section.items, sort, recent: _recentEmotes)
+      : section.items;
+
   @override
   void dispose() {
     _search.dispose();
@@ -224,11 +270,18 @@ class _EmojiPickerState extends State<EmojiPicker> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<EmoteSort>(
+    valueListenable: EmojiPickerPrefs.customSort,
+    builder: (context, sort, _) => _build(context, sort),
+  );
+
+  Widget _build(BuildContext context, EmoteSort sort) {
     final c = DampColors.of(context);
     final query = _search.text.trim();
     final searching = query.isNotEmpty;
-    final items = searching ? _results(query) : _sections[_selected].items;
+    final section = _sections[_selected];
+    final isPack = !searching && widget.extraSections.contains(section);
+    final items = searching ? _results(query) : _sectionItems(section, sort);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -294,16 +347,24 @@ class _EmojiPickerState extends State<EmojiPicker> {
             ),
           ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
-          child: Text(
-            searching
-                ? (items.isEmpty ? 'No emoji found' : 'Results')
-                : _sections[_selected].title,
-            style: TextStyle(
-              color: c.muted,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
+          padding: EdgeInsets.fromLTRB(16, isPack ? 0 : 6, 8, isPack ? 0 : 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  searching
+                      ? (items.isEmpty ? 'No emoji found' : 'Results')
+                      : section.title,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (isPack) _SortButton(sort: sort),
+            ],
           ),
         ),
         Expanded(
@@ -359,6 +420,51 @@ class _EmojiPickerState extends State<EmojiPicker> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// "Sort: Recently used" over a custom emoji pack; opens a menu to switch
+/// to Alphabetical. The choice is remembered on this device.
+class _SortButton extends StatelessWidget {
+  final EmoteSort sort;
+
+  const _SortButton({required this.sort});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return PopupMenuButton<EmoteSort>(
+      tooltip: 'Sort custom emoji',
+      initialValue: sort,
+      onSelected: EmojiPickerPrefs.setCustomSort,
+      itemBuilder: (context) => [
+        for (final s in EmoteSort.values)
+          CheckedPopupMenuItem(
+            value: s,
+            checked: s == sort,
+            child: Text(s.label),
+          ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.sort, size: 16, color: c.muted),
+            const SizedBox(width: 4),
+            Text(
+              sort.label,
+              style: TextStyle(
+                color: c.muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Icon(Icons.arrow_drop_down, size: 18, color: c.muted),
+          ],
+        ),
+      ),
     );
   }
 }

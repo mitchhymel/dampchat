@@ -7,6 +7,18 @@ import '../emotes/image_packs.dart';
 import '../formatting/formatted_body.dart';
 import '../theme/dampchat_theme.dart';
 
+/// How custom emoji are ordered inside each pack in the emoji picker.
+enum EmoteSort {
+  /// The ones you used most recently first, then the rest A to Z.
+  recent('Recently used'),
+
+  /// A to Z by shortcode.
+  alphabetical('Alphabetical');
+
+  final String label;
+  const EmoteSort(this.label);
+}
+
 /// How many emoji fit in a row of the emoji picker, separately for custom
 /// emoji (image packs, usually more detailed, so often wanted bigger) and
 /// system (Unicode) emoji. Fewer per row makes each one bigger; cells stay
@@ -22,10 +34,12 @@ class EmojiPickerPrefs {
 
   static const _customKey = 'emoji_picker.columns_custom';
   static const _systemKey = 'emoji_picker.columns_system';
+  static const _sortKey = 'emoji_picker.custom_sort';
 
   static final _store = SharedPreferencesAsync();
   static ValueNotifier<int>? _custom;
   static ValueNotifier<int>? _system;
+  static ValueNotifier<EmoteSort>? _sort;
 
   static ValueNotifier<int> _load(String key, int fallback) {
     final n = ValueNotifier(fallback);
@@ -48,6 +62,28 @@ class EmojiPickerPrefs {
   static ValueListenable<int> get systemColumns =>
       _system ??= _load(_systemKey, defaultSystemColumns);
 
+  /// How custom emoji are ordered in the picker. Kept on this device.
+  static ValueListenable<EmoteSort> get customSort => _sort ??= () {
+    final n = ValueNotifier(EmoteSort.recent);
+    () async {
+      try {
+        final saved = await _store.getString(_sortKey);
+        n.value =
+            EmoteSort.values.where((s) => s.name == saved).firstOrNull ??
+            n.value;
+      } catch (_) {
+        // Keep the default.
+      }
+    }();
+    return n;
+  }();
+
+  static Future<void> setCustomSort(EmoteSort value) async {
+    customSort;
+    _sort!.value = value;
+    await _store.setString(_sortKey, value.name);
+  }
+
   static Future<void> setCustomColumns(int value) async {
     customColumns;
     _custom!.value = value;
@@ -66,6 +102,36 @@ double emojiFontSize(double cell) => (cell * 0.58).clamp(12.0, 96.0);
 
 /// Height of a custom emoji image in a picker cell [cell] pixels wide.
 double emoteImageSize(double cell) => (cell * 0.68).clamp(14.0, 112.0);
+
+/// Settings › Reactions: how custom emoji are ordered in the picker.
+class EmoteSortSetting extends StatelessWidget {
+  const EmoteSortSetting({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<EmoteSort>(
+      valueListenable: EmojiPickerPrefs.customSort,
+      builder: (context, sort, _) => ListTile(
+        title: const Text('Sort custom emoji'),
+        subtitle: const Text(
+          'Order of the emoji in each image pack. Recently used puts the '
+          'ones you picked last first, then the rest A to Z.',
+        ),
+        trailing: DropdownButton<EmoteSort>(
+          value: sort,
+          underline: const SizedBox.shrink(),
+          items: [
+            for (final s in EmoteSort.values)
+              DropdownMenuItem(value: s, child: Text(s.label)),
+          ],
+          onChanged: (s) {
+            if (s != null) EmojiPickerPrefs.setCustomSort(s);
+          },
+        ),
+      ),
+    );
+  }
+}
 
 /// Settings › Reactions: the two "per row" sliders, each with a preview row
 /// as wide as the picker is on a wide window.

@@ -593,6 +593,24 @@ final List<SettingEntry> settingEntries = [
       'grid',
     ],
   ),
+  const SettingEntry(
+    id: 'reactions.picker-sort',
+    section: 'reactions',
+    group: 'Emoji picker',
+    title: 'Sort custom emoji',
+    description: 'Show custom emoji recently used first or A to Z',
+    keywords: [
+      'sort',
+      'order',
+      'alphabetical',
+      'a to z',
+      'recently used',
+      'recent',
+      'custom emoji',
+      'emotes',
+      'image packs',
+    ],
+  ),
 
   // ── Media ──
   const SettingEntry(

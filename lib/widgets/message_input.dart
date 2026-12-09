@@ -14,6 +14,7 @@ import '../media/clipboard_image.dart';
 import '../media/gif_picker.dart';
 import '../media/pending_attachments.dart';
 import '../messages/emoji_picker.dart';
+import '../messages/recent_emoji.dart';
 import '../theme/dampchat_theme.dart';
 import 'composer_picker.dart';
 import 'mention_suggestions.dart';
@@ -424,6 +425,16 @@ class _MessageInputState extends State<MessageInput> {
       selection: TextSelection.collapsed(offset: _queryStart + text.length),
     );
     _focus.requestFocus();
+    _recordCustomUse(item);
+  }
+
+  /// Custom emoji count as used when inserted, so the picker can put the
+  /// recently used ones first.
+  void _recordCustomUse(PickerItem item) {
+    final client = widget.room?.client;
+    if (client != null && item.image != null) {
+      recordEmojiUse(client, item.key);
+    }
   }
 
   /// Inserts [item] at the cursor (from the emoji button).
@@ -444,6 +455,7 @@ class _MessageInputState extends State<MessageInput> {
       selection: TextSelection.collapsed(offset: sel.start + text.length),
     );
     _focus.requestFocus();
+    _recordCustomUse(item);
   }
 
   bool get _usePopover =>

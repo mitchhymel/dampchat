@@ -9,14 +9,29 @@ const recentEmojiType = 'io.element.recent_emoji';
 /// Shown in the quick-react row until the user has history of their own.
 const defaultQuickEmoji = ['👍', '❤️', '😂', '😮', '😢', '🎉'];
 
+/// Account data where dampchat keeps the custom emoji (image pack emotes)
+/// a user picks, kept apart from [recentEmojiType] because other apps would
+/// show the mxc:// keys as raw URLs. Content:
+/// `{"recent_emotes": [["mxc://…", 4], ...]}`, most recently used first.
+/// Orders the picker's custom emoji when sorted by "Recently used".
+const recentEmotesType = 'com.dampchat.recent_emotes';
+
 /// How many entries the account data keeps.
 const _maxRecent = 100;
 
+/// How many custom emoji the account data keeps.
+const _maxRecentEmotes = 200;
+
 /// (emoji, count) pairs, most recently used first.
-List<(String, int)> recentEmoji(Client client) {
-  final list = client.accountData[recentEmojiType]?.content.tryGetList<Object?>(
-    'recent_emoji',
-  );
+List<(String, int)> recentEmoji(Client client) =>
+    _readRecent(client, recentEmojiType, 'recent_emoji');
+
+/// Custom emoji (mxc:// URIs) with use counts, most recently used first.
+List<(String, int)> recentEmotes(Client client) =>
+    _readRecent(client, recentEmotesType, 'recent_emotes');
+
+List<(String, int)> _readRecent(Client client, String type, String field) {
+  final list = client.accountData[type]?.content.tryGetList<Object?>(field);
   if (list == null) return [];
   final out = <(String, int)>[];
   for (final entry in list) {
@@ -48,23 +63,29 @@ List<String> frequentEmoji(Client client, {int n = 6}) {
   return out;
 }
 
-/// Counts one use of [key] and moves it to the front.
+/// Counts one use of [key] and moves it to the front. Custom emoji
+/// (mxc:// keys) go in [recentEmotesType], Unicode emoji in
+/// [recentEmojiType].
 Future<void> recordEmojiUse(Client client, String key) async {
   final userId = client.userID;
-  // Custom emotes (mxc:// keys) would show as raw URLs in other apps that
-  // read this list, so only Unicode emoji go in it.
-  if (userId == null || key.startsWith('mxc://')) return;
-  final recent = recentEmoji(client);
+  if (userId == null || key.isEmpty) return;
+  final custom = key.startsWith('mxc://');
+  final recent = custom ? recentEmotes(client) : recentEmoji(client);
   final i = recent.indexWhere((e) => e.$1 == key);
   final count = i == -1 ? 1 : recent[i].$2 + 1;
   if (i != -1) recent.removeAt(i);
   recent.insert(0, (key, count));
   try {
-    await client.setAccountData(userId, recentEmojiType, {
-      'recent_emoji': [
-        for (final e in recent.take(_maxRecent)) [e.$1, e.$2],
-      ],
-    });
+    await client.setAccountData(
+      userId,
+      custom ? recentEmotesType : recentEmojiType,
+      {
+        custom ? 'recent_emotes' : 'recent_emoji': [
+          for (final e in recent.take(custom ? _maxRecentEmotes : _maxRecent))
+            [e.$1, e.$2],
+        ],
+      },
+    );
   } catch (e, s) {
     Logs().w('Could not save recent emoji', e, s);
   }

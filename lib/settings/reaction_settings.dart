@@ -181,10 +181,14 @@ class _ReactionSettingsState extends State<ReactionSettings> {
             id: 'reactions.picker-size',
             child: EmojiPickerSizeSettings(client: client),
           ),
+          const SettingAnchor(
+            id: 'reactions.picker-sort',
+            child: EmoteSortSetting(),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
-              'Emoji sizes are saved on this device only.',
+              'Emoji picker sizes and sorting are saved on this device only.',
               style: TextStyle(color: c.muted, fontSize: 13),
             ),
           ),
