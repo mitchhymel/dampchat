@@ -186,11 +186,35 @@ class _UserSheetState extends State<_UserSheet> {
     );
     if (level == null) return;
     try {
-      await room.setPower(userId, level);
+      await _setLevel(level);
       _snack('$_name is now ${roleName(level)}');
     } catch (e) {
       _snack('Could not change role: $e');
     }
+  }
+
+  /// Writes their level to m.room.power_levels. The default level removes
+  /// their entry instead of storing it, so they drop off "Members with a
+  /// role" (and banned people don't linger there).
+  Future<void> _setLevel(int level) async {
+    final current = room.getState(EventTypes.RoomPowerLevels)?.content ?? {};
+    final content = Map<String, Object?>.from(current);
+    final users = Map<String, Object?>.from(
+      content['users'] as Map? ?? const {},
+    );
+    final usersDefault = content.tryGet<int>('users_default') ?? 0;
+    if (level == usersDefault) {
+      users.remove(userId);
+    } else {
+      users[userId] = level;
+    }
+    content['users'] = users;
+    await client.setRoomStateWithKey(
+      room.id,
+      EventTypes.RoomPowerLevels,
+      '',
+      content,
+    );
   }
 
   /// Their messages in the loaded timeline that can still be removed.

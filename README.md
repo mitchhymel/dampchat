@@ -91,6 +91,10 @@ rooms.
   by right-clicking / long-pressing them in the member list. Confirm with an
   optional reason. Removing someone from a space also offers to remove them
   from the rooms inside it (all ticked by default) in the same step.
+- **Former members with a role**: banned people and people who left keep
+  their entry in the room's power levels until it's removed. Roles &
+  permissions lists them separately with a **Clear role** button, and
+  setting anyone back to the default role removes their entry.
 
 ### Messages
 
