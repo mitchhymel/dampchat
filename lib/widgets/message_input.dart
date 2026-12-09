@@ -34,6 +34,9 @@ class MessageInput extends StatefulWidget {
   /// message being written. Null hides the attach button.
   final void Function(AttachmentKind kind)? onAttach;
 
+  /// Starts a poll from the attach menu. Null leaves it out.
+  final VoidCallback? onPoll;
+
   /// Sends an image the keyboard inserted (Android GIF and sticker
   /// keyboards) or that was pasted (iOS, Windows). Null turns both off.
   final Future<void> Function(Uint8List bytes, String name)? onImage;
@@ -77,6 +80,7 @@ class MessageInput extends StatefulWidget {
     required this.onSend,
     this.hint = 'Message',
     this.onAttach,
+    this.onPoll,
     this.onImage,
     this.onFiles,
     this.onGif,
@@ -826,7 +830,10 @@ class _MessageInputState extends State<MessageInput> {
                   child: Row(
                     children: [
                       if (widget.onAttach != null)
-                        _AttachButton(onAttach: widget.onAttach!),
+                        _AttachButton(
+                          onAttach: widget.onAttach!,
+                          onPoll: widget.onPoll,
+                        ),
                       // Keyed, so the field (and its focus) survives the
                       // buttons around it coming and going while editing.
                       Expanded(
@@ -1139,18 +1146,21 @@ class _LinkDialogState extends State<_LinkDialog> {
 /// The round "+" at the left of the composer, like Discord's.
 class _AttachButton extends StatelessWidget {
   final void Function(AttachmentKind kind) onAttach;
+  final VoidCallback? onPoll;
 
-  const _AttachButton({required this.onAttach});
+  const _AttachButton({required this.onAttach, this.onPoll});
+
+  static const _poll = 'poll';
 
   @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
-    return PopupMenuButton<AttachmentKind>(
+    return PopupMenuButton<Object>(
       tooltip: 'Attach',
-      onSelected: onAttach,
+      onSelected: (v) => v is AttachmentKind ? onAttach(v) : onPoll?.call(),
       position: PopupMenuPosition.over,
-      offset: const Offset(0, -110),
-      itemBuilder: (_) => const [
+      offset: Offset(0, onPoll == null ? -110 : -158),
+      itemBuilder: (_) => [
         PopupMenuItem(
           value: AttachmentKind.media,
           child: ListTile(
@@ -1169,6 +1179,16 @@ class _AttachButton extends StatelessWidget {
             title: Text('File'),
           ),
         ),
+        if (onPoll != null)
+          const PopupMenuItem(
+            value: _poll,
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.poll_outlined),
+              title: Text('Poll'),
+            ),
+          ),
       ],
       child: ClickCursor(
         child: Padding(

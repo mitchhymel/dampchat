@@ -5,6 +5,8 @@ import 'package:matrix/matrix.dart';
 
 import '../settings/setting_anchor.dart';
 import 'key_verification_dialog.dart';
+import 'offline_device.dart';
+import 'sessions.dart';
 
 typedef CryptoIdentityState = ({
   bool keyBackupEnabled,
@@ -215,6 +217,14 @@ class _EncryptionPageState extends State<EncryptionPage> {
                 ),
                 const SizedBox(height: 24),
                 SettingAnchor(
+                  id: 'encryption.offline-device',
+                  child: OfflineDeviceSection(
+                    client: client,
+                    connected: state.connected,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                SettingAnchor(
                   id: 'encryption.sessions',
                   child: Text(
                     'Your sessions',
@@ -222,7 +232,7 @@ class _EncryptionPageState extends State<EncryptionPage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                _DeviceList(client: client, onChanged: _load),
+                SessionList(client: client, onChanged: _load),
               ],
             ),
     );
@@ -361,76 +371,6 @@ class _StatusCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// This account's sessions with their verification state. Unverified ones
-/// can be verified from here once this session is itself verified.
-class _DeviceList extends StatelessWidget {
-  final Client client;
-  final VoidCallback onChanged;
-
-  const _DeviceList({required this.client, required this.onChanged});
-
-  Future<void> _verify(BuildContext context, DeviceKeys device) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final request = await device.startVerification();
-      if (!context.mounted) return;
-      await KeyVerificationDialog.show(context, request);
-      onChanged();
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.toString())));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder(
-      stream: client.onSync.stream,
-      builder: (context, _) {
-        final devices =
-            client.userDeviceKeys[client.userID]?.deviceKeys.values.toList() ??
-            [];
-        // This session first, then the rest by name.
-        devices.sort((a, b) {
-          if (a.deviceId == client.deviceID) return -1;
-          if (b.deviceId == client.deviceID) return 1;
-          return (a.deviceDisplayName ?? '').compareTo(
-            b.deviceDisplayName ?? '',
-          );
-        });
-        if (devices.isEmpty) return const Text('No sessions found.');
-        return Column(
-          children: [
-            for (final device in devices)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  device.verified ? Icons.verified_user : Icons.gpp_maybe,
-                  color: device.verified
-                      ? Theme.of(context).colorScheme.primary
-                      : Theme.of(context).colorScheme.error,
-                ),
-                title: Text(device.deviceDisplayName ?? device.deviceId ?? ''),
-                subtitle: Text(
-                  [
-                    device.deviceId,
-                    if (device.deviceId == client.deviceID) 'this session',
-                    device.verified ? 'verified' : 'not verified',
-                  ].join(' · '),
-                ),
-                trailing: device.deviceId != client.deviceID && !device.verified
-                    ? TextButton(
-                        onPressed: () => _verify(context, device),
-                        child: const Text('Verify'),
-                      )
-                    : null,
-              ),
-          ],
-        );
-      },
     );
   }
 }

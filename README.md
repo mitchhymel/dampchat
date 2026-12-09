@@ -17,12 +17,29 @@ rooms.
   the homeserver's own login page in the browser (Matrix OAuth / "next-gen
   auth"), which is how email login works on matrix.org. The session is
   restored on the next launch.
+- **Create an account** from the sign-in screen ("New to Matrix? Create an
+  account"): checks the username is free, then walks through the server's
+  sign-up steps (terms, registration token, CAPTCHA or email in the
+  browser). Servers that use Matrix OAuth open their own sign-up page.
 - **End-to-end encryption** for every new direct chat and room; an
   unencrypted room can be switched to encrypted from its settings.
-- **Session verification** with emoji comparison against another session,
+- **Session verification** with emoji comparison or by **QR code** (every
+  platform shows its code; Android and iOS can scan the other session's),
   and **key backup** recovery with the recovery key or passphrase, so a new
   device can read older messages. A banner nudges you until the session is
-  verified. Your other sessions are listed with their verification state.
+  verified. Your other sessions are listed with their verification state,
+  last activity and IP; you can **rename** them, **sign them out** one at a
+  time or **sign out of all other sessions** (confirmed with your password,
+  or on the account page for OAuth servers).
+- **Offline device** (dehydrated device, MSC3814): with key backup set up,
+  the app keeps an encrypted stand-in device on the server so messages sent
+  while all your sessions are offline can still be decrypted later. On by
+  default in Settings › Encryption; needs server support.
+- **Presence**: a green (online) or amber (away) dot on DM avatars, members
+  and the profile sheet, "Last seen" times, and a status message on your
+  profile. Turn off "Share when I'm online" in Settings › Privacy to stop
+  sharing it. Needs the server to have presence enabled.
+- **Ignored users** list in Settings › Privacy with an Unignore button.
 - **Your profile**: tap your own avatar or name at the bottom of the room
   list (or the avatar in the collapsed sidebar, or Settings › Profile) to see
   your Matrix ID, homeserver and device, and change your display name and
@@ -72,6 +89,22 @@ rooms.
   message. Shown only where your role lets you invite.
 - **New chat**: start a DM by user ID, join a room by `#alias` or `!id`, or
   create a new encrypted room.
+- **Explore public rooms** (space picker menu or New chat): search the room
+  directory of your server or any other, page through results, and preview
+  a room (name, topic, members, join rule) before joining.
+- **Ask to join** (knocking) rooms set to "Ask to join", with an optional
+  message. Pending requests are listed in Explore and can be cancelled.
+  Moderators see an "Asking to join" group in the member list with Let in
+  and Deny.
+- **Room upgrades**: the Upgrade button next to Room version in room
+  settings moves the room to a newer version, optionally inviting everyone
+  and swapping it into its spaces. A replaced room shows a banner that
+  takes you to the new one (or offers to ask to join if it's closed), and
+  the new room links back to the old messages.
+- **Archived rooms** (space picker menu): rooms you left or were removed
+  from, with their history read-only, and Rejoin or Forget.
+- **Report** a message, user, room or space to your homeserver's admins,
+  with a reason and the option to also ignore the user or leave the room.
 - **Room and space settings**: name, topic, picture (tap it to upload a new one, shrunk to 512px, or remove it), addresses, room
   directory visibility, guest access, history visibility, encryption, the
   rooms in a space, image packs, and roles and permissions, including a
@@ -86,7 +119,8 @@ rooms.
   members listed under Roles & permissions in room and space settings: send
   a message, mention, copy user ID, verify, ignore, and for moderators change
   role, remove from the room or space, ban or unban, and remove their recent
-  messages. Only actions your power level allows are shown.
+  messages. Only actions your power level allows are shown. It also lists
+  **rooms in common** with you.
 - **Remove (kick) people** from a room or space, from their profile sheet or
   by right-clicking / long-pressing them in the member list. Confirm with an
   optional reason. Removing someone from a space also offers to remove them
@@ -156,6 +190,10 @@ rooms.
   the platform's secure storage on that device only.
 - **Reactions** with an emoji picker and recent emoji, **replies**,
   **pinned messages**, and **threads** (create, reply and view).
+- **Polls**: create one from the attach menu (2 to 20 answers, single or
+  multiple choice, results shown live or only when it ends), vote and
+  change your vote, and end your own poll. Polls from Element and other
+  clients show as polls too.
 - **Edit your sent messages** (in rooms and threads) from the hover toolbar,
   the long-press menu, or Up arrow in an empty composer on desktop. Edits
   follow the spec's `m.replace` and show "(edited)" to everyone.
@@ -443,7 +481,6 @@ user decides whether to copy or save it and who to send it to.
 
 - Background push on Windows and web (they only notify while the app is
   running), and push for unsigned (sideloaded) iOS builds.
-- QR code verification (emoji verification works).
 - Code signing for the Windows installer (SmartScreen warns on the first
   install).
 - Screen sharing from iOS (it needs a broadcast upload extension) and from

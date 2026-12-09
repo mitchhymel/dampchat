@@ -21,6 +21,7 @@ import 'assign_role_page.dart';
 import 'invite_dialog.dart';
 import 'member_colors.dart';
 import 'room_background.dart';
+import 'room_upgrade.dart';
 import 'space_children.dart';
 import '../widgets/hover_ink.dart';
 
@@ -444,6 +445,11 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
       key: 'pl:${path.join('/')}',
       pendingValue: level,
     );
+  }
+
+  Future<void> _upgrade() async {
+    final newId = await showUpgradeRoomDialog(context, room);
+    if (newId != null && mounted) widget.onOpenRoom?.call(newId);
   }
 
   Future<void> _leave() async {
@@ -1268,6 +1274,13 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
         ListTile(
           title: Text(isSpace ? 'Space version' : 'Room version'),
           subtitle: Text(room.roomVersion ?? 'Unknown'),
+          trailing: canUpgradeRoom(room) && !room.isExtinct
+              ? OutlinedButton.icon(
+                  icon: const Icon(Icons.upgrade, size: 18),
+                  label: const Text('Upgrade'),
+                  onPressed: _upgrade,
+                )
+              : null,
         ),
         const SizedBox(height: 8),
         Padding(

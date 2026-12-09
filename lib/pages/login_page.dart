@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
 
 import '../auth/oauth_login.dart';
+import '../auth/register_page.dart';
 import '../widgets/fold.dart';
 
 /// Sign-in page. "Continue in browser" uses the homeserver's OAuth login
@@ -199,6 +200,20 @@ class _LoginPageState extends State<LoginPage> {
                   OutlinedButton(
                     onPressed: _loading ? null : _passwordLogin,
                     child: Text(_loading ? 'Signing in…' : 'Sign in'),
+                  ),
+                  const SizedBox(height: 16),
+                  TextButton(
+                    onPressed: _loading
+                        ? null
+                        : () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => RegisterPage(
+                                client: widget.client,
+                                initialHomeserver: _homeserver.text.trim(),
+                              ),
+                            ),
+                          ),
+                    child: const Text('New to Matrix? Create an account'),
                   ),
                 ],
               ),

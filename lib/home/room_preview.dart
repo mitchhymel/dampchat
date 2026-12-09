@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../messages/polls.dart';
+
 /// One-line summary of a room's latest event for the room list, e.g.
 /// "Sam: see you there" or "You sent an image". [sender] is set when the
 /// text is a message prefixed with who sent it ("Sam", "You"), so the room
@@ -24,6 +26,17 @@ RoomPreview roomPreview(Room room) {
     return plain('Encrypted message');
   }
   if (event.redacted) return plain('Message deleted');
+  if (isPollStart(event)) {
+    final text = pollSnippet(event);
+    if (event.senderId == room.client.userID) {
+      return (sender: 'You', text: text);
+    }
+    if (room.isDirectChat) return plain(text);
+    return (
+      sender: event.senderFromMemoryOrFallback.calcDisplayname(),
+      text: text,
+    );
+  }
   try {
     final text = event.calcLocalizedBody(
       const MatrixDefaultLocalizations(),

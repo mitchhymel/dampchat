@@ -93,6 +93,13 @@ final List<SettingEntry> settingEntries = [
     keywords: ['name', 'nickname', 'nick', 'username', 'rename', 'me'],
   ),
   const SettingEntry(
+    id: 'profile.status',
+    section: 'profile',
+    title: 'Status',
+    description: 'A short status message others see on your profile',
+    keywords: ['status', 'status message', 'presence', 'away message', 'mood'],
+  ),
+  const SettingEntry(
     id: 'profile.time-zone',
     section: 'profile',
     title: 'Time zone',
@@ -897,6 +904,36 @@ final List<SettingEntry> settingEntries = [
     description: 'Show others when you are typing a message',
     keywords: ['typing', 'is typing', 'composing', 'ghost'],
   ),
+  const SettingEntry(
+    id: 'privacy.presence',
+    section: 'privacy',
+    title: 'Share when I\'m online',
+    description: 'Show others whether you\'re online, away or last seen',
+    keywords: [
+      'presence',
+      'online',
+      'offline',
+      'away',
+      'status',
+      'last seen',
+      'invisible',
+      'active',
+    ],
+  ),
+  const SettingEntry(
+    id: 'privacy.ignored',
+    section: 'privacy',
+    title: 'Ignored users',
+    description: 'People whose messages and invites you don\'t see',
+    keywords: [
+      'ignore',
+      'unignore',
+      'block',
+      'blocked',
+      'unblock',
+      'mute user',
+    ],
+  ),
 
   // ── Encryption ──
   const SettingEntry(
@@ -923,6 +960,21 @@ final List<SettingEntry> settingEntries = [
     ],
   ),
   const SettingEntry(
+    id: 'encryption.offline-device',
+    section: 'encryption',
+    title: 'Receive messages while signed out',
+    description:
+        'An offline device that keeps keys for you (dehydrated device)',
+    keywords: [
+      'dehydrated device',
+      'offline device',
+      'signed out',
+      'missed messages',
+      'unable to decrypt',
+      'msc3814',
+    ],
+  ),
+  const SettingEntry(
     id: 'encryption.sessions',
     section: 'encryption',
     title: 'Your sessions',
@@ -936,6 +988,12 @@ final List<SettingEntry> settingEntries = [
       'phone',
       'computer',
       'log out device',
+      'sign out device',
+      'sign out everywhere',
+      'log out all',
+      'rename device',
+      'device name',
+      'last seen',
     ],
   ),
 

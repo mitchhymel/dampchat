@@ -8,7 +8,7 @@ import 'setting_anchor.dart';
 
 /// Account data holding what the user shares with others while chatting,
 /// so the choice follows them to their other devices.
-/// Content: `{"read_receipts": true, "typing": true}`.
+/// Content: `{"read_receipts": true, "typing": true, "presence": true}`.
 const privacyPrefsType = 'com.dampchat.privacy';
 
 class PrivacyPrefs {
@@ -20,7 +20,15 @@ class PrivacyPrefs {
   /// Send typing notifications (`m.typing`).
   final bool typing;
 
-  const PrivacyPrefs({this.readReceipts = true, this.typing = true});
+  /// Share presence (online / away / last seen). When off the user shows
+  /// as offline to others.
+  final bool presence;
+
+  const PrivacyPrefs({
+    this.readReceipts = true,
+    this.typing = true,
+    this.presence = true,
+  });
 
   static PrivacyPrefs of(Client client) {
     final content = client.accountData[privacyPrefsType]?.content;
@@ -28,13 +36,16 @@ class PrivacyPrefs {
     return PrivacyPrefs(
       readReceipts: content.tryGet<bool>('read_receipts') ?? true,
       typing: content.tryGet<bool>('typing') ?? true,
+      presence: content.tryGet<bool>('presence') ?? true,
     );
   }
 
-  PrivacyPrefs copyWith({bool? readReceipts, bool? typing}) => PrivacyPrefs(
-    readReceipts: readReceipts ?? this.readReceipts,
-    typing: typing ?? this.typing,
-  );
+  PrivacyPrefs copyWith({bool? readReceipts, bool? typing, bool? presence}) =>
+      PrivacyPrefs(
+        readReceipts: readReceipts ?? this.readReceipts,
+        typing: typing ?? this.typing,
+        presence: presence ?? this.presence,
+      );
 
   Future<void> save(Client client) {
     // Takes effect straight away, before the server echoes it back.
@@ -42,6 +53,7 @@ class PrivacyPrefs {
     return client.setAccountData(client.userID!, privacyPrefsType, {
       'read_receipts': readReceipts,
       'typing': typing,
+      'presence': presence,
     });
   }
 }
@@ -131,16 +143,134 @@ class _PrivacySettingsState extends State<PrivacySettings> {
               subtitle: const Text('Show others when you are typing a message'),
             ),
           ),
+          SettingAnchor(
+            id: 'privacy.presence',
+            child: SwitchListTile(
+              value: p.presence,
+              onChanged: (v) => _save(p.copyWith(presence: v)),
+              title: const Text('Share when I\'m online'),
+              subtitle: const Text(
+                'Show others whether you\'re online or away, and when you '
+                'were last active. When off you appear offline.',
+              ),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Text(
-              'You still see other people\'s read receipts and typing '
-              'indicators either way.',
+              'You still see other people\'s read receipts, typing '
+              'indicators and online status either way.',
               style: TextStyle(color: c.muted, fontSize: 13),
             ),
           ),
+          const Divider(height: 24),
+          SettingAnchor(
+            id: 'privacy.ignored',
+            child: IgnoredUsersSection(client: client),
+          ),
         ],
       ),
+    );
+  }
+}
+
+/// The users this account ignores (`m.ignored_user_list`), each with an
+/// Unignore button.
+class IgnoredUsersSection extends StatefulWidget {
+  final Client client;
+
+  const IgnoredUsersSection({required this.client, super.key});
+
+  @override
+  State<IgnoredUsersSection> createState() => _IgnoredUsersSectionState();
+}
+
+class _IgnoredUsersSectionState extends State<IgnoredUsersSection> {
+  late final StreamSubscription<SyncUpdate> _sync;
+  final _busy = <String>{};
+
+  Client get client => widget.client;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync = client.onSync.stream
+        .where(
+          (s) =>
+              s.accountData?.any((e) => e.type == 'm.ignored_user_list') ??
+              false,
+        )
+        .listen((_) {
+          if (mounted) setState(() {});
+        });
+  }
+
+  @override
+  void dispose() {
+    _sync.cancel();
+    super.dispose();
+  }
+
+  Future<void> _unignore(String userId) async {
+    setState(() => _busy.add(userId));
+    try {
+      // The SDK clears its cache and syncs again so their messages show.
+      await client.unignoreUser(userId);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not unignore $userId: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy.remove(userId));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final ignored = [...client.ignoredUsers]..sort();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: Text(
+            'Ignored users',
+            style: TextStyle(
+              color: c.text,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Text(
+            ignored.isEmpty
+                ? 'You aren\'t ignoring anyone. Ignore someone from their '
+                      'profile (tap their name or avatar).'
+                : 'You don\'t see messages or invites from these people. '
+                      'They aren\'t told.',
+            style: TextStyle(color: c.muted, fontSize: 13),
+          ),
+        ),
+        for (final id in ignored)
+          ListTile(
+            leading: Icon(Icons.visibility_off_outlined, color: c.muted),
+            title: Text(id),
+            trailing: _busy.contains(id)
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : TextButton(
+                    onPressed: () => _unignore(id),
+                    child: const Text('Unignore'),
+                  ),
+          ),
+      ],
     );
   }
 }

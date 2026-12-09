@@ -22,7 +22,8 @@ bool get _usesAppScheme =>
 /// Service, whose password API accepts usernames only.
 ///
 /// [Client.checkHomeserver] must have succeeded and returned auth metadata.
-Future<void> oauthLogin(Client client) async {
+/// [prompt] `create` opens the server's sign-up page instead of sign-in.
+Future<void> oauthLogin(Client client, {String? prompt}) async {
   final Uri redirectUri;
   final String callbackUrlScheme;
   if (kIsWeb) {
@@ -61,6 +62,7 @@ Future<void> oauthLogin(Client client) async {
   final session = await client.initOidcLoginSession(
     oidcClientData: clientData,
     redirectUri: redirectUri,
+    prompt: prompt,
   );
 
   final result = await FlutterWebAuth2.authenticate(

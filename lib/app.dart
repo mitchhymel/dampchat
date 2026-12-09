@@ -11,6 +11,7 @@ import 'encryption/key_backup.dart';
 import 'encryption/key_verification_dialog.dart';
 import 'home/home_page.dart';
 import 'pages/login_page.dart';
+import 'presence/presence.dart';
 import 'theme/dampchat_theme.dart';
 import 'theme/text_zoom.dart';
 import 'theme/theme_prefs.dart';
@@ -31,6 +32,7 @@ class _DampchatAppState extends State<DampchatApp> {
   final _navigatorKey = GlobalKey<NavigatorState>();
   late final StreamSubscription<KeyVerification> _verificationSub;
   late final KeyBackupLoader _keyBackup;
+  late final PresenceController _presence;
   late final StreamSubscription<AppRelease> _updateSub;
 
   @override
@@ -48,6 +50,7 @@ class _DampchatAppState extends State<DampchatApp> {
       }
     });
     _keyBackup = KeyBackupLoader(widget.client)..start();
+    _presence = PresenceController(widget.client)..start();
     // Windows: a newer release turned up in the background check.
     _updateSub = AppUpdater.instance.onUpdateFound.listen((release) {
       final overlayContext = _navigatorKey.currentState?.overlay?.context;
@@ -64,6 +67,7 @@ class _DampchatAppState extends State<DampchatApp> {
   void dispose() {
     _verificationSub.cancel();
     _keyBackup.dispose();
+    _presence.dispose();
     _updateSub.cancel();
     super.dispose();
   }

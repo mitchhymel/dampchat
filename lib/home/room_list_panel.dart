@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../presence/presence.dart';
+
 import '../calls/rtc_membership.dart';
 import '../inbox/inbox_page.dart';
 import '../messages/drafts.dart';
@@ -80,7 +82,19 @@ class RoomListPanel extends StatelessWidget {
       roomsFor(client, space)..sort(_compare);
 
   /// Rooms that belong on the list for [space] (null = Home), unsorted.
-  static List<Room> roomsFor(Client client, Room? space) {
+  static List<Room> roomsFor(Client client, Room? space) =>
+      _roomsFor(client, space).where((r) => !_replacedAndJoined(r)).toList();
+
+  /// An upgraded room whose replacement the user is in: the new one takes
+  /// its place in the list (its history is linked from the new room).
+  static bool _replacedAndJoined(Room r) {
+    if (!r.isExtinct) return false;
+    final next = r.extinctInformations?.replacementRoom;
+    return next != null &&
+        r.client.getRoomById(next)?.membership == Membership.join;
+  }
+
+  static List<Room> _roomsFor(Client client, Room? space) {
     if (space == null) {
       // Home: direct chats, invites, and rooms that sit in no space.
       final inSpaces = client.roomIdsInSpaces;
@@ -424,12 +438,24 @@ class _RoomTileState extends State<RoomTile> {
                   : const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               child: Row(
                 children: [
-                  MxcAvatar(
-                    client: room.client,
-                    mxc: room.avatar,
-                    name: name,
-                    size: compact ? 48 : 52,
-                    radius: room.isDirectChat ? null : 14,
+                  Builder(
+                    builder: (context) {
+                      final avatar = MxcAvatar(
+                        client: room.client,
+                        mxc: room.avatar,
+                        name: name,
+                        size: compact ? 48 : 52,
+                        radius: room.isDirectChat ? null : 14,
+                      );
+                      final other = room.directChatMatrixID;
+                      if (!room.isDirectChat || other == null) return avatar;
+                      return AvatarWithPresence(
+                        client: room.client,
+                        userId: other,
+                        size: compact ? 48 : 52,
+                        child: avatar,
+                      );
+                    },
                   ),
                   SizedBox(width: compact ? 12 : 16),
                   Expanded(

@@ -1,11 +1,14 @@
 import 'package:matrix/matrix.dart';
 
+import 'polls.dart';
+
 /// A one-line summary of [event] for reply quotes, thread summaries and the
 /// pinned list, e.g. "see you there" or "Image".
 String eventSnippet(Event event) {
   if (event.redacted) return 'Message deleted';
   if (event.type == EventTypes.Encrypted) return 'Encrypted message';
   if (event.type == EventTypes.Sticker) return 'Sticker';
+  if (isPollStart(event)) return pollSnippet(event);
   switch (event.messageType) {
     case MessageTypes.Image:
       return 'Image';

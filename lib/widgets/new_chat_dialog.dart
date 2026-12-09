@@ -2,6 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../calls/rtc_membership.dart';
+import '../rooms/explore_rooms_page.dart';
+
+/// Returned by the dialog when the user picks "Explore public rooms".
+const _explore = '\u0000explore';
 
 /// Asks for a user ID, room address or new room name, then starts a direct
 /// chat, joins the room, or creates an encrypted room. Returns the room ID,
@@ -13,12 +17,17 @@ Future<String?> showNewChatDialog(BuildContext context, Client client) async {
     builder: (_) => const _NewChatDialog(),
   );
   if (input == null || input.isEmpty) return null;
+  if (input == _explore) {
+    if (!context.mounted) return null;
+    return showExploreRooms(context, client);
+  }
   try {
     if (input.startsWith('@')) {
       return await client.startDirectChat(input, enableEncryption: true);
     }
     if (input.startsWith('#') || input.startsWith('!')) {
-      return await client.joinRoom(input);
+      if (!context.mounted) return null;
+      return await joinByAddress(context, client, input);
     }
     // New rooms are always end-to-end encrypted.
     return await client.createGroupChat(
@@ -68,6 +77,11 @@ class _NewChatDialogState extends State<_NewChatDialog> {
         ),
       ),
       actions: [
+        TextButton.icon(
+          icon: const Icon(Icons.travel_explore, size: 18),
+          onPressed: () => Navigator.of(context).pop(_explore),
+          label: const Text('Explore public rooms'),
+        ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),

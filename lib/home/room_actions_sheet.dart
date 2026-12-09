@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../moderation/report.dart';
 import '../rooms/invite_dialog.dart';
 import '../rooms/room_settings_page.dart';
 import 'invites.dart';
@@ -128,6 +129,12 @@ class _RoomActionsSheetState extends State<_RoomActionsSheet> {
     }
   }
 
+  void _report() {
+    final host = widget.hostContext;
+    Navigator.pop(context);
+    if (host.mounted) showReportDialog(host, ReportRoom(room));
+  }
+
   void _openSettings() {
     final host = widget.hostContext;
     Navigator.pop(context);
@@ -220,6 +227,12 @@ class _RoomActionsSheetState extends State<_RoomActionsSheet> {
                   color: c.danger,
                   onTap: () => _decline(ignore: true),
                 ),
+              _Action(
+                icon: Icons.flag_outlined,
+                label: 'Report ${room.isSpace ? 'space' : 'room'}',
+                color: c.danger,
+                onTap: _report,
+              ),
             ] else ...[
               _Action(
                 icon: room.isFavourite ? Icons.star : Icons.star_outline,
@@ -289,6 +302,13 @@ class _RoomActionsSheetState extends State<_RoomActionsSheet> {
                 label: 'Room settings',
                 onTap: _openSettings,
               ),
+              if (!room.isDirectChat)
+                _Action(
+                  icon: Icons.flag_outlined,
+                  label: 'Report ${room.isSpace ? 'space' : 'room'}',
+                  color: c.danger,
+                  onTap: _report,
+                ),
               _Action(
                 icon: Icons.logout,
                 label: room.isDirectChat ? 'Leave chat' : 'Leave room',
