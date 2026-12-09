@@ -47,6 +47,11 @@ class _MemberPanelState extends State<MemberPanel> {
     _subscribe();
   }
 
+  void _refresh() {
+    if (!mounted) return;
+    setState(() => _members = widget.room.requestParticipants());
+  }
+
   @override
   void didUpdateWidget(MemberPanel old) {
     super.didUpdateWidget(old);
@@ -98,7 +103,9 @@ class _MemberPanelState extends State<MemberPanel> {
           final groups = <String, List<User>>{};
           for (final m in members) {
             final level = widget.room.getPowerLevelByUserId(m.id).level;
-            final group = level >= 100
+            final group = m.membership == Membership.knock
+                ? 'Asking to join'
+                : level >= 100
                 ? 'Admins'
                 : level >= 50
                 ? 'Moderators'
@@ -107,7 +114,13 @@ class _MemberPanelState extends State<MemberPanel> {
                 : 'Members';
             groups.putIfAbsent(group, () => []).add(m);
           }
-          const order = ['Admins', 'Moderators', 'Members', 'Invited'];
+          const order = [
+            'Asking to join',
+            'Admins',
+            'Moderators',
+            'Members',
+            'Invited',
+          ];
           final list = ListView(
             padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
             children: [
@@ -126,7 +139,9 @@ class _MemberPanelState extends State<MemberPanel> {
                     ),
                   ),
                   for (final u in users)
-                    _MemberTile(user: u, onOpenRoom: widget.onOpenRoom),
+                    u.membership == Membership.knock
+                        ? _KnockTile(user: u, onDone: _refresh)
+                        : _MemberTile(user: u, onOpenRoom: widget.onOpenRoom),
                 ],
             ],
           );
@@ -292,6 +307,97 @@ class _MemberTile extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Someone asking to join (a knock), with buttons to let them in (an
+/// invite) or turn them down (a kick), when the user's role allows.
+class _KnockTile extends StatelessWidget {
+  final User user;
+  final VoidCallback onDone;
+
+  const _KnockTile({required this.user, required this.onDone});
+
+  Future<void> _act(BuildContext context, {required bool approve}) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final room = user.room;
+    try {
+      if (approve) {
+        await room.invite(user.id);
+      } else {
+        await room.client.kick(room.id, user.id);
+      }
+      onDone();
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Could not ${approve ? 'let them in' : 'deny'}: $e'),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final room = user.room;
+    final name = user.calcDisplayname();
+    final reason = user.content.tryGet<String>('reason');
+    return HoverInk(
+      borderRadius: BorderRadius.circular(6),
+      onTap: () => showUserSheet(context, room: room, userId: user.id),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        child: Row(
+          children: [
+            MxcAvatar(
+              client: room.client,
+              mxc: user.avatarUrl,
+              name: name,
+              size: 32,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: c.text,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  if (reason != null && reason.isNotEmpty)
+                    Text(
+                      reason,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: c.muted, fontSize: 12),
+                    ),
+                ],
+              ),
+            ),
+            if (room.canInvite)
+              IconButton(
+                tooltip: 'Let in',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.check_circle_outline, color: c.success),
+                onPressed: () => _act(context, approve: true),
+              ),
+            if (room.canKick)
+              IconButton(
+                tooltip: 'Deny',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.cancel_outlined, color: c.danger),
+                onPressed: () => _act(context, approve: false),
+              ),
+          ],
         ),
       ),
     );

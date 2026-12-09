@@ -334,10 +334,7 @@ class _UserSheetState extends State<_UserSheet> {
   void _report() {
     Navigator.pop(context);
     if (!_host.mounted) return;
-    showReportDialog(
-      _host,
-      ReportUser(client, userId, displayName: _name),
-    );
+    showReportDialog(_host, ReportUser(client, userId, displayName: _name));
   }
 
   Future<void> _unignore() => _closeThen(
@@ -372,6 +369,16 @@ class _UserSheetState extends State<_UserSheet> {
     };
 
     final moderation = <Widget>[
+      if (membership == Membership.knock && room.canInvite)
+        _Action(
+          icon: Icons.check_circle_outline,
+          label: 'Let them in',
+          onTap: () => _closeThen(
+            'Could not let $name in',
+            () => room.invite(userId),
+            success: 'Invited $name',
+          ),
+        ),
       if (outranked && room.canChangePowerLevel)
         _Action(
           icon: Icons.shield_outlined,
@@ -394,6 +401,8 @@ class _UserSheetState extends State<_UserSheet> {
           icon: Icons.person_remove_outlined,
           label: membership == Membership.invite
               ? 'Cancel invite'
+              : membership == Membership.knock
+              ? 'Deny request to join'
               : 'Remove from ${room.isSpace ? 'space' : 'room'}',
           color: c.danger,
           onTap: _kick,

@@ -120,8 +120,10 @@ Future<T> runWithUia<T>(
         default:
           final homeserver = client.homeserver;
           if (homeserver == null || session == null) {
-            throw Exception('The homeserver asked for "$stage", which '
-                "dampchat can't do here.");
+            throw Exception(
+              'The homeserver asked for "$stage", which '
+              "dampchat can't do here.",
+            );
           }
           final oauthUrl = uia.params[stage] is Map
               ? (uia.params[stage] as Map)['url'] as String?
@@ -222,7 +224,8 @@ List<(String, Uri)> termsPolicies(Object? params) {
   for (final policy in policies.values) {
     if (policy is! Map) continue;
     // Each policy has one entry per language; prefer English.
-    final lang = (policy['en'] ??
+    final lang =
+        (policy['en'] ??
         policy.values.firstWhere((v) => v is Map, orElse: () => null));
     if (lang is! Map) continue;
     final url = Uri.tryParse(lang['url']?.toString() ?? '');
@@ -312,8 +315,7 @@ Future<bool> _browserStep(
           child: const Text('Cancel'),
         ),
         TextButton(
-          onPressed: () =>
-              launchUrl(url, mode: LaunchMode.externalApplication),
+          onPressed: () => launchUrl(url, mode: LaunchMode.externalApplication),
           child: const Text('Open again'),
         ),
         FilledButton(

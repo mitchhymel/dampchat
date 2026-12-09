@@ -104,9 +104,7 @@ class _SessionListState extends State<SessionList> {
   }
 
   Future<void> _rename(Device device) async {
-    final controller = TextEditingController(
-      text: device.displayName ?? '',
-    );
+    final controller = TextEditingController(text: device.displayName ?? '');
     final name = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
