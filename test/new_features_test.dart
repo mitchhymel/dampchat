@@ -1,3 +1,4 @@
+import 'package:dampchat/auth/register_page.dart';
 import 'package:dampchat/auth/uia.dart';
 import 'package:dampchat/encryption/sessions.dart';
 import 'package:dampchat/moderation/report.dart';
@@ -70,5 +71,13 @@ void main() {
       'Active 3 hours ago',
     );
     expect(lastSeenText(null), 'Last activity unknown');
+  });
+
+  test('username checks', () {
+    expect(usernameProblem('alice'), isNull);
+    expect(usernameProblem('@alice'), isNotNull);
+    expect(usernameProblem('alice:hs.org'), isNotNull);
+    expect(usernameProblem('Alice'), isNotNull);
+    expect(usernameProblem(''), isNotNull);
   });
 }
