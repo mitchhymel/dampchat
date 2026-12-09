@@ -490,9 +490,9 @@ screen, and the iOS workflows print a warning if the SDK is older than 27.1.
 
 Apple silicon macOS runners sometimes have no free capacity. GitHub then
 cancels the job after about 15 minutes with "The job was not acquired by
-Runner of type hosted even after multiple attempts". In **Release builds**,
-the `ios_retry` job then builds iOS once more on `macos-26-intel`, a
-separate pool of Intel machines. That build uses the iOS 26 SDK
-(letterboxed on iPhone Duo, fine elsewhere), and the release notes say it
-came from the retry. Started by hand, the iOS workflows have a **Runner**
-choice, so you can pick `macos-26-intel` when Apple silicon runners are busy.
+Runner of type hosted even after multiple attempts". **Release builds** does
+not retry on an older SDK: the iOS job just fails (shown as cancelled in the
+release notes) and the other platforms are still published. Run **Release
+builds** again later, or start the iOS workflow by hand. Started by hand,
+the iOS workflows have a **Runner** choice; `macos-26-intel` still works
+there, but its iOS 26 SDK build is letterboxed on iPhone Duo.
