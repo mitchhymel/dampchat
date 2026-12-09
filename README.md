@@ -344,6 +344,11 @@ All in Settings > Appearance, saved on the device unless noted:
   room and sender) until you open the app.
 - While the app is running, Windows, Linux and web show notifications from
   sync.
+- **Clicking a notification opens its room**, or its thread when the
+  newest message is a thread reply. On Windows and Linux it also brings the
+  window to the front (restoring it if minimized). On Windows a
+  notification still in Notification Center after you closed the app
+  starts the app and opens the room.
 - **Taskbar badge** on Windows: the taskbar button gets a red count for
   mentions, direct messages and invites, a red dot for other unread
   messages (muted rooms never count), and a green phone while you're in a

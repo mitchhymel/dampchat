@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:matrix/matrix.dart';
 
@@ -16,7 +18,9 @@ import 'taskbar_badge.dart';
 /// - reading a room clears its notification;
 /// - on Android, UnifiedPush wakes the app when it's closed (see
 ///   [RemotePush]);
-/// - tapping a notification opens its room ([openRoomRequests]).
+/// - tapping a notification opens its room, or its thread
+///   ([openRoomRequests]), and on Windows and Linux brings the window to
+///   the front.
 class NotificationService with WidgetsBindingObserver {
   final Client client;
   final NotificationPrefs prefs = NotificationPrefs();
@@ -37,12 +41,12 @@ class NotificationService with WidgetsBindingObserver {
   /// The one instance, created in main().
   static late NotificationService instance;
 
-  /// Room ids to open because the user tapped a notification.
-  final _openRoom = StreamController<String>.broadcast();
-  Stream<String> get openRoomRequests => _openRoom.stream;
+  /// Rooms (and threads) to open because the user tapped a notification.
+  final _openRoom = StreamController<NotificationPayload>.broadcast();
+  Stream<NotificationPayload> get openRoomRequests => _openRoom.stream;
 
   /// A tap that launched the app, before the home page was there to hear it.
-  String? pendingRoomId;
+  NotificationPayload? pendingOpen;
 
   /// The room the user is looking at, set by the home page. Opening a room
   /// clears its notification, including one a background push put up.
@@ -71,10 +75,12 @@ class NotificationService with WidgetsBindingObserver {
     _background = background;
     await prefs.load();
     try {
-      pendingRoomId = await notifier.init(
+      final launch = await notifier.init(
         onOpenRoom: _requestOpen,
         onMarkRead: (roomId, eventId) => markRoomRead(client, roomId, eventId),
       );
+      // Windows may already have delivered the tap that started the app.
+      if (launch != null) pendingOpen = launch;
     } catch (e, s) {
       Logs().w('Local notifications unavailable', e, s);
     }
@@ -113,7 +119,11 @@ class NotificationService with WidgetsBindingObserver {
           }),
         );
       // iOS: taps on notifications the push extension put up.
-      unawaited(IosPushBridge.listenForTaps(_requestOpen));
+      unawaited(
+        IosPushBridge.listenForTaps(
+          (roomId) => _requestOpen(NotificationPayload(roomId)),
+        ),
+      );
       // Android 13+ asks at runtime; it's a no-op once answered.
       unawaited(notifier.requestPermission().catchError((_) => false));
     }
@@ -129,16 +139,35 @@ class NotificationService with WidgetsBindingObserver {
     if (background) await push;
   }
 
-  void _requestOpen(String roomId) {
-    pendingRoomId = roomId;
-    _openRoom.add(roomId);
+  void _requestOpen(NotificationPayload payload) {
+    pendingOpen = payload;
+    _openRoom.add(payload);
+    unawaited(_bringWindowToFront());
   }
 
-  /// Called by the home page once it has handled [pendingRoomId].
-  String? takePendingRoom() {
-    final id = pendingRoomId;
-    pendingRoomId = null;
-    return id;
+  static const _appChannel = MethodChannel('dampchat/app');
+
+  /// Windows and Linux: a click on a notification doesn't raise the window
+  /// by itself (phones and browsers open the app for us). Restores it if
+  /// it's minimized and puts it in front.
+  Future<void> _bringWindowToFront() async {
+    if (kIsWeb) return;
+    if (defaultTargetPlatform != TargetPlatform.windows &&
+        defaultTargetPlatform != TargetPlatform.linux) {
+      return;
+    }
+    try {
+      await _appChannel.invokeMethod<void>('focusWindow');
+    } catch (e) {
+      Logs().w('Could not bring the window to the front', e);
+    }
+  }
+
+  /// Called by the home page once it has handled [pendingOpen].
+  NotificationPayload? takePendingOpen() {
+    final open = pendingOpen;
+    pendingOpen = null;
+    return open;
   }
 
   void _onNotification(Event event) {

@@ -13,7 +13,8 @@ import 'notification_history.dart';
 const markReadActionId = 'mark_read';
 
 /// What a notification (or one of its buttons) carries back to the app when
-/// it's pressed: the room, and the newest event the notification showed.
+/// it's pressed: the room, the newest event the notification showed and,
+/// when that event is a thread reply, the thread's root.
 ///
 /// Encoded as JSON. Notifications from before this format carry just the
 /// room id, which [parse] still understands.
@@ -21,13 +22,26 @@ class NotificationPayload {
   final String roomId;
   final String? eventId;
 
+  /// The root of the thread [eventId] is in, to open that thread.
+  final String? threadRootId;
+
   /// Set on Windows, where a button's arguments come back instead of the
   /// notification's payload.
   final String? action;
 
-  const NotificationPayload(this.roomId, {this.eventId, this.action});
+  const NotificationPayload(
+    this.roomId, {
+    this.eventId,
+    this.threadRootId,
+    this.action,
+  });
 
-  String encode() => jsonEncode({'r': roomId, 'e': ?eventId, 'a': ?action});
+  String encode() => jsonEncode({
+    'r': roomId,
+    'e': ?eventId,
+    't': ?threadRootId,
+    'a': ?action,
+  });
 
   static NotificationPayload? parse(String? raw) {
     if (raw == null || raw.isEmpty) return null;
@@ -38,6 +52,7 @@ class NotificationPayload {
           return NotificationPayload(
             json['r'] as String,
             eventId: json['e'] is String ? json['e'] as String : null,
+            threadRootId: json['t'] is String ? json['t'] as String : null,
             action: json['a'] is String ? json['a'] as String : null,
           );
         }

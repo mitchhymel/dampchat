@@ -59,12 +59,15 @@ class LocalNotifier {
     category: AndroidNotificationCategory.call,
   );
 
-  /// Returns the room id of the notification that launched the app, if any.
+  /// Returns what the notification that launched the app points at, if a
+  /// notification launched it.
   ///
-  /// [onMarkRead] handles the "Mark as read" button while the app is
+  /// [onOpenRoom] gets taps while the app runs. On Windows that includes a
+  /// tap that started the app, since Windows starts it and then delivers
+  /// the tap. [onMarkRead] handles the "Mark as read" button while the app is
   /// running; otherwise [notificationActionBackgroundHandler] does.
-  Future<String?> init({
-    required void Function(String roomId) onOpenRoom,
+  Future<NotificationPayload?> init({
+    required void Function(NotificationPayload payload) onOpenRoom,
     Future<void> Function(String roomId, String? eventId)? onMarkRead,
   }) async {
     await _plugin.initialize(
@@ -108,7 +111,7 @@ class LocalNotifier {
           }
           return;
         }
-        onOpenRoom(roomId);
+        onOpenRoom(parsed.payload);
       },
       onDidReceiveBackgroundNotificationResponse:
           notificationActionBackgroundHandler,
@@ -118,14 +121,13 @@ class LocalNotifier {
     // room in the app clears them.
     await refreshShown();
 
-    if (kIsWeb) return null;
     try {
       final launch = await _plugin.getNotificationAppLaunchDetails();
       final response = launch?.notificationResponse;
       if ((launch?.didNotificationLaunchApp ?? false) && response != null) {
         final parsed = NotificationPayload.fromResponse(response);
         if (parsed != null) {
-          if (parsed.action != markReadActionId) return parsed.payload.roomId;
+          if (parsed.action != markReadActionId) return parsed.payload;
           // Windows starts the app for a button press when it was closed.
           await clearRoom(parsed.payload.roomId, force: true);
           await onMarkRead?.call(parsed.payload.roomId, parsed.payload.eventId);
@@ -337,8 +339,7 @@ class LocalNotifier {
   /// notification that collects its recent messages: it shows how many
   /// arrived since the room was last read and the last few of them, each
   /// shortened to one line ([shortenPreview]).
-  Future<void> showForEvent(Event event) =>
-      _serial(() => _showForEvent(event));
+  Future<void> showForEvent(Event event) => _serial(() => _showForEvent(event));
 
   Future<void> _showForEvent(Event event) async {
     if (!prefs.showOnDevice) return;
@@ -414,7 +415,16 @@ class LocalNotifier {
       style = BigTextStyleInformation(body);
     }
 
-    final payload = NotificationPayload(room.id, eventId: latest?.eventId);
+    final payload = NotificationPayload(
+      room.id,
+      eventId: latest?.eventId,
+      // Opens the thread, if the newest message is a thread reply.
+      threadRootId:
+          latest?.eventId == event.eventId &&
+              event.relationshipType == RelationshipTypes.thread
+          ? event.relationshipEventId
+          : null,
+    );
     final android = isCall ? _callsChannel : _messagesChannel;
     // Calls keep their own ringing channel and the system's sound.
     final sound = isCall ? null : soundPlan;
