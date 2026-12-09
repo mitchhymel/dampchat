@@ -92,21 +92,21 @@ class _HomePageState extends State<HomePage> {
   Client get client => widget.client;
 
   NotificationService get _notifications => NotificationService.instance;
-  StreamSubscription<String>? _openRoomSub;
+  StreamSubscription<NotificationPayload>? _openRoomSub;
 
   @override
   void initState() {
     super.initState();
     // Tapping a notification opens its room.
-    _openRoomSub = _notifications.openRoomRequests.listen(_openRoomById);
+    _openRoomSub = _notifications.openRoomRequests.listen(_openNotification);
     _restoreLastSpace();
     SidebarPrefs.load();
     // Starts collecting mentions and replies for the inbox badge.
     Inbox.of(client);
     FocusManager.instance.addEarlyKeyEventHandler(_onKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final pending = _notifications.takePendingRoom();
-      if (pending != null) _openRoomById(pending);
+      final pending = _notifications.takePendingOpen();
+      if (pending != null) _openNotification(pending);
     });
   }
 
@@ -436,8 +436,31 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  /// A tapped notification: its thread when the newest message it showed
+  /// is a thread reply, otherwise its room.
+  Future<void> _openNotification(NotificationPayload payload) async {
+    _notifications.pendingOpen = null;
+    final room = client.getRoomById(payload.roomId);
+    final rootId = payload.threadRootId;
+    if (room == null || rootId == null) {
+      _openRoomById(payload.roomId);
+      return;
+    }
+    Event? root;
+    try {
+      root = await room.getEventById(rootId);
+    } catch (e) {
+      debugPrint('Could not load thread root $rootId: $e');
+    }
+    if (!mounted) return;
+    _openRoomById(
+      room.id,
+      jump: root == null ? null : JumpRequest.thread(root),
+    );
+  }
+
   void _openRoomById(String roomId, {String? eventId, JumpRequest? jump}) {
-    _notifications.pendingRoomId = null;
+    _notifications.pendingOpen = null;
     final room = client.getRoomById(roomId);
     if (room == null || !mounted) return;
     // Pop settings or a viewer that might be on top.

@@ -253,6 +253,35 @@ int IntArg(const EncodableMap& args, const char* key) {
   return 0;
 }
 
+// Shows [hwnd] (restoring it if minimized) and makes it the foreground
+// window. Used when a notification is clicked: Windows lets the app that
+// was activated by a toast take the foreground, so SetForegroundWindow
+// normally works; if it is refused anyway, the taskbar button flashes.
+void BringWindowToFront(HWND hwnd) {
+  if (!hwnd) return;
+  if (::IsIconic(hwnd)) {
+    ::ShowWindow(hwnd, SW_RESTORE);
+  } else if (!::IsWindowVisible(hwnd)) {
+    ::ShowWindow(hwnd, SW_SHOW);
+  }
+  if (::SetForegroundWindow(hwnd)) return;
+  // Joining the foreground window's input queue lets us take focus from it.
+  const HWND foreground = ::GetForegroundWindow();
+  const DWORD foreground_thread =
+      foreground ? ::GetWindowThreadProcessId(foreground, nullptr) : 0;
+  const DWORD this_thread = ::GetCurrentThreadId();
+  if (foreground_thread && foreground_thread != this_thread &&
+      ::AttachThreadInput(this_thread, foreground_thread, TRUE)) {
+    ::BringWindowToTop(hwnd);
+    const bool ok = ::SetForegroundWindow(hwnd) != 0;
+    ::AttachThreadInput(this_thread, foreground_thread, FALSE);
+    if (ok) return;
+  }
+  FLASHWINFO flash{sizeof(FLASHWINFO), hwnd, FLASHW_ALL | FLASHW_TIMERNOFG, 0,
+                   0};
+  ::FlashWindowEx(&flash);
+}
+
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -334,6 +363,9 @@ bool FlutterWindow::OnCreate() {
             }
           }
           taskbar_badge_.Set(GetHandle(), rgba, width, height, description);
+          result->Success();
+        } else if (call.method_name() == "focusWindow") {
+          BringWindowToFront(GetHandle());
           result->Success();
         } else {
           result->NotImplemented();

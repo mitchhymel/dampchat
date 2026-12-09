@@ -35,6 +35,19 @@ void main() {
       expect(p.roomId, '!a:x');
       expect(p.eventId, r'$e');
       expect(p.action, isNull);
+      expect(p.threadRootId, isNull);
+    });
+
+    test('carries the thread root', () {
+      final p = NotificationPayload.parse(
+        const NotificationPayload(
+          '!a:x',
+          eventId: r'$reply',
+          threadRootId: r'$root',
+        ).encode(),
+      )!;
+      expect(p.eventId, r'$reply');
+      expect(p.threadRootId, r'$root');
     });
 
     test('reads old plain room id payloads', () {

@@ -2,9 +2,36 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <string>
+
 #include "crash_recorder.h"
 #include "flutter_window.h"
 #include "utils.h"
+
+namespace {
+
+// The COM class Windows starts when a notification is clicked; the same
+// GUID as WindowsInitializationSettings.guid in
+// lib/notifications/local_notifier.dart. flutter_local_notifications
+// registers it while the app runs, which handles clicks then. Pointing it
+// at this exe as well lets Windows start the app for a click on a
+// notification left in Notification Center after the app was closed; the
+// click is delivered once the app is up and has registered the class.
+constexpr wchar_t kToastActivatorKey[] =
+    L"Software\\Classes\\CLSID\\{9b9a8efd-09e4-4aa7-84a5-4cfe51801d67}"
+    L"\\LocalServer32";
+
+void RegisterToastActivator() {
+  wchar_t path[MAX_PATH];
+  const DWORD length = ::GetModuleFileNameW(nullptr, path, MAX_PATH);
+  if (length == 0 || length >= MAX_PATH) return;
+  const std::wstring command = L"\"" + std::wstring(path, length) + L"\"";
+  ::RegSetKeyValueW(HKEY_CURRENT_USER, kToastActivatorKey, nullptr, REG_SZ,
+                    command.c_str(),
+                    static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t)));
+}
+
+}  // namespace
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
@@ -20,6 +47,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+
+  // Re-registered every start, so it follows the exe when it moves.
+  RegisterToastActivator();
 
   flutter::DartProject project(L"data");
 

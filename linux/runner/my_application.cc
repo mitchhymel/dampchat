@@ -14,6 +14,8 @@ struct _MyApplication {
   char** dart_entrypoint_arguments;
   FlMethodChannel* clipboard_channel;
   FlMethodChannel* app_channel;
+  // The app's window (owned by the application), for "focusWindow".
+  GtkWindow* window;
   // Last bounds while neither maximized nor fullscreen, in GDK (logical)
   // pixels, and whether the window is maximized. Saved at shutdown.
   gint x, y, width, height;
@@ -260,6 +262,12 @@ static void app_method_cb(FlMethodChannel* channel, FlMethodCall* method_call,
     // starts.
     g_idle_add(quit_idle_cb, user_data);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else if (strcmp(name, "focusWindow") == 0) {
+    // A notification was clicked: unminimize and raise the window. Window
+    // managers that prevent focus stealing may only mark it urgent.
+    GtkWindow* window = MY_APPLICATION(user_data)->window;
+    if (window != nullptr) gtk_window_present(window);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   } else {
     response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
   }
@@ -272,6 +280,7 @@ static void my_application_activate(GApplication* application) {
 
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
+  self->window = window;
   gtk_window_set_default_size(window, 1280, 720);
   // Reopen where the window was last time (first run: the size above).
   restore_placement(self, window);

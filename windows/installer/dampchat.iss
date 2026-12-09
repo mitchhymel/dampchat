@@ -71,6 +71,11 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 Name: "{autoprograms}\dampchat"; Filename: "{app}\dampchat.exe"
 Name: "{autodesktop}\dampchat"; Filename: "{app}\dampchat.exe"; Tasks: desktopicon
 
+[Registry]
+; Written by the app on each start (so clicking a notification can start
+; it); removed with it.
+Root: HKCU; Subkey: "Software\Classes\CLSID\{{9b9a8efd-09e4-4aa7-84a5-4cfe51801d67}"; Flags: dontcreatekey uninsdeletekey
+
 [Run]
 ; Shown as a "Launch dampchat" checkbox after a manual install. With
 ; /VERYSILENT (an in-app update) it runs straight away, reopening the app.
