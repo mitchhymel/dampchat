@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../presence/presence.dart';
+
 import '../calls/rtc_membership.dart';
 import '../inbox/inbox_page.dart';
 import '../messages/drafts.dart';
@@ -436,12 +438,24 @@ class _RoomTileState extends State<RoomTile> {
                   : const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               child: Row(
                 children: [
-                  MxcAvatar(
-                    client: room.client,
-                    mxc: room.avatar,
-                    name: name,
-                    size: compact ? 48 : 52,
-                    radius: room.isDirectChat ? null : 14,
+                  Builder(
+                    builder: (context) {
+                      final avatar = MxcAvatar(
+                        client: room.client,
+                        mxc: room.avatar,
+                        name: name,
+                        size: compact ? 48 : 52,
+                        radius: room.isDirectChat ? null : 14,
+                      );
+                      final other = room.directChatMatrixID;
+                      if (!room.isDirectChat || other == null) return avatar;
+                      return AvatarWithPresence(
+                        client: room.client,
+                        userId: other,
+                        size: compact ? 48 : 52,
+                        child: avatar,
+                      );
+                    },
                   ),
                   SizedBox(width: compact ? 12 : 16),
                   Expanded(

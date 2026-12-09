@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../messages/user_sheet.dart';
+import '../presence/presence.dart';
 import '../rooms/invite_dialog.dart';
 import '../rooms/kick_dialog.dart';
 import '../theme/dampchat_theme.dart';
@@ -285,11 +286,16 @@ class _MemberTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           child: Row(
             children: [
-              MxcAvatar(
+              AvatarWithPresence(
                 client: user.room.client,
-                mxc: user.avatarUrl,
-                name: name,
+                userId: user.id,
                 size: 32,
+                child: MxcAvatar(
+                  client: user.room.client,
+                  mxc: user.avatarUrl,
+                  name: name,
+                  size: 32,
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(

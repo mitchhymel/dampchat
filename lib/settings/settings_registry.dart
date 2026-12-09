@@ -897,6 +897,36 @@ final List<SettingEntry> settingEntries = [
     description: 'Show others when you are typing a message',
     keywords: ['typing', 'is typing', 'composing', 'ghost'],
   ),
+  const SettingEntry(
+    id: 'privacy.presence',
+    section: 'privacy',
+    title: 'Share when I\'m online',
+    description: 'Show others whether you\'re online, away or last seen',
+    keywords: [
+      'presence',
+      'online',
+      'offline',
+      'away',
+      'status',
+      'last seen',
+      'invisible',
+      'active',
+    ],
+  ),
+  const SettingEntry(
+    id: 'privacy.ignored',
+    section: 'privacy',
+    title: 'Ignored users',
+    description: 'People whose messages and invites you don\'t see',
+    keywords: [
+      'ignore',
+      'unignore',
+      'block',
+      'blocked',
+      'unblock',
+      'mute user',
+    ],
+  ),
 
   // ── Encryption ──
   const SettingEntry(

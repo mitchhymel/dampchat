@@ -4,6 +4,8 @@ import 'package:matrix/matrix.dart';
 
 import '../encryption/key_verification_dialog.dart';
 import '../moderation/report.dart';
+import '../presence/presence.dart';
+import '../rooms/mutual_rooms.dart';
 import '../rooms/assign_role_page.dart';
 import '../rooms/kick_dialog.dart';
 import '../theme/dampchat_theme.dart';
@@ -71,6 +73,8 @@ class _UserSheet extends StatefulWidget {
 
 class _UserSheetState extends State<_UserSheet> {
   late User _user;
+  List<Room>? _mutual;
+  bool _showAllMutual = false;
 
   Room get room => widget.room;
   Client get client => room.client;
@@ -82,6 +86,72 @@ class _UserSheetState extends State<_UserSheet> {
     super.initState();
     _user = room.unsafeGetUserFromMemoryOrFallback(userId);
     _load();
+    if (!_isMe) {
+      mutualRooms(client, userId).then((rooms) {
+        if (mounted) setState(() => _mutual = rooms);
+      });
+    }
+  }
+
+  void _openRoom(Room r) {
+    final open = widget.onOpenRoom;
+    if (open == null) return;
+    Navigator.pop(context);
+    open(r.id);
+  }
+
+  Widget _mutualSection(DampColors c) {
+    final rooms = _mutual;
+    if (rooms == null || rooms.isEmpty) return const SizedBox.shrink();
+    final shown = _showAllMutual ? rooms : rooms.take(5).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 2),
+          child: Text(
+            'IN COMMON — ${rooms.length}',
+            style: TextStyle(
+              color: c.muted,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.4,
+            ),
+          ),
+        ),
+        for (final r in shown)
+          ListTile(
+            dense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+            leading: MxcAvatar(
+              client: client,
+              mxc: r.avatar,
+              name: r.getLocalizedDisplayname(),
+              size: 28,
+              radius: r.isSpace ? 7 : null,
+            ),
+            title: Text(
+              r.getLocalizedDisplayname(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: c.text),
+            ),
+            subtitle: r.isSpace
+                ? Text('Space', style: TextStyle(color: c.muted))
+                : r.isDirectChat
+                ? Text('Direct message', style: TextStyle(color: c.muted))
+                : null,
+            onTap: widget.onOpenRoom == null || r.isSpace
+                ? null
+                : () => _openRoom(r),
+          ),
+        if (rooms.length > shown.length)
+          TextButton(
+            onPressed: () => setState(() => _showAllMutual = true),
+            child: Text('Show all ${rooms.length}'),
+          ),
+      ],
+    );
   }
 
   /// Rooms lazy-load members, so the member event may not be here yet.
@@ -429,11 +499,17 @@ class _UserSheetState extends State<_UserSheet> {
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
               child: Column(
                 children: [
-                  MxcAvatar(
+                  AvatarWithPresence(
                     client: client,
-                    mxc: _user.avatarUrl,
-                    name: name,
+                    userId: userId,
                     size: 80,
+                    showOffline: true,
+                    child: MxcAvatar(
+                      client: client,
+                      mxc: _user.avatarUrl,
+                      name: name,
+                      size: 80,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   SelectableText(
@@ -450,6 +526,41 @@ class _UserSheetState extends State<_UserSheet> {
                     userId,
                     textAlign: TextAlign.center,
                     style: TextStyle(color: c.muted, fontSize: 13.5),
+                  ),
+                  PresenceBuilder(
+                    client: client,
+                    userId: userId,
+                    fetch: true,
+                    builder: (context, p) {
+                      final text = presenceText(p);
+                      final status = p?.statusMsg?.trim();
+                      if (text == null && (status == null || status.isEmpty)) {
+                        return const SizedBox.shrink();
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Column(
+                          children: [
+                            if (status != null && status.isNotEmpty)
+                              Text(
+                                status,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: c.text, fontSize: 14),
+                              ),
+                            if (text != null)
+                              Text(
+                                text,
+                                style: TextStyle(
+                                  color: presenceLook(p) == PresenceLook.online
+                                      ? c.success
+                                      : c.muted,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                   const SizedBox(height: 10),
                   Wrap(
@@ -541,6 +652,7 @@ class _UserSheetState extends State<_UserSheet> {
                 color: c.danger,
                 onTap: _report,
               ),
+            _mutualSection(c),
             if (moderation.isNotEmpty) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 2),
