@@ -34,6 +34,8 @@ import '../theme/dampchat_theme.dart';
 import '../widgets/message_input.dart';
 import '../widgets/hover_ink.dart';
 import '../widgets/mxc_avatar.dart';
+import '../home/invites.dart';
+import '../rooms/invite_dialog.dart';
 
 const _shownTypes = {
   EventTypes.Message,
@@ -692,13 +694,6 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     widget.onLeft();
   }
 
-  Future<void> _join() async {
-    await room.join();
-    if (!mounted) return;
-    setState(() {});
-    _openTimeline();
-  }
-
   /// Messages for the main timeline, newest first. Reactions, edits and
   /// thread replies show elsewhere (on the message, in its text, in the
   /// thread).
@@ -781,7 +776,15 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
             if (room.membership == Membership.join) CallBanner(room: room),
             Expanded(
               child: room.membership == Membership.invite
-                  ? _InviteBanner(room: room, onJoin: _join, onDecline: _leave)
+                  ? InviteCard(
+                      room: room,
+                      onAccepted: () {
+                        if (!mounted) return;
+                        setState(() {});
+                        _openTimeline();
+                      },
+                      onDeclined: widget.onLeft,
+                    )
                   : timeline == null || scope == null
                   ? const Center(child: CircularProgressIndicator())
                   : Stack(
@@ -1164,6 +1167,13 @@ class _RoomHeader extends StatelessWidget {
                             label: 'Turn on encryption',
                             onTap: onEnableEncryption,
                           ),
+                        if (canInviteTo(room))
+                          _menuItem(
+                            context,
+                            icon: Icons.person_add_alt_1_outlined,
+                            label: 'Invite people',
+                            onTap: () => showInviteDialog(context, room),
+                          ),
                         const PopupMenuDivider(),
                         _menuItem(
                           context,
@@ -1245,62 +1255,6 @@ class _RoomStart extends StatelessWidget {
             style: TextStyle(color: c.muted),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _InviteBanner extends StatelessWidget {
-  final Room room;
-  final VoidCallback onJoin;
-  final VoidCallback onDecline;
-
-  const _InviteBanner({
-    required this.room,
-    required this.onJoin,
-    required this.onDecline,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = DampColors.of(context);
-    final name = room.getLocalizedDisplayname();
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            MxcAvatar(
-              client: room.client,
-              mxc: room.avatar,
-              name: name,
-              size: 72,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              "You've been invited to $name",
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: c.text,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 20),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                OutlinedButton(
-                  onPressed: onDecline,
-                  child: const Text('Decline'),
-                ),
-                const SizedBox(width: 12),
-                FilledButton(onPressed: onJoin, child: const Text('Join')),
-              ],
-            ),
-          ],
-        ),
       ),
     );
   }

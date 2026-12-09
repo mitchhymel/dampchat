@@ -157,6 +157,7 @@ class RoomListPanel extends StatelessWidget {
               onToggleThreads: () =>
                   AppearancePrefs.setShowSpaceThreads(!showThreads),
               onNewChat: onNewChat,
+              onOpenRoom: onOpen,
               onSearch: onSearch,
               onInbox: onInbox,
               onOpenSpaceSettings: (space) =>
@@ -255,6 +256,7 @@ class RoomListPanel extends StatelessWidget {
               onToggleThreads: () =>
                   AppearancePrefs.setShowSpaceThreads(!showThreads),
               onNewChat: onNewChat,
+              onOpenRoom: onOpen,
               onSearch: onSearch,
               onInbox: onInbox,
               onOpenSpaceSettings: (space) =>

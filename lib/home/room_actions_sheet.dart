@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../rooms/invite_dialog.dart';
 import '../rooms/room_settings_page.dart';
+import 'invites.dart';
 import '../settings/notification_settings.dart';
 import '../settings/privacy_settings.dart';
 import '../theme/dampchat_theme.dart';
@@ -102,6 +104,16 @@ class _RoomActionsSheetState extends State<_RoomActionsSheet> {
     }
   }
 
+  Future<void> _decline({required bool ignore}) async {
+    final host = widget.hostContext;
+    Navigator.pop(context);
+    if (ignore) {
+      final sure = await confirmDeclineAndIgnore(host, room);
+      if (sure != true || !host.mounted) return;
+    }
+    if (await declineInvite(host, room, ignore: ignore)) widget.onLeft();
+  }
+
   Future<void> _leave() async {
     final host = widget.hostContext;
     Navigator.pop(context);
@@ -199,8 +211,15 @@ class _RoomActionsSheetState extends State<_RoomActionsSheet> {
                 icon: Icons.close,
                 label: 'Decline invite',
                 color: c.danger,
-                onTap: _leave,
+                onTap: () => _decline(ignore: false),
               ),
+              if (inviterId(room) != null)
+                _Action(
+                  icon: Icons.block,
+                  label: 'Decline and ignore sender',
+                  color: c.danger,
+                  onTap: () => _decline(ignore: true),
+                ),
             ] else ...[
               _Action(
                 icon: room.isFavourite ? Icons.star : Icons.star_outline,
@@ -255,6 +274,16 @@ class _RoomActionsSheetState extends State<_RoomActionsSheet> {
                 ),
               ),
               const SizedBox(height: 8),
+              if (canInviteTo(room))
+                _Action(
+                  icon: Icons.person_add_alt_1_outlined,
+                  label: 'Invite people',
+                  onTap: () {
+                    final host = widget.hostContext;
+                    Navigator.pop(context);
+                    showInviteDialog(host, room);
+                  },
+                ),
               _Action(
                 icon: Icons.settings_outlined,
                 label: 'Room settings',

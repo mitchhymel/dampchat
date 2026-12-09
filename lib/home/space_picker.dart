@@ -6,6 +6,8 @@ import '../inbox/inbox_page.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/hover_ink.dart';
 import '../widgets/mxc_avatar.dart';
+import '../rooms/invite_dialog.dart';
+import 'invites.dart';
 import 'spaces.dart';
 
 const _home = '';
@@ -16,6 +18,8 @@ const _search = '+search';
 const _inbox = '+inbox';
 const _spaceSettings = '+settings';
 const _threads = '+threads';
+const _invites = '+invites';
+const _invitePeople = '+invite-people';
 
 /// The room list's header: the selected space's avatar and name, which open
 /// its settings. Beside them, a chevron button opens a menu to switch to Home
@@ -28,6 +32,9 @@ class SpacePickerHeader extends StatelessWidget {
   final ValueChanged<String?> onSelect;
   final String? subtitle;
   final VoidCallback onNewChat;
+
+  /// Opens a room, e.g. one whose invite was accepted from Pending invites.
+  final ValueChanged<Room> onOpenRoom;
 
   /// Opens the selected space's settings when its name is tapped. On Home the
   /// name opens the switcher instead.
@@ -54,6 +61,7 @@ class SpacePickerHeader extends StatelessWidget {
     required this.spaceId,
     required this.onSelect,
     required this.onNewChat,
+    required this.onOpenRoom,
     required this.onOpenSpaceSettings,
     required this.onSearch,
     required this.onInbox,
@@ -113,6 +121,16 @@ class SpacePickerHeader extends StatelessWidget {
         if (space != null) onOpenSpaceSettings(space);
       case _threads:
         onToggleThreads?.call();
+      case _invites:
+        await showPendingInvites(
+          context,
+          client,
+          onOpenRoom: onOpenRoom,
+          onSelectSpace: onSelect,
+        );
+      case _invitePeople:
+        final space = spaceId == null ? null : client.getRoomById(spaceId!);
+        if (space != null) await showInviteDialog(context, space);
       default:
         onSelect(value);
     }
@@ -125,7 +143,9 @@ class SpacePickerHeader extends StatelessWidget {
     final title = space?.getLocalizedDisplayname() ?? 'Home';
     final tree = _spaceTree();
     // Unread somewhere other than the space on screen.
+    final invites = pendingInvites(client);
     final elsewhereUnread =
+        invites.any((r) => r.isSpace) ||
         (spaceId != null && _homeUnread()) ||
         tree.any(
           (e) =>
@@ -152,6 +172,24 @@ class SpacePickerHeader extends StatelessWidget {
                 ? 'Hide threads in room list'
                 : 'Show threads in room list',
           ),
+        const PopupMenuDivider(),
+      ],
+      if (invites.isNotEmpty) ...[
+        PopupMenuItem(
+          value: _invites,
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Badge(
+              label: Text('${invites.length}'),
+              backgroundColor: c.accent,
+              textColor: c.onAccent,
+              child: Icon(Icons.mail_outline, color: c.accent),
+            ),
+            title: const Text('Pending invites'),
+            subtitle: Text(_invitesSummary(invites)),
+          ),
+        ),
         const PopupMenuDivider(),
       ],
       _item(
@@ -181,6 +219,16 @@ class SpacePickerHeader extends StatelessWidget {
           label: s.getLocalizedDisplayname(),
         ),
       const PopupMenuDivider(),
+      if (space != null && canInviteTo(space))
+        PopupMenuItem(
+          value: _invitePeople,
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.person_add_alt_1_outlined, color: c.muted),
+            title: Text('Invite people to ${space.getLocalizedDisplayname()}'),
+          ),
+        ),
       PopupMenuItem(
         value: _create,
         child: ListTile(
@@ -362,6 +410,16 @@ class SpacePickerHeader extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  static String _invitesSummary(List<Room> invites) {
+    final spaces = invites.where((r) => r.isSpace).length;
+    final rooms = invites.length - spaces;
+    String n(int count, String word) => '$count $word${count == 1 ? '' : 's'}';
+    return [
+      if (spaces > 0) n(spaces, 'space'),
+      if (rooms > 0) rooms == 1 ? '1 room or chat' : '$rooms rooms or chats',
+    ].join(', ');
   }
 
   PopupMenuItem<String> _action(

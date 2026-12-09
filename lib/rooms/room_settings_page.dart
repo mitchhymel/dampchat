@@ -18,6 +18,7 @@ import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 import '../widgets/side_panel.dart';
 import 'assign_role_page.dart';
+import 'invite_dialog.dart';
 import 'member_colors.dart';
 import 'room_background.dart';
 import 'space_children.dart';
@@ -593,6 +594,16 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
                 style: TextStyle(color: c.muted, fontSize: 13),
               ),
             ),
+          if (canInviteTo(room)) ...[
+            const SizedBox(height: 8),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.person_add_alt_1_outlined),
+              title: const Text('Invite people'),
+              subtitle: Text('Send someone an invite to this $_noun'),
+              onTap: () => showInviteDialog(context, room),
+            ),
+          ],
           if (!isSpace) ...[
             const SizedBox(height: 8),
             _NotificationLevelRow(room: room, onError: (e) => _snack('$e')),

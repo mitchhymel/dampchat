@@ -58,8 +58,18 @@ rooms.
   Switching spaces lands on the last room you used there. Phones open to
   the room list.
 - **Room actions** (long-press or right-click): favourite, mark as read or
-  unread, notification level, room settings, accept or decline invites,
-  leave.
+  unread, notification level, invite people, room settings, accept or
+  decline invites (or decline and ignore the sender), leave.
+- **Pending invites**: when you have invites, the top of the space picker
+  lists every space, room and direct chat invite with who sent it, their
+  message, the topic and member count, and Join / Decline buttons (with
+  "Decline and ignore sender" for spam). Joining a space switches to it.
+  Opening an invited room shows the same details on a full invite card.
+- **Invite people** to a room or space from the room's ⋮ menu, the member
+  list's add-person button, the room list's actions, the space picker, or
+  room and space settings: search the user directory or people you already
+  chat with, or type a full Matrix ID, pick several, and add an optional
+  message. Shown only where your role lets you invite.
 - **New chat**: start a DM by user ID, join a room by `#alias` or `!id`, or
   create a new encrypted room.
 - **Room and space settings**: name, topic, picture (tap it to upload a new one, shrunk to 512px, or remove it), addresses, room
