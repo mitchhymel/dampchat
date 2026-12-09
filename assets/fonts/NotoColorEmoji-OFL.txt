@@ -1,4 +1,4 @@
-Copyright 2021 Google Inc. All Rights Reserved. (Noto Color Emoji, https://github.com/googlefonts/noto-emoji, version 2.051)
+Copyright 2021 Google Inc. All Rights Reserved. (Noto Color Emoji, https://github.com/googlefonts/noto-emoji, version 2.055, converted to COLRv0 by tool/emoji_font/colr1_to_colr0.py)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 
