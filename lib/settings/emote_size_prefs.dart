@@ -54,6 +54,111 @@ class EmoteSizePrefs {
     return n;
   }();
 
+  // ── System (Unicode) emoji ──
+
+  /// A Unicode emoji glyph is this many times its font size tall (Noto
+  /// Color Emoji: 128 px bitmaps at 109 ppem; Apple's are about the same),
+  /// so a size in on-screen pixels compares with a custom emoji's height.
+  static const emojiGlyphHeight = 128 / 109;
+
+  static const _systemTextKey = 'emoji.size_in_text';
+  static const _systemReactionKey = 'emoji.size_in_reactions';
+  static const _syncKey = 'emoji.size_sync_custom';
+
+  static ValueNotifier<double?>? _systemText;
+  static ValueNotifier<double?>? _systemReaction;
+  static ValueNotifier<bool>? _sync;
+  static ValueNotifier<SystemEmojiSize>? _systemEffective;
+
+  static ValueNotifier<T> _loaded<T>(T initial, Future<T?> Function() read) {
+    final n = ValueNotifier<T>(initial);
+    () async {
+      try {
+        final saved = await read();
+        if (saved != null) n.value = saved;
+      } catch (_) {
+        // Keep the default.
+      }
+    }();
+    return n;
+  }
+
+  /// Unicode emoji height in message text, in on-screen pixels, or null to
+  /// match the text size (the default).
+  static ValueListenable<double?> get systemText =>
+      _systemText ??= _loaded<double?>(
+        null,
+        () async =>
+            (await _store.getDouble(_systemTextKey))
+                ?.clamp(minTextEmote, maxTextEmote),
+      );
+
+  /// Unicode emoji height in reaction chips, in on-screen pixels, or null
+  /// to follow the text size (the default).
+  static ValueListenable<double?> get systemReaction =>
+      _systemReaction ??= _loaded<double?>(
+        null,
+        () async =>
+            (await _store.getDouble(_systemReactionKey))
+                ?.clamp(minReaction, maxReaction),
+      );
+
+  /// Whether Unicode emoji use the custom emoji sizes instead of their own.
+  /// Off by default.
+  static ValueListenable<bool> get syncWithCustom =>
+      _sync ??= _loaded<bool>(false, () => _store.getBool(_syncKey));
+
+  /// The Unicode emoji sizes in use, after [syncWithCustom].
+  static ValueListenable<SystemEmojiSize> get systemEffective =>
+      _systemEffective ??= () {
+        final n = ValueNotifier(SystemEmojiSize.current());
+        void update() => n.value = SystemEmojiSize.current();
+        for (final l in <Listenable>[
+          systemText,
+          systemReaction,
+          syncWithCustom,
+          textEmote,
+          reaction,
+        ]) {
+          l.addListener(update);
+        }
+        return n;
+      }();
+
+  static Future<void> setSystemText(double? value) async {
+    systemText;
+    _systemText!.value = value;
+    if (value == null) {
+      await _store.remove(_systemTextKey);
+    } else {
+      await _store.setDouble(_systemTextKey, value);
+    }
+  }
+
+  static Future<void> setSystemReaction(double? value) async {
+    systemReaction;
+    _systemReaction!.value = value;
+    if (value == null) {
+      await _store.remove(_systemReactionKey);
+    } else {
+      await _store.setDouble(_systemReactionKey, value);
+    }
+  }
+
+  static Future<void> setSyncWithCustom(bool value) async {
+    syncWithCustom;
+    _sync!.value = value;
+    await _store.setBool(_syncKey, value);
+  }
+
+  /// The font size that draws a Unicode emoji [height] on-screen pixels
+  /// tall, before the text's own scaling (which multiplies it back in).
+  static double emojiFontSize({
+    required double height,
+    required double textScale,
+    double scale = 1,
+  }) => height * scale / (textScale <= 0 ? 1 : textScale) / emojiGlyphHeight;
+
   static Future<void> setTextEmote(double? value) async {
     textEmote;
     _text!.value = value;
@@ -83,6 +188,35 @@ class EmoteSizePrefs {
     if (fixed == null || textScale <= 0) return textEmoteBase * scale;
     return fixed * scale / textScale;
   }
+}
+
+/// How big Unicode emoji show, in on-screen pixels; null follows the text
+/// size as plain text does.
+@immutable
+class SystemEmojiSize {
+  final double? text;
+  final double? reaction;
+
+  const SystemEmojiSize({this.text, this.reaction});
+
+  factory SystemEmojiSize.current() => EmoteSizePrefs.syncWithCustom.value
+      ? SystemEmojiSize(
+          text: EmoteSizePrefs.textEmote.value,
+          reaction: EmoteSizePrefs.reaction.value,
+        )
+      : SystemEmojiSize(
+          text: EmoteSizePrefs.systemText.value,
+          reaction: EmoteSizePrefs.systemReaction.value,
+        );
+
+  @override
+  bool operator ==(Object other) =>
+      other is SystemEmojiSize &&
+      other.text == text &&
+      other.reaction == reaction;
+
+  @override
+  int get hashCode => Object.hash(text, reaction);
 }
 
 /// A custom emoji inside message text, sized by Settings › Reactions ›

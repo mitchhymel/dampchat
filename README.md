@@ -110,7 +110,8 @@ rooms.
   text as the first file's caption. In Cards style a caption shows in a
   card above its media.
   Attachments show an upload progress bar while they're sent. Images, GIFs and videos show inline, with a zoomable image
-  viewer and a video player. GIF links show as GIFs, with tap to play or
+  viewer (click or tap the black around the image to close it) and a video
+  player. GIF links show as GIFs, with tap to play or
   pause.
 - **Sending and failed messages**: a message shows faded with a clock
   while it's sent (attachments show their upload bar). One that fails says
@@ -165,6 +166,10 @@ rooms.
   custom emoji show inside message text (16 to 128 px, or "Match text size"
   to follow Appearance > Text size), independent of the text around them,
   and a second slider for custom emoji in reaction chips under messages.
+- **System emoji size**: the same pair of sliders for standard (Unicode)
+  emoji in message text and in reaction chips, each with "Match text size",
+  plus a "Same size as custom emoji" switch (off by default) that makes
+  them follow the custom emoji sliders.
 - **Same emoji everywhere**: Windows, Linux and Android draw emoji with a
   bundled copy of Google's Noto Color Emoji (Unicode 16, with flags), so
   newer emoji don't show as empty boxes or fall apart into pieces on systems
@@ -204,7 +209,9 @@ All in Settings > Appearance, saved on the device unless noted:
   hover, selected, dividers, text, secondary text, links, emoji shortcodes,
   success, danger) with a color picker that shows text contrast.
 - **Text size** from 8 to 32 pt for the whole app, and a **font** (any font
-  installed on the device).
+  installed on the device). Zoom it from anywhere with Ctrl+mouse wheel,
+  a trackpad or two-finger touch pinch, or Ctrl+plus / Ctrl+minus (Ctrl+0
+  resets to 14 pt); ⌘ on a Mac. The image viewer keeps its own zoom.
 - **Corner roundness** of cards, the composer, buttons, dialogs and menus,
   and **avatar shape** (circle, rounded or square).
 - **Chat backgrounds**: a color or an image (with dim and blur) behind
@@ -262,7 +269,8 @@ All in Settings > Appearance, saved on the device unless noted:
 - **Ctrl+F** searches the room, **Ctrl+Shift+F** all chats,
   **Ctrl+Shift+I** opens the inbox, **Ctrl+,**
   opens Settings, **Ctrl+Shift+U** uploads a file, **Ctrl+Shift+D**
-  collapses or expands the room list, and typing anywhere starts a message.
+  collapses or expands the room list, **Ctrl+plus/minus/0** (or
+  Ctrl+scroll) zooms the text size, and typing anywhere starts a message.
 - **Ctrl+/** (or Settings > Keyboard shortcuts) lists them all, along with
   the composer's formatting keys.
 

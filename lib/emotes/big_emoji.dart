@@ -44,6 +44,31 @@ final _emojiCluster = RegExp(
 /// ©, ® and ™ count as emoji only when asked to (with U+FE0F).
 const _textSymbols = {'©', '®', '™'};
 
+/// Splits [text] into runs of plain text and runs of emoji, in order, as
+/// (run, isEmoji). Text symbols such as © stay plain text.
+List<(String, bool)> splitEmojiRuns(String text) {
+  final out = <(String, bool)>[];
+  void add(String run, bool emoji) {
+    if (run.isEmpty) return;
+    if (out.isNotEmpty && out.last.$2 == emoji) {
+      out.last = (out.last.$1 + run, emoji);
+    } else {
+      out.add((run, emoji));
+    }
+  }
+
+  var last = 0;
+  for (final m in _emojiCluster.allMatches(text)) {
+    final e = m[0]!;
+    if (_textSymbols.contains(e)) continue;
+    add(text.substring(last, m.start), false);
+    add(e, true);
+    last = m.end;
+  }
+  add(text.substring(last), false);
+  return out;
+}
+
 /// Splits [text] into emoji, or returns null if anything other than emoji
 /// and whitespace is in it.
 @visibleForTesting

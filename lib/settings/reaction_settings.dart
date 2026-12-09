@@ -157,6 +157,18 @@ class _ReactionSettingsState extends State<ReactionSettings> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
             child: Text(
+              'System emoji size',
+              style: TextStyle(
+                color: c.accent,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SystemEmojiSizeSettings(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            child: Text(
               'Emoji picker',
               style: TextStyle(
                 color: c.accent,

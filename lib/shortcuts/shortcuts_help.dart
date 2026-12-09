@@ -50,6 +50,13 @@ List<(String, List<_Entry>)> _sections() {
           [mod, shift, 'D'],
         ], 'Collapse or expand the room list'),
         _Entry([
+          [mod, '+'],
+          [mod, '−'],
+        ], 'Bigger or smaller text (also $mod+scroll or a pinch)'),
+        _Entry([
+          [mod, '0'],
+        ], 'Text size back to 14 pt'),
+        _Entry([
           [mod, '/'],
         ], 'Show these shortcuts'),
       ],

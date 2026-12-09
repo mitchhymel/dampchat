@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../emotes/big_emoji.dart';
 import '../emotes/image_packs.dart';
 import '../formatting/formatted_body.dart';
 import '../settings/emote_size_prefs.dart';
@@ -259,14 +260,33 @@ class _ReactionChip extends StatelessWidget {
                     ),
                   )
                 else
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 160),
-                    child: Text(
-                      key,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 15),
-                    ),
+                  ValueListenableBuilder<SystemEmojiSize>(
+                    valueListenable: EmoteSizePrefs.systemEffective,
+                    builder: (context, size, _) {
+                      // Text reactions ("lol") keep the text size.
+                      final runs = splitEmojiRuns(key.trim());
+                      final emojiOnly = runs.length == 1 && runs.single.$2;
+                      final height = emojiOnly ? size.reaction : null;
+                      return ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 160),
+                        child: Text(
+                          key,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: height == null
+                                ? 15
+                                : EmoteSizePrefs.emojiFontSize(
+                                    height: height,
+                                    textScale:
+                                        MediaQuery.textScalerOf(context)
+                                            .scale(100) /
+                                        100,
+                                  ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 const SizedBox(width: 5),
                 Text(
