@@ -11,7 +11,8 @@ it privately through GitHub:
 1. Open the repository's **Security** tab.
 2. Press **Report a vulnerability**.
 3. Describe the problem, the platform and version (Settings > App info), and
-   how to reproduce it.
+   how to reproduce it. A diagnostic report (Settings > Diagnostics > Save
+   diagnostic report) helps too; it has no message content or IDs in it.
 
 You'll get an answer as soon as possible. Once a fix is released, the report
 can be published with credit to you, if you like.

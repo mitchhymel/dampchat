@@ -30,6 +30,7 @@ List<String> top(String query, [int n = 3]) {
       'privacy': 'Privacy',
       'encryption': 'Encryption',
       'app-info': 'App info',
+      'diagnostics': 'Diagnostics',
     },
   ).take(n).map((m) => m.entry.id).toList();
 }
@@ -60,6 +61,10 @@ void main() {
       expect(top('webcam').first, 'calls.camera');
       expect(top('speakerphone').first, 'calls.speakerphone');
       expect(top('pip').first, 'calls.pip');
+      expect(top('crash').first, 'diagnostics.last-crash');
+      expect(top('logs', 3), contains('diagnostics.log'));
+      expect(top('bug report').first, 'diagnostics.share');
+      expect(top('verbose').first, 'diagnostics.verbose');
     });
 
     test('font finds the font and the text size', () {
@@ -126,6 +131,7 @@ void main() {
       'privacy',
       'encryption',
       'app-info',
+      'diagnostics',
     };
     for (final e in settingEntries) {
       if (e.section.startsWith('action:')) continue;

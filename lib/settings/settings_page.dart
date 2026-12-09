@@ -11,6 +11,7 @@ import '../shortcuts/shortcuts_help.dart';
 import '../theme/dampchat_theme.dart';
 import 'account_management.dart';
 import 'app_info_settings.dart';
+import 'diagnostics_settings.dart';
 import 'call_settings.dart';
 import 'appearance_settings.dart';
 import 'media_settings.dart';
@@ -93,6 +94,12 @@ final settingsSections = <SettingsSection>[
     title: 'App info',
     icon: Icons.info_outline,
     builder: (_) => const AppInfoSettings(),
+  ),
+  SettingsSection(
+    id: 'diagnostics',
+    title: 'Diagnostics',
+    icon: Icons.bug_report_outlined,
+    builder: (_) => const DiagnosticsSettings(),
   ),
 ];
 

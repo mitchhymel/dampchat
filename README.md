@@ -372,6 +372,38 @@ including the Sygnal push gateway in [deploy/sygnal](deploy/sygnal).
   speakers (level meter, "Hear yourself"), noise suppression, echo
   cancellation and automatic volume.
 
+### Diagnostics (crash and error logs)
+
+Settings > Diagnostics helps when something goes wrong. Nothing in it ever
+leaves the device on its own: there's no telemetry or crash upload, and the
+user decides whether to copy or save it and who to send it to.
+
+- **Last crash**: the most recent uncaught Dart error or Flutter framework
+  error, with its call stack, kept across restarts. Copy it or dismiss it.
+- **Diagnostic log**: app start, foreground/background, sign in/out, and
+  every warning and error the app or the Matrix SDK logs, in a rotating file
+  of up to about 1 MB in the app's support folder (`logs/dampchat.log`). On
+  the web the log only lasts until the tab closes. **Detailed logging** adds
+  the SDK's debug lines while reproducing a problem; **Keep a diagnostic
+  log** turns the file off (and deletes it).
+- **Copy / Save diagnostic report**: version, platform, last crash and log
+  as one text file or clipboard text, ready for a bug report.
+- **No user content**: every line is redacted before it's written. User,
+  room and event IDs, aliases, emails, URLs, hostnames, IPs, tokens, keys,
+  device IDs, home folder names and quoted text (Flutter quotes widget text
+  in errors) become placeholders such as `@user` or `<url>`, and only the
+  first line of an exception message is kept.
+- **Native crashes**: Android notes Java/Kotlin crashes with their stack
+  and, on Android 11+, native crashes and "app not responding" (with the
+  main thread's stack) from the system's exit records. Windows notes
+  access violations, aborts and other unhandled native exceptions with the
+  module and offsets of the crashing stack. Both show up as the last crash
+  on the next start.
+- **Not covered**: native crashes on iOS, Linux and macOS (only Dart and
+  Flutter errors are caught there), crashes inside the web browser itself,
+  a process killed by the OS for memory, and fail-fast exits on Windows
+  that skip exception handlers.
+
 ## Not done yet
 
 - Background push on Windows and web (they only notify while the app is
@@ -411,6 +443,7 @@ lib/
   notifications/        local notifications and push
   calls/                MatrixRTC calls
   settings/             Settings screens; settings_registry.dart lists what Settings search finds
+  diagnostics/          on-device log, crash capture and redaction (Settings > Diagnostics)
   shortcuts/            keyboard shortcuts, quick switcher, help dialog
   widgets/              composer and shared widgets
 docs/                   calls, push notifications, release builds

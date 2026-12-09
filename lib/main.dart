@@ -1,22 +1,32 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
+import 'diagnostics/app_log.dart';
 import 'matrix/client_setup.dart';
 import 'notifications/notification_service.dart';
 import 'theme/emoji_font.dart';
 import 'theme/theme_prefs.dart';
 
-Future<void> main(List<String> args) async {
+// Uncaught errors anywhere in the app are recorded for Settings >
+// Diagnostics (lib/diagnostics/app_log.dart).
+Future<void> main(List<String> args) => AppLog.runGuarded(() => _main(args));
+
+Future<void> _main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Android starts the app headless with this flag to deliver a UnifiedPush
   // message while dampchat is closed: fetch, decrypt and notify, no UI.
   final background = args.contains('--unifiedpush-bg');
 
+  // On-device diagnostic log and crash capture (Settings > Diagnostics).
+  // First, so errors while starting up are caught too.
+  await AppLog.start(background: background);
+
   // Loads the vodozemac crypto library and opens the local database, then
   // restores any saved session so a returning user skips the login page.
   final client = await createMatrixClient();
   if (background) client.backgroundSync = false;
+  AppLog.instance.watchClient(client);
   await client.init(waitForFirstSync: false);
 
   final notifications = NotificationService.instance = NotificationService(

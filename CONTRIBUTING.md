@@ -5,7 +5,10 @@ Thanks for helping! Bug reports, ideas and pull requests are all welcome.
 ## Before you start
 
 - For a bug, open an issue with the platform, the app version (Settings >
-  App info) and the steps to reproduce it.
+  App info) and the steps to reproduce it. If it crashed or misbehaved,
+  attach a diagnostic report (Settings > Diagnostics > Save diagnostic
+  report): it has the last crash's call stack and the app log, with
+  message content and IDs taken out. Read it first if you like.
 - For a bigger change or a new feature, open an issue first so we can agree
   on the approach before you spend time on it.
 - Security problems go through [SECURITY.md](SECURITY.md), not a public issue.
