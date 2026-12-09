@@ -57,7 +57,8 @@ class EmoteSizePrefs {
   // ── System (Unicode) emoji ──
 
   /// A Unicode emoji glyph is this many times its font size tall (Noto
-  /// Color Emoji: 128 px bitmaps at 109 ppem; Apple's are about the same),
+  /// Color Emoji: 1200 of 1024 units, the same as Google's 128 px bitmaps
+  /// at 109 ppem; Apple's are about the same),
   /// so a size in on-screen pixels compares with a custom emoji's height.
   static const emojiGlyphHeight = 128 / 109;
 

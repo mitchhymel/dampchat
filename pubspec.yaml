@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.7.4+0
+version: 1.7.7+0
 
 environment:
   sdk: ^3.14.0
@@ -134,7 +134,7 @@ flutter:
   # sources: assets/sounds/CREDITS.md. Android plays copies in res/raw.
   assets:
     - assets/sounds/
-    # Noto Color Emoji, loaded at startup on Windows, Linux and Android so
+    # Noto Color Emoji (flat vector, tool/emoji_font/), loaded at startup on Windows, Linux and Android so
     # newer emoji and flags don't show as boxes (lib/theme/emoji_font.dart).
     # SIL Open Font License, see assets/fonts/NotoColorEmoji-OFL.txt.
     - assets/fonts/NotoColorEmoji.ttf

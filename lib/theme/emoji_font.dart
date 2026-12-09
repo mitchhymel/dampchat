@@ -2,16 +2,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Bundled Noto Color Emoji (Google, SIL Open Font License, see
-/// assets/fonts/NotoColorEmoji-OFL.txt), so every emoji up to Unicode 16
+/// assets/fonts/NotoColorEmoji-OFL.txt), so every emoji up to Unicode 17
 /// draws the same everywhere instead of as an empty box.
 ///
 /// Windows' Segoe UI Emoji stops at Unicode 13 and has no flags, older
-/// Android phones and Linux desktops lag too. The file uses CBDT bitmaps,
-/// which Skia draws through DirectWrite (Windows) and FreeType (Android,
-/// Linux). Apple's CoreText can't draw CBDT, and Apple Color Emoji is
-/// already complete, so iOS/macOS keep the system font. Web skips it too:
-/// CanvasKit already falls back to Noto Color Emoji from Google Fonts,
-/// loading only the pieces it needs instead of this 11 MB file.
+/// Android phones and Linux desktops lag too. The file is Google's vector
+/// (COLRv1) build converted to flat color layers (COLRv0) by
+/// tool/emoji_font/colr1_to_colr0.py, so emoji are vector and sharp at any
+/// size: Windows 10's DirectWrite draws COLRv1 and SVG glyphs blank, and
+/// Google's bitmap (CBDT) build looks soft next to text.
+/// Apple Color Emoji is already complete, so iOS/macOS keep the system font.
+/// Web skips it too: CanvasKit already falls back to Noto Color Emoji from
+/// Google Fonts, loading only the pieces it needs instead of this 4 MB file.
 abstract final class EmojiFont {
   static const family = 'Noto Color Emoji';
   static const _asset = 'assets/fonts/NotoColorEmoji.ttf';

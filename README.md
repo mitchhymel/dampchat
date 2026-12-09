@@ -190,9 +190,12 @@ rooms.
   plus a "Same size as custom emoji" switch (off by default) that makes
   them follow the custom emoji sliders.
 - **Same emoji everywhere**: Windows, Linux and Android draw emoji with a
-  bundled copy of Google's Noto Color Emoji (Unicode 16, with flags), so
+  bundled copy of Google's Noto Color Emoji (Unicode 17, with flags), so
   newer emoji don't show as empty boxes or fall apart into pieces on systems
-  with an older emoji font. iOS and macOS use Apple's emoji; web uses the
+  with an older emoji font. It is Google's vector version converted to flat
+  color layers that Windows 10 can draw, so emoji stay sharp at any size
+  (see tool/emoji_font/README.md for updating it). The emoji picker offers
+  everything up to Emoji 17. iOS and macOS use Apple's emoji; web uses the
   Noto Color Emoji that Flutter web already loads from Google Fonts.
 - **Read receipts** ("seen by" avatars) and **typing indicators**, each of
   which you can turn off in Settings > Privacy.
