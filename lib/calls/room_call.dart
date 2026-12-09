@@ -7,6 +7,7 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'call_connection.dart';
 import 'call_keys.dart';
 import 'call_prefs.dart';
 import 'platform/screen_share_service.dart';
@@ -21,6 +22,20 @@ class CallReaction {
   final String emoji;
   final DateTime until;
   const CallReaction(this.emoji, this.until);
+}
+
+/// Someone's raised hand: an `m.reaction` with [RoomCall.raisedHandKey]
+/// on their call membership event, as Element Call sends it. Lowered by
+/// redacting the reaction.
+class RaisedHand {
+  final String reactionEventId;
+  final String membershipEventId;
+  final DateTime time;
+  const RaisedHand({
+    required this.reactionEventId,
+    required this.membershipEventId,
+    required this.time,
+  });
 }
 
 /// One square in the call grid: a call member and, once connected, their
@@ -47,7 +62,16 @@ class CallTile {
     required this.participant,
     required this.hasKey,
     this.isScreen = false,
+    this.report,
+    this.receiving,
   });
+
+  /// How their connection is doing, as their own app measured and shared
+  /// it (dampchat), or as we measured it (our own tile).
+  final ConnectionReport? report;
+
+  /// How their media reaches this device.
+  final ReceiveStats? receiving;
 
   /// The key of a member's screen share tile, from their camera tile's key.
   static String screenKey(String key) => '$key:screen';
@@ -72,8 +96,20 @@ class CallTile {
 
   /// How well this member's connection to the call server is doing, as the
   /// server measures it (packet loss, jitter, round trip time).
-  lk.ConnectionQuality get quality =>
-      participant?.connectionQuality ?? lk.ConnectionQuality.unknown;
+  /// The call server's verdict when it has given us one; otherwise what
+  /// their app shared.
+  lk.ConnectionQuality get quality {
+    final server =
+        participant?.connectionQuality ?? lk.ConnectionQuality.unknown;
+    if (server != lk.ConnectionQuality.unknown) return server;
+    final shared = report?.quality ?? lk.ConnectionQuality.unknown;
+    if (shared != lk.ConnectionQuality.unknown) return shared;
+    // Neither: judge from how their media reaches us.
+    final r = receiving;
+    return r == null
+        ? lk.ConnectionQuality.unknown
+        : ConnectionReport.judge(loss: r.loss, jitterMs: r.jitterMs);
+  }
 }
 
 /// Our side of a MatrixRTC call in one room: our membership state event,
@@ -111,6 +147,19 @@ class RoomCall extends ChangeNotifier {
 
   final reactions = <String, CallReaction>{};
 
+  /// Raised hands by member key (`user:device`).
+  final raisedHands = <String, RaisedHand>{};
+
+  /// Our own connection, measured every few seconds.
+  ConnectionReport? ownReport;
+
+  /// What other dampchat members shared about their connection, by LiveKit
+  /// identity.
+  final peerReports = <String, ConnectionReport>{};
+
+  /// How each remote participant's media reaches us, by LiveKit identity.
+  final receiving = <String, ReceiveStats>{};
+
   /// How loud each user plays on this device, 0 to 1 (default 1).
   final volumes = <String, double>{};
 
@@ -128,6 +177,10 @@ class RoomCall extends ChangeNotifier {
   Timer? _delayTimer;
   Timer? _expiryTimer;
   Timer? _tick;
+  Timer? _statsTimer;
+  final _ownMeter = StatsMeter();
+  final _peerMeter = StatsMeter();
+  int _statsRound = 0;
   StreamSubscription<({String roomId, StrippedStateEvent state})>? _stateSub;
   StreamSubscription<Event>? _eventSub;
   StreamSubscription<Event>? _decryptedSub;
@@ -220,6 +273,11 @@ class RoomCall extends ChangeNotifier {
       await CallPrefs.applyOutput(speakerphoneOn: speakerOn);
 
       _listen();
+      _watchPrefs();
+      _statsTimer = Timer.periodic(
+        const Duration(seconds: 3),
+        (_) => _measureConnection(),
+      );
       await _sendMembership(focus);
       if (existing.isEmpty) unawaited(_notifyCallStarted());
 
@@ -259,6 +317,14 @@ class RoomCall extends ChangeNotifier {
         if (e.publication.source == lk.TrackSource.screenShareVideo) {
           _onScreenShareStopped();
         }
+      })
+      ..on<lk.DataReceivedEvent>((e) {
+        if (e.topic != connectionReportTopic) return;
+        final identity = e.participant?.identity ?? e.participantIdentity;
+        final report = ConnectionReport.decode(e.data);
+        if (identity.isEmpty || report == null) return;
+        peerReports[identity] = report;
+        _changed();
       })
       ..on<lk.RoomReconnectingEvent>((_) {
         if (identical(lkRoom, _home)) reconnecting = true;
@@ -409,6 +475,7 @@ class RoomCall extends ChangeNotifier {
         focusedKey = null;
       }
     }
+    _syncHands();
     _keys?.shareWithNewMembers();
     _keys?.applyPendingKeys();
     _updateRemoteConnections();
@@ -496,6 +563,7 @@ class RoomCall extends ChangeNotifier {
       member: members.where((m) => m.key == ownKey).firstOrNull,
       participant: local,
       hasKey: true,
+      report: ownReport,
     );
     tiles.add(own);
     addScreen(own);
@@ -506,6 +574,8 @@ class RoomCall extends ChangeNotifier {
         participant = participants[identity];
         if (participant != null) break;
       }
+      final identity = participant?.identity;
+      final report = identity == null ? null : peerReports[identity];
       final tile = CallTile(
         key: member.key,
         userId: member.userId,
@@ -513,6 +583,8 @@ class RoomCall extends ChangeNotifier {
         member: member,
         participant: participant,
         hasKey: _keys == null || _keys!.hasKeyFrom(member),
+        report: report == null || report.isStale ? null : report,
+        receiving: identity == null ? null : receiving[identity],
       );
       tiles.add(tile);
       addScreen(tile);
@@ -550,13 +622,120 @@ class RoomCall extends ChangeNotifier {
   Future<void> setMic(bool on) async {
     micEnabled = on;
     _changed();
-    await _home?.localParticipant?.setMicrophoneEnabled(on);
+    final local = _home?.localParticipant;
+    if (local == null) return;
+    final track = _localTrack<lk.LocalAudioTrack>(lk.TrackSource.microphone);
+    if (on && track == null) {
+      // First time on: use the current settings, not the ones the call
+      // started with.
+      final created = await lk.LocalAudioTrack.create(CallPrefs.audioOptions());
+      await local.publishAudioTrack(created);
+      return;
+    }
+    await local.setMicrophoneEnabled(on);
+    if (on && _micStale && track != null) {
+      _micStale = false;
+      await track.restartTrack(CallPrefs.audioOptions());
+    }
   }
 
   Future<void> setCamera(bool on) async {
     cameraEnabled = on;
     _changed();
-    await _home?.localParticipant?.setCameraEnabled(on);
+    final local = _home?.localParticipant;
+    if (local == null) return;
+    final track = _localTrack<lk.LocalVideoTrack>(lk.TrackSource.camera);
+    if (on && track == null) {
+      final created = await lk.LocalVideoTrack.createCameraTrack(
+        CallPrefs.cameraOptions(),
+      );
+      await local.publishVideoTrack(created);
+      return;
+    }
+    await local.setCameraEnabled(on);
+    if (on && _cameraStale && track != null) {
+      _cameraStale = false;
+      await track.restartTrack(_cameraOptionsFor(track));
+    }
+  }
+
+  T? _localTrack<T extends lk.LocalTrack>(lk.TrackSource source) {
+    final local = _home?.localParticipant;
+    if (local == null) return null;
+    for (final pub in local.trackPublications.values) {
+      final track = pub.track;
+      if (pub.source == source && track is T) return track;
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Settings changed during the call (the in-call settings or Settings ›
+  // Voice & video): switch devices and audio processing right away.
+
+  bool _micStale = false;
+  bool _cameraStale = false;
+
+  List<Listenable> get _audioPrefs => [
+    CallPrefs.micId,
+    CallPrefs.noiseSuppression,
+    CallPrefs.echoCancellation,
+    CallPrefs.autoGain,
+  ];
+
+  void _watchPrefs() {
+    for (final n in _audioPrefs) {
+      n.addListener(_onAudioPrefs);
+    }
+    CallPrefs.cameraId.addListener(_onCameraPrefs);
+  }
+
+  void _unwatchPrefs() {
+    for (final n in _audioPrefs) {
+      n.removeListener(_onAudioPrefs);
+    }
+    CallPrefs.cameraId.removeListener(_onCameraPrefs);
+  }
+
+  Future<void> _onAudioPrefs() async {
+    final track = _localTrack<lk.LocalAudioTrack>(lk.TrackSource.microphone);
+    if (track == null) return;
+    if (track.muted || !micEnabled) {
+      // Picked up when the microphone comes back on.
+      track.currentOptions = CallPrefs.audioOptions();
+      _micStale = true;
+      return;
+    }
+    try {
+      await track.restartTrack(CallPrefs.audioOptions());
+    } catch (e) {
+      Logs().w('[Call] Could not switch the microphone', e);
+    }
+  }
+
+  lk.CameraCaptureOptions _cameraOptionsFor(lk.LocalVideoTrack track) {
+    final current = track.currentOptions;
+    return CallPrefs.cameraOptions(
+      position: current is lk.CameraCaptureOptions
+          ? current.cameraPosition
+          : lk.CameraPosition.front,
+    );
+  }
+
+  Future<void> _onCameraPrefs() async {
+    if (CallPrefs.isPhone) return;
+    final track = _localTrack<lk.LocalVideoTrack>(lk.TrackSource.camera);
+    if (track == null) return;
+    if (track.muted || !cameraEnabled) {
+      track.currentOptions = _cameraOptionsFor(track);
+      _cameraStale = true;
+      return;
+    }
+    try {
+      await track.restartTrack(_cameraOptionsFor(track));
+    } catch (e) {
+      Logs().w('[Call] Could not switch the camera', e);
+    }
   }
 
   /// Phones: switches between the loudspeaker and the earpiece.
@@ -720,6 +899,11 @@ class RoomCall extends ChangeNotifier {
   }
 
   void _onRoomEvent(Event event) {
+    if (event.type == EventTypes.Reaction ||
+        event.type == EventTypes.Redaction) {
+      _onHandEvent(event);
+      return;
+    }
     if (event.type != callReactionType) return;
     if (event.senderId == client.userID &&
         event.content['m.relates_to'] is Map &&
@@ -746,6 +930,255 @@ class RoomCall extends ChangeNotifier {
   void _showReaction(String key, String emoji) {
     if (reactions.containsKey(key)) return;
     reactions[key] = CallReaction(emoji, DateTime.now().add(reactionDuration));
+    _changed();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Connection quality
+  //
+  // The call server (LiveKit) rates each connection, but only tells a
+  // client about itself and the people whose media it receives, and only
+  // when the rating changes. So dampchat also measures its own connection
+  // from WebRTC stats and shares it with everyone in the call over a
+  // LiveKit data message; and measures how each person's media reaches us,
+  // which works for Element Call users too.
+
+  Future<void> _measureConnection() async {
+    final home = _home;
+    final local = home?.localParticipant;
+    if (home == null || local == null || phase != CallPhase.connected) return;
+    try {
+      final sent = <rtc.StatsReport>[];
+      for (final pub in local.trackPublications.values) {
+        final sender = pub.track?.sender;
+        if (sender != null) sent.addAll(await sender.getStats());
+      }
+      final received = <rtc.StatsReport>[];
+      for (final lkRoom in [home, ..._remotes.values]) {
+        for (final p in lkRoom.remoteParticipants.values) {
+          final theirs = <rtc.StatsReport>[];
+          for (final pub in p.trackPublications.values) {
+            final receiver = pub.track?.receiver;
+            if (receiver != null) theirs.addAll(await receiver.getStats());
+          }
+          receiving[p.identity] = _peerMeter.measureReceived(theirs);
+          // Our connection is measured on our own call server only.
+          if (identical(lkRoom, home)) received.addAll(theirs);
+        }
+      }
+      ownReport = _ownMeter.measureOwn(
+        sent: sent,
+        received: received,
+        serverQuality: ownQuality,
+      );
+      peerReports.removeWhere((_, r) => r.isStale);
+      // Share it every other round (6 s), if anyone is there to see it.
+      if (_statsRound++ % 2 == 0 && home.remoteParticipants.isNotEmpty) {
+        await local.publishData(
+          ownReport!.encode(),
+          reliable: false,
+          topic: connectionReportTopic,
+        );
+      }
+      _changed();
+    } catch (e) {
+      Logs().v('[Call] Could not measure the connection: $e');
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Raised hands (Element Call compatible)
+
+  /// The reaction key Element Call uses for a raised hand.
+  static const raisedHandKey = '🖐️';
+
+  static bool _isHandKey(Object? key) =>
+      key is String && (key.startsWith('🖐') || key.startsWith('✋'));
+
+  bool get handRaised => raisedHands.containsKey(ownKey);
+
+  /// Member keys with a raised hand, first raised first.
+  List<String> get handQueue {
+    final keys = raisedHands.keys
+        .where((k) => members.any((m) => m.key == k))
+        .toList();
+    keys.sort((a, b) => raisedHands[a]!.time.compareTo(raisedHands[b]!.time));
+    return keys;
+  }
+
+  /// [key]'s place in the queue, from 1, or null if their hand is down.
+  int? handPosition(String key) {
+    final i = handQueue.indexOf(key);
+    return i < 0 ? null : i + 1;
+  }
+
+  /// Whether we may lower other people's hands (redact their reaction).
+  bool get canLowerOthersHands => room.canRedact;
+
+  bool _handBusy = false;
+
+  /// Raises our hand, or lowers it if it's up.
+  Future<void> toggleHand() async {
+    final eventId = _myEventId;
+    if (_handBusy || eventId == null) return;
+    _handBusy = true;
+    try {
+      final mine = raisedHands[ownKey];
+      if (mine != null) {
+        await lowerHand(ownKey);
+        return;
+      }
+      // Up right away; the real event id follows.
+      raisedHands[ownKey] = RaisedHand(
+        reactionEventId: '',
+        membershipEventId: eventId,
+        time: DateTime.now(),
+      );
+      _changed();
+      try {
+        final id = await room.sendEvent({
+          'm.relates_to': {
+            'rel_type': RelationshipTypes.reaction,
+            'event_id': eventId,
+            'key': raisedHandKey,
+          },
+        }, type: EventTypes.Reaction);
+        if (id == null) throw Exception('not sent');
+        raisedHands[ownKey] = RaisedHand(
+          reactionEventId: id,
+          membershipEventId: eventId,
+          time: raisedHands[ownKey]?.time ?? DateTime.now(),
+        );
+      } catch (e) {
+        Logs().w('[Call] Could not raise hand', e);
+        raisedHands.remove(ownKey);
+      }
+      _changed();
+    } finally {
+      _handBusy = false;
+    }
+  }
+
+  /// Lowers [key]'s hand: ours, or anyone's if we can redact.
+  Future<void> lowerHand(String key) async {
+    final hand = raisedHands.remove(key);
+    _changed();
+    if (hand == null || hand.reactionEventId.isEmpty) return;
+    try {
+      await room.redactEvent(hand.reactionEventId);
+    } catch (e) {
+      Logs().w('[Call] Could not lower hand', e);
+      // Still up for everyone else: show it again.
+      raisedHands[key] = hand;
+      _changed();
+      rethrow;
+    }
+  }
+
+  /// Membership event ids whose hand reactions we've looked up.
+  final _handsLookedUp = <String>{};
+
+  /// Drops hands of people who left (or rejoined: a new membership event
+  /// means a fresh start, as in Element Call) and looks up hands raised
+  /// before we joined.
+  void _syncHands() {
+    final byKey = {for (final m in members) m.key: m};
+    raisedHands.removeWhere((key, hand) {
+      final m = byKey[key];
+      return m == null || m.eventId != hand.membershipEventId;
+    });
+    for (final m in members) {
+      final eventId = m.eventId;
+      if (eventId == null || m.key == ownKey) continue;
+      if (!_handsLookedUp.add(eventId)) continue;
+      unawaited(_lookUpHand(m, eventId));
+    }
+  }
+
+  Future<void> _lookUpHand(CallMember member, String eventId) async {
+    try {
+      final resp = await client.getRelatingEventsWithRelType(
+        room.id,
+        eventId,
+        RelationshipTypes.reaction,
+        limit: 50,
+      );
+      Event? latest;
+      for (final raw in resp.chunk) {
+        if (raw.senderId != member.userId) continue;
+        if (raw.unsigned?['redacted_because'] != null) continue;
+        var event = Event.fromMatrixEvent(raw, room);
+        if (event.type == EventTypes.Encrypted) {
+          event =
+              await client.encryption?.decryptRoomEvent(event, store: false) ??
+              event;
+        }
+        if (event.type != EventTypes.Reaction) continue;
+        final rel = event.content['m.relates_to'];
+        if (rel is! Map || !_isHandKey(rel['key'])) continue;
+        if (latest == null ||
+            event.originServerTs.isAfter(latest.originServerTs)) {
+          latest = event;
+        }
+      }
+      final current = members.where((m) => m.key == member.key).firstOrNull;
+      if (latest == null || current?.eventId != eventId) return;
+      raisedHands.putIfAbsent(
+        member.key,
+        () => RaisedHand(
+          reactionEventId: latest!.eventId,
+          membershipEventId: eventId,
+          time: latest.originServerTs,
+        ),
+      );
+      _changed();
+    } catch (e) {
+      Logs().v('[Call] Could not look up raised hands: $e');
+    }
+  }
+
+  /// A reaction or redaction in the room that may raise or lower a hand.
+  void _onHandEvent(Event event) {
+    if (!event.eventId.startsWith(r'$')) return; // Still sending.
+    if (event.type == EventTypes.Redaction) {
+      final target = event.redacts ?? event.content.tryGet<String>('redacts');
+      if (target == null) return;
+      final before = raisedHands.length;
+      raisedHands.removeWhere((_, h) => h.reactionEventId == target);
+      if (raisedHands.length != before) _changed();
+      return;
+    }
+    final rel = event.content['m.relates_to'];
+    if (rel is! Map ||
+        rel['rel_type'] != RelationshipTypes.reaction ||
+        !_isHandKey(rel['key'])) {
+      return;
+    }
+    final member = members
+        .where(
+          (m) => m.eventId == rel['event_id'] && m.userId == event.senderId,
+        )
+        .firstOrNull;
+    if (member == null) return;
+    final existing = raisedHands[member.key];
+    if (existing != null &&
+        (existing.reactionEventId == event.eventId ||
+            existing.reactionEventId.isEmpty)) {
+      // Our own, already showing: keep the time we raised it.
+      if (existing.reactionEventId.isEmpty) {
+        raisedHands[member.key] = RaisedHand(
+          reactionEventId: event.eventId,
+          membershipEventId: existing.membershipEventId,
+          time: existing.time,
+        );
+      }
+      return;
+    }
+    raisedHands[member.key] = RaisedHand(
+      reactionEventId: event.eventId,
+      membershipEventId: member.eventId!,
+      time: event.originServerTs,
+    );
     _changed();
   }
 
@@ -782,11 +1215,25 @@ class RoomCall extends ChangeNotifier {
     _changed();
 
     _tick?.cancel();
+    _statsTimer?.cancel();
+    _unwatchPrefs();
     _delayTimer?.cancel();
     _expiryTimer?.cancel();
     await _stateSub?.cancel();
     await _eventSub?.cancel();
     await _decryptedSub?.cancel();
+
+    // Element Call drops hands of people who leave; lower ours anyway so
+    // it doesn't linger in the room's history as up.
+    final hand = raisedHands.remove(ownKey);
+    if (hand != null && hand.reactionEventId.isNotEmpty) {
+      unawaited(
+        room.redactEvent(hand.reactionEventId).catchError((Object e) {
+          Logs().w('[Call] Could not lower hand on leaving', e);
+          return null;
+        }),
+      );
+    }
 
     // Leave the Matrix call first so others see us go right away.
     final delayed = _delayedLeave;

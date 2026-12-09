@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../calls/call_dock.dart';
+import '../calls/room_call.dart';
 import '../encryption/encryption_banner.dart';
 import '../encryption/encryption_page.dart';
 import '../inbox/inbox.dart';
@@ -97,6 +99,8 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    RoomCall.active.addListener(_onCallDockChanged);
+    CallDock.docked.addListener(_onCallDockChanged);
     // Tapping a notification opens its room.
     _openRoomSub = _notifications.openRoomRequests.listen(_openNotification);
     _restoreLastSpace();
@@ -110,8 +114,14 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
+  void _onCallDockChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    RoomCall.active.removeListener(_onCallDockChanged);
+    CallDock.docked.removeListener(_onCallDockChanged);
     FocusManager.instance.removeEarlyKeyEventHandler(_onKey);
     _openRoomSub?.cancel();
     _notifications.activeRoomId = null;
@@ -973,7 +983,13 @@ class _HomePageState extends State<HomePage> {
               .toList()
         : const <_Panel>[];
     final top = panels.lastOrNull;
-    final reserved = top == null || fold != null ? 0.0 : _panelWidth(top) + 1;
+    // A call docked beside the chat (its own column, right of any panel).
+    final dockCall = inlineMembers && fold == null && CallDock.docked.value
+        ? RoomCall.active.value
+        : null;
+    final reserved =
+        (top == null || fold != null ? 0.0 : _panelWidth(top) + 1) +
+        (dockCall == null ? 0.0 : CallDock.width + 1);
     final reopen = _reopenPanel;
     // Across a fold, Back closes a panel to show the room list again.
     return PopScope(
@@ -1058,6 +1074,17 @@ class _HomePageState extends State<HomePage> {
                     ),
             ),
             if (fold == null && panels.isNotEmpty) _rightPanels(panels, room),
+            if (dockCall != null) ...[
+              VerticalDivider(width: 1, color: DampColors.of(context).divider),
+              SizedBox(
+                width: CallDock.width,
+                child: CallDock(
+                  key: ValueKey(dockCall),
+                  session: dockCall,
+                  onOpenRoom: () => _openRoomById(dockCall.room.id),
+                ),
+              ),
+            ],
           ],
         ),
       ),

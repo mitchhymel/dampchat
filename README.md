@@ -433,8 +433,21 @@ including the Sygnal push gateway in [deploy/sygnal](deploy/sygnal).
 - **Floating call window**: leave the call screen and the call follows you
   in a small draggable window over every page, with mute and hang up
   buttons; tap it to go back.
-- **Connection quality bars** on each person's tile (green, amber, red),
-  and "Reconnecting…" when your own connection drops.
+- **Connection quality bars** on everyone's tile (green, amber, red), and
+  "Reconnecting…" when your own connection drops. Tap the bars for the
+  numbers: round trip time, packet loss, jitter and bitrate. dampchat users
+  share their own measurements with the call; for anyone else (Element
+  Call) you see the call server's rating and how their media reaches you.
+- **Raise hand**: the hand button puts your hand up (Element Call
+  compatible), tiles show each raised hand's place in the queue, and the
+  "✋ N" chip lists everyone in the order they raised. Moderators can lower
+  other people's hands.
+- **Call settings in the call**: the gear button opens Voice & video
+  (camera, microphone, speakers, noise suppression, echo cancellation,
+  automatic volume) and changes apply to the call right away.
+- **Side panel call** on wide windows: "Move to side panel" docks the call
+  right of the chat so you can read and write messages while you talk;
+  "Full screen" brings it back.
 - **Speaker or earpiece** on phones, switchable in a call; the default is
   in Settings > Voice & video.
 - **Ongoing call notification** on Android (for the whole call, call
