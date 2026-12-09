@@ -14,7 +14,10 @@ import 'setting_anchor.dart';
 /// Settings › Voice & video: pick and test the camera, microphone and
 /// speakers used in calls, and how calls behave. Saved on this device.
 class CallSettings extends StatefulWidget {
-  const CallSettings({super.key});
+  /// Shown from inside a call: pickers and switches only, no tests.
+  final bool inCallSheet;
+
+  const CallSettings({this.inCallSheet = false, super.key});
 
   @override
   State<CallSettings> createState() => _CallSettingsState();
@@ -67,6 +70,7 @@ class _CallSettingsState extends State<CallSettings> {
   @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
+    if (widget.inCallSheet) return _buildSheet(context);
     final inCall = RoomCall.active.value != null;
     return Scaffold(
       backgroundColor: c.chat,
@@ -83,8 +87,8 @@ class _CallSettingsState extends State<CallSettings> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                     child: Text(
-                      "You're in a call, so testing is off until you leave "
-                      'it. Changes apply to your next call.',
+                      "You're in a call: changes apply to it right away. "
+                      'Testing is off until you leave it.',
                       style: TextStyle(color: c.muted, fontSize: 13),
                     ),
                   ),
@@ -106,125 +110,9 @@ class _CallSettingsState extends State<CallSettings> {
                     onStarted: _refreshDevices,
                   ),
                 ),
-                if (CallPrefs.canPickSpeaker)
-                  SettingAnchor(
-                    id: 'calls.speaker',
-                    child: _DevicePicker(
-                      label: 'Speakers or headphones',
-                      icon: Icons.headphones_outlined,
-                      devices: _speakers,
-                      value: CallPrefs.speakerId,
-                      onChanged: (id) async {
-                        await CallPrefs.setSpeaker(id);
-                        await CallPrefs.applyOutput();
-                      },
-                    ),
-                  ),
-                ValueListenableBuilder<bool>(
-                  valueListenable: CallPrefs.noiseSuppression,
-                  builder: (context, v, _) => SettingAnchor(
-                    id: 'calls.noise-suppression',
-                    child: SwitchListTile(
-                      value: v,
-                      onChanged: CallPrefs.setNoiseSuppression,
-                      title: const Text('Noise suppression'),
-                      subtitle: const Text(
-                        'Filter out background noise like fans and typing',
-                      ),
-                    ),
-                  ),
-                ),
-                ValueListenableBuilder<bool>(
-                  valueListenable: CallPrefs.echoCancellation,
-                  builder: (context, v, _) => SettingAnchor(
-                    id: 'calls.echo-cancellation',
-                    child: SwitchListTile(
-                      value: v,
-                      onChanged: CallPrefs.setEchoCancellation,
-                      title: const Text('Echo cancellation'),
-                      subtitle: const Text(
-                        "Stop others hearing themselves through your "
-                        'speakers. Turn off only with headphones.',
-                      ),
-                    ),
-                  ),
-                ),
-                ValueListenableBuilder<bool>(
-                  valueListenable: CallPrefs.autoGain,
-                  builder: (context, v, _) => SettingAnchor(
-                    id: 'calls.auto-gain',
-                    child: SwitchListTile(
-                      value: v,
-                      onChanged: CallPrefs.setAutoGain,
-                      title: const Text('Automatic volume'),
-                      subtitle: const Text(
-                        'Even out how loud your microphone is',
-                      ),
-                    ),
-                  ),
-                ),
+                ..._speakerAndProcessing(),
                 _header(context, 'During calls'),
-                if (CallPrefs.isPhone)
-                  ValueListenableBuilder<bool>(
-                    valueListenable: CallPrefs.speakerphone,
-                    builder: (context, v, _) => SettingAnchor(
-                      id: 'calls.speakerphone',
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const ListTile(
-                            title: Text('Sound comes out of'),
-                            subtitle: Text(
-                              'Where calls start. Switch any time with the '
-                              'speaker button in a call. Headphones always '
-                              'win.',
-                            ),
-                          ),
-                          RadioGroup<bool>(
-                            groupValue: v,
-                            onChanged: (v) {
-                              if (v != null) CallPrefs.setSpeakerphone(v);
-                            },
-                            child: const Column(
-                              children: [
-                                RadioListTile<bool>(
-                                  value: true,
-                                  secondary: Icon(Icons.volume_up),
-                                  title: Text('Speaker'),
-                                  subtitle: Text('Loud, for video calls'),
-                                ),
-                                RadioListTile<bool>(
-                                  value: false,
-                                  secondary: Icon(Icons.phone_in_talk),
-                                  title: Text('Earpiece'),
-                                  subtitle: Text(
-                                    'Quiet, held to your ear like a phone '
-                                    'call',
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ValueListenableBuilder<bool>(
-                  valueListenable: CallPrefs.pip,
-                  builder: (context, v, _) => SettingAnchor(
-                    id: 'calls.pip',
-                    child: SwitchListTile(
-                      value: v,
-                      onChanged: CallPrefs.setPip,
-                      title: const Text('Floating call window'),
-                      subtitle: const Text(
-                        'When you leave the call screen, keep the call in a '
-                        'small window over the app. Tap it to go back, drag '
-                        'it to any corner.',
-                      ),
-                    ),
-                  ),
-                ),
+                ..._duringCalls(),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                   child: Text(
@@ -236,6 +124,218 @@ class _CallSettingsState extends State<CallSettings> {
             ),
     );
   }
+
+  /// The same settings inside a call (the call's settings button): device
+  /// pickers without the tests, applied to the call right away.
+  Widget _buildSheet(BuildContext context) {
+    final c = DampColors.of(context);
+    return Material(
+      color: c.chat,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 8, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Voice & video',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Close',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+              ],
+            ),
+          ),
+          Flexible(
+            child: !_loaded
+                ? const Padding(
+                    padding: EdgeInsets.all(32),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                : ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.only(bottom: 16),
+                    children: [
+                      if (!CallPrefs.isPhone)
+                        _DevicePicker(
+                          label: 'Camera',
+                          icon: Icons.videocam_outlined,
+                          devices: _cameras,
+                          value: CallPrefs.cameraId,
+                          onChanged: CallPrefs.setCamera,
+                        ),
+                      if (CallPrefs.canPickMic)
+                        _DevicePicker(
+                          label: 'Microphone',
+                          icon: Icons.mic_none,
+                          devices: _mics,
+                          value: CallPrefs.micId,
+                          onChanged: CallPrefs.setMic,
+                        ),
+                      ..._speakerAndProcessing(),
+                      ..._duringCalls(inCall: true),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                        child: Text(
+                          'Changes apply right away and are saved on this '
+                          'device. Test your camera and microphone in '
+                          'Settings › Voice & video.',
+                          style: TextStyle(color: c.muted, fontSize: 13),
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _speakerAndProcessing() => [
+    if (CallPrefs.canPickSpeaker)
+      SettingAnchor(
+        id: 'calls.speaker',
+        child: _DevicePicker(
+          label: 'Speakers or headphones',
+          icon: Icons.headphones_outlined,
+          devices: _speakers,
+          value: CallPrefs.speakerId,
+          onChanged: (id) async {
+            await CallPrefs.setSpeaker(id);
+            await CallPrefs.applyOutput();
+          },
+        ),
+      ),
+    ValueListenableBuilder<bool>(
+      valueListenable: CallPrefs.noiseSuppression,
+      builder: (context, v, _) => SettingAnchor(
+        id: 'calls.noise-suppression',
+        child: SwitchListTile(
+          value: v,
+          onChanged: CallPrefs.setNoiseSuppression,
+          title: const Text('Noise suppression'),
+          subtitle: const Text(
+            'Filter out background noise like fans and typing',
+          ),
+        ),
+      ),
+    ),
+    ValueListenableBuilder<bool>(
+      valueListenable: CallPrefs.echoCancellation,
+      builder: (context, v, _) => SettingAnchor(
+        id: 'calls.echo-cancellation',
+        child: SwitchListTile(
+          value: v,
+          onChanged: CallPrefs.setEchoCancellation,
+          title: const Text('Echo cancellation'),
+          subtitle: const Text(
+            "Stop others hearing themselves through your "
+            'speakers. Turn off only with headphones.',
+          ),
+        ),
+      ),
+    ),
+    ValueListenableBuilder<bool>(
+      valueListenable: CallPrefs.autoGain,
+      builder: (context, v, _) => SettingAnchor(
+        id: 'calls.auto-gain',
+        child: SwitchListTile(
+          value: v,
+          onChanged: CallPrefs.setAutoGain,
+          title: const Text('Automatic volume'),
+          subtitle: const Text('Even out how loud your microphone is'),
+        ),
+      ),
+    ),
+  ];
+
+  /// Speakerphone (phones; a call has its own speaker button) and the
+  /// floating window.
+  List<Widget> _duringCalls({bool inCall = false}) => [
+    if (CallPrefs.isPhone && !inCall)
+      ValueListenableBuilder<bool>(
+        valueListenable: CallPrefs.speakerphone,
+        builder: (context, v, _) => SettingAnchor(
+          id: 'calls.speakerphone',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const ListTile(
+                title: Text('Sound comes out of'),
+                subtitle: Text(
+                  'Where calls start. Switch any time with the '
+                  'speaker button in a call. Headphones always '
+                  'win.',
+                ),
+              ),
+              RadioGroup<bool>(
+                groupValue: v,
+                onChanged: (v) {
+                  if (v != null) CallPrefs.setSpeakerphone(v);
+                },
+                child: const Column(
+                  children: [
+                    RadioListTile<bool>(
+                      value: true,
+                      secondary: Icon(Icons.volume_up),
+                      title: Text('Speaker'),
+                      subtitle: Text('Loud, for video calls'),
+                    ),
+                    RadioListTile<bool>(
+                      value: false,
+                      secondary: Icon(Icons.phone_in_talk),
+                      title: Text('Earpiece'),
+                      subtitle: Text(
+                        'Quiet, held to your ear like a phone '
+                        'call',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ValueListenableBuilder<bool>(
+      valueListenable: CallPrefs.pip,
+      builder: (context, v, _) => SettingAnchor(
+        id: 'calls.pip',
+        child: SwitchListTile(
+          value: v,
+          onChanged: CallPrefs.setPip,
+          title: const Text('Floating call window'),
+          subtitle: const Text(
+            'When you leave the call screen, keep the call in a '
+            'small window over the app. Tap it to go back, drag '
+            'it to any corner.',
+          ),
+        ),
+      ),
+    ),
+    ValueListenableBuilder<bool>(
+      valueListenable: CallPrefs.reactionSounds,
+      builder: (context, v, _) => SettingAnchor(
+        id: 'calls.reaction-sounds',
+        child: SwitchListTile(
+          value: v,
+          onChanged: CallPrefs.setReactionSounds,
+          title: const Text('Reaction sounds'),
+          subtitle: const Text(
+            'Play a sound for reactions and raised hands, like a '
+            'bark for 🐶 or applause for 👏',
+          ),
+        ),
+      ),
+    ),
+  ];
 
   Widget _header(BuildContext context, String text) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
@@ -288,7 +388,10 @@ class _DevicePicker extends StatelessWidget {
             value: known ? current : null,
             onChanged: (id) => onChanged(id),
             items: [
-              const DropdownMenuItem(value: null, child: Text('System default')),
+              const DropdownMenuItem(
+                value: null,
+                child: Text('System default'),
+              ),
               for (final (i, d) in unique.indexed)
                 DropdownMenuItem(
                   value: d.deviceId,

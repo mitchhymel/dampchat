@@ -18,6 +18,7 @@ class CallPrefs {
   static const _echoCancellation = 'calls.echoCancellation';
   static const _autoGain = 'calls.autoGain';
   static const _pip = 'calls.pip';
+  static const _reactionSounds = 'calls.reactionSounds';
 
   static final cameraId = ValueNotifier<String?>(null);
   static final micId = ValueNotifier<String?>(null);
@@ -34,6 +35,9 @@ class CallPrefs {
   /// Show the floating call window when leaving the call screen.
   static final pip = ValueNotifier<bool>(true);
 
+  /// Play a sound for reactions and raised hands in calls.
+  static final reactionSounds = ValueNotifier<bool>(true);
+
   static bool _loaded = false;
 
   static Future<void> load() async {
@@ -48,6 +52,7 @@ class CallPrefs {
     echoCancellation.value = p.getBool(_echoCancellation) ?? true;
     autoGain.value = p.getBool(_autoGain) ?? true;
     pip.value = p.getBool(_pip) ?? true;
+    reactionSounds.value = p.getBool(_reactionSounds) ?? true;
   }
 
   static Future<void> _setString(
@@ -64,13 +69,18 @@ class CallPrefs {
     }
   }
 
-  static Future<void> _setBool(String key, ValueNotifier<bool> n, bool v) async {
+  static Future<void> _setBool(
+    String key,
+    ValueNotifier<bool> n,
+    bool v,
+  ) async {
     n.value = v;
     final p = await SharedPreferences.getInstance();
     await p.setBool(key, v);
   }
 
-  static Future<void> setCamera(String? id) => _setString(_camera, cameraId, id);
+  static Future<void> setCamera(String? id) =>
+      _setString(_camera, cameraId, id);
   static Future<void> setMic(String? id) => _setString(_mic, micId, id);
   static Future<void> setSpeaker(String? id) =>
       _setString(_speaker, speakerId, id);
@@ -82,6 +92,8 @@ class CallPrefs {
       _setBool(_echoCancellation, echoCancellation, v);
   static Future<void> setAutoGain(bool v) => _setBool(_autoGain, autoGain, v);
   static Future<void> setPip(bool v) => _setBool(_pip, pip, v);
+  static Future<void> setReactionSounds(bool v) =>
+      _setBool(_reactionSounds, reactionSounds, v);
 
   /// Phones route audio between earpiece and loudspeaker; computers and
   /// browsers pick an output device instead.

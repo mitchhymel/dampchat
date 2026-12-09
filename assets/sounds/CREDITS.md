@@ -37,3 +37,18 @@ Finding more: https://freesound.org has a large searchable library; filter
 by the "Creative Commons 0" license for sounds anyone can use without
 credit. Any short WAV, MP3, OGG or M4A can also be uploaded in the app as
 your own sound.
+
+# Call sounds (`call/`)
+
+Reaction and raised hand sounds in calls, the same ones Element Call plays,
+so both apps sound alike. Copied as MP3 from
+https://github.com/element-hq/element-call (`src/sound/`), whose
+`src/sound/LICENCE.md` says:
+
+| Files | Source | License |
+| --- | --- | --- |
+| raise_hand, cat, clap, crickets, dog, generic, lightbulb, party, bell | Pixabay, licensed by Element | Pixabay Content License (https://pixabay.com/service/license-summary/) |
+| rock, wave, baduntss, deer | Made by Element for Element Call | AGPL-3.0 (Element Call's license, same as dampchat's) |
+
+Reactions without a sound of their own (👍, 👎, 👌, 🥰, 😄, 😵‍💫) play
+`generic.mp3`, as in Element Call.

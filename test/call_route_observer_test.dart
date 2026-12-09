@@ -17,6 +17,7 @@ void main() {
       ),
     );
     expect(observer.callShowing.value, isFalse);
+    expect(observer.atHome.value, isTrue);
 
     nav.currentState!.push(
       MaterialPageRoute<void>(
@@ -47,9 +48,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(observer.callShowing.value, isTrue);
 
+    expect(observer.atHome.value, isFalse);
+
     // Back to chat.
     nav.currentState!.pop();
     await tester.pumpAndSettle();
     expect(observer.callShowing.value, isFalse);
+    expect(observer.atHome.value, isTrue);
   });
 }

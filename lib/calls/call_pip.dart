@@ -4,6 +4,7 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:material_ui/material_ui.dart';
 
 import '../widgets/mxc_avatar.dart';
+import 'call_dock.dart';
 import 'call_page.dart';
 import 'call_prefs.dart';
 import 'room_call.dart';
@@ -18,11 +19,16 @@ class CallRouteObserver extends NavigatorObserver {
   /// don't count: the call screen is still what you're looking at.
   final callShowing = ValueNotifier<bool>(false);
 
+  /// True while the app's first page (home) is on top, so a call docked
+  /// beside the chat is in view.
+  final atHome = ValueNotifier<bool>(true);
+
   final _routes = <Route<dynamic>>[];
 
   void _update() {
     final top = _routes.where((r) => r is! PopupRoute).lastOrNull;
     callShowing.value = top?.settings.name == CallPage.routeName;
+    atHome.value = top == null || identical(top, _routes.firstOrNull);
   }
 
   @override
@@ -75,10 +81,19 @@ class CallPip extends StatelessWidget {
       valueListenable: RoomCall.active,
       builder: (context, session, _) => ValueListenableBuilder<bool>(
         valueListenable: CallRouteObserver.instance.callShowing,
-        builder: (context, onCallScreen, _) => ValueListenableBuilder<bool>(
-          valueListenable: CallPrefs.pip,
-          builder: (context, enabled, _) {
-            if (session == null || onCallScreen || !enabled) {
+        builder: (context, onCallScreen, _) => ListenableBuilder(
+          listenable: Listenable.merge([
+            CallPrefs.pip,
+            CallDock.showing,
+            CallRouteObserver.instance.atHome,
+          ]),
+          builder: (context, _) {
+            final enabled = CallPrefs.pip.value;
+            // Docked beside the chat, and the chat is showing.
+            final docked =
+                CallDock.showing.value &&
+                CallRouteObserver.instance.atHome.value;
+            if (session == null || onCallScreen || !enabled || docked) {
               return const SizedBox.shrink();
             }
             return _FloatingCall(
@@ -100,11 +115,7 @@ Alignment _corner = Alignment.topRight;
 class _FloatingCall extends StatefulWidget {
   final RoomCall session;
   final VoidCallback onOpen;
-  const _FloatingCall({
-    required this.session,
-    required this.onOpen,
-    super.key,
-  });
+  const _FloatingCall({required this.session, required this.onOpen, super.key});
 
   @override
   State<_FloatingCall> createState() => _FloatingCallState();
@@ -141,7 +152,12 @@ class _FloatingCallState extends State<_FloatingCall> {
     return const Size(256, 160);
   }
 
-  Offset _cornerOffset(Alignment corner, Size screen, Size size, EdgeInsets pad) {
+  Offset _cornerOffset(
+    Alignment corner,
+    Size screen,
+    Size size,
+    EdgeInsets pad,
+  ) {
     const margin = 12.0;
     // Below a typical app bar at the top, above a composer at the bottom.
     final top = pad.top + kToolbarHeight + margin;

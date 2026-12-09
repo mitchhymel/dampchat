@@ -73,9 +73,51 @@ call's server; starting one fails. A build can set a fallback with
   the call page (route name `call`) is the top non-popup route. It shows the
   focused tile, else the last remote speaker. Settings > Voice & video can
   turn it off.
-- **Connection quality**: LiveKit's per-participant `connectionQuality`
-  (measured by the SFU) as signal bars on each tile; `RoomReconnectingEvent`
-  on our own SFU shows "Reconnecting…".
+- **Connection quality** (`lib/calls/call_connection.dart`): LiveKit's
+  per-participant `connectionQuality` (measured by the SFU) as signal bars on
+  each tile; `RoomReconnectingEvent` on our own SFU shows "Reconnecting…".
+  The SFU only tells a client about itself and the participants it is
+  subscribed to, and only when the rating changes, so others' bars were
+  often missing. Now every 3 s `RoomCall` measures its own connection from
+  WebRTC stats (candidate-pair RTT, `remote-inbound-rtp` fractionLost,
+  inbound loss/jitter, bitrates) and every 6 s publishes it as a lossy
+  LiveKit data message, topic `com.dampchat.call.connection` (JSON: `v`,
+  `quality`, `rtt_ms`, `up_loss`, `down_loss`, `jitter_ms`, `up_kbps`,
+  `down_kbps`); reports older than 15 s are dropped. It also measures each
+  remote participant's tracks as received here, which works for Element
+  Call users too. A tile's bars use the SFU rating, else the shared one,
+  else a verdict from the received stats. Tapping the bars shows the numbers.
+- **Raised hands** (Element Call compatible): an `m.reaction` with key `🖐️`
+  (`m.annotation`) on the member's call membership event; lowering redacts
+  it. Order is the reaction's `origin_server_ts`. Hands raised before we
+  joined are found with `/relations/{membership}/m.annotation` (decrypted in
+  encrypted rooms). A new membership event (rejoin) drops the hand, as in
+  Element Call; leaving redacts our own. Moderators (redact power) can lower
+  anyone's hand.
+- **Settings in the call**: the gear button opens `CallSettings(inCallSheet:
+  true)`. `RoomCall` listens to `CallPrefs` while connected: a mic or
+  processing change runs `restartTrack` with new `AudioCaptureOptions`, a
+  camera change `restartTrack` with new `CameraCaptureOptions` (muted tracks
+  pick it up when turned back on), speakers via `CallPrefs.applyOutput`.
+  Turning the mic or camera on for the first time creates the track from
+  the current settings rather than the room's defaults.
+- **Docked call** (`lib/calls/call_dock.dart`): at >= 1100 px the call
+  screen's "Move to side panel" sets `CallDock.docked` and pops the call
+  page; `HomePage` shows `CallDock` (380 px, `CallView(compact: true)`) as
+  its own column right of any other panel. Opening the call page undocks.
+  The floating window hides while a dock is on screen and the home page is
+  the top route (`CallRouteObserver.atHome`).
+- **Chat beside the full-screen call**: at >= 800 px the call page's chat
+  button shows a 400 px `RoomView` of the call's room right of the call.
+  `openCall` does nothing when the call page is already showing, so the
+  room's "Return" banner there doesn't stack another call page.
+- **Reaction sounds** (`assets/sounds/call/`, from Element Call, credits in
+  `assets/sounds/CREDITS.md`): `reactionSoundFor` maps a reaction to Element
+  Call's sound (others play `generic`); someone else raising a hand plays
+  `raise_hand`. Played with the notification `SoundPlayer`; off with
+  `CallPrefs.reactionSounds` (Settings > Voice & video).
+- **Pre-join settings**: the gear on `CallPrejoinPage` opens the same sheet;
+  the preview restarts when `CallPrefs.cameraId` changes.
 - **Ongoing call notification** (`lib/calls/call_notification.dart`, channel
   `dampchat/call_notification`):
   - Android: `CallService.kt`, a foreground service of type
