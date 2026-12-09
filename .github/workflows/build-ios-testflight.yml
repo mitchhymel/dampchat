@@ -17,7 +17,7 @@ on:
         type: boolean
         default: false
       runner:
-        description: Runner (xcode-27 has the iOS 27.1 SDK; macos-26-intel is a fallback when Apple silicon runners are busy, with the older iOS 26 SDK)
+        description: Runner (xcode-27 has the iOS 27.1 SDK; macos-26-intel has the older iOS 26 SDK, letterboxed on iPhone Duo)
         type: choice
         options: [xcode-27, macos-26-intel, macos-latest]
         default: xcode-27
@@ -42,8 +42,8 @@ on:
         type: boolean
         default: false
       # GitHub runner label. xcode-27 has the iOS 27.1 SDK the iPhone Duo
-      # needs to run full screen; "Release builds" falls back to
-      # macos-26-intel when no Apple silicon runner picks the job up.
+      # needs to run full screen. "Release builds" always uses it and
+      # fails rather than fall back to an older SDK.
       runner:
         type: string
         default: xcode-27
