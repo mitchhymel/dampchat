@@ -284,6 +284,67 @@ void BringWindowToFront(HWND hwnd) {
 
 }  // namespace
 
+UINT ShowWindowMessage() {
+  static const UINT message =
+      ::RegisterWindowMessageW(L"dampchat-show-window");
+  return message;
+}
+
+uint32_t InstanceKey() {
+  static const uint32_t key = [] {
+    wchar_t path[MAX_PATH];
+    const DWORD length = ::GetModuleFileNameW(nullptr, path, MAX_PATH);
+    std::wstring exe(path, length);
+    std::transform(exe.begin(), exe.end(), exe.begin(), [](wchar_t c) {
+      return static_cast<wchar_t>(std::towlower(c));
+    });
+    // FNV-1a, so every copy of the exe at this path agrees.
+    uint32_t hash = 2166136261u;
+    for (wchar_t c : exe) {
+      hash ^= static_cast<uint32_t>(c);
+      hash *= 16777619u;
+    }
+    return hash;
+  }();
+  return key;
+}
+
+void FlutterWindow::ShowFromTray() {
+  BringWindowToFront(GetHandle());
+  if (flutter_controller_) flutter_controller_->ForceRedraw();
+}
+
+void FlutterWindow::Quit() {
+  quitting_ = true;
+  ::PostMessage(GetHandle(), WM_CLOSE, 0, 0);
+}
+
+void FlutterWindow::ShowTrayMenu() {
+  constexpr UINT kOpen = 1;
+  constexpr UINT kQuit = 2;
+  HWND hwnd = GetHandle();
+  HMENU menu = ::CreatePopupMenu();
+  if (!menu) return;
+  ::AppendMenuW(menu, MF_STRING, kOpen, L"Open dampchat");
+  ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  ::AppendMenuW(menu, MF_STRING, kQuit, L"Quit dampchat");
+  ::SetMenuDefaultItem(menu, kOpen, FALSE);
+  POINT point;
+  ::GetCursorPos(&point);
+  // Without this the menu doesn't close when you click elsewhere.
+  ::SetForegroundWindow(hwnd);
+  const UINT command = static_cast<UINT>(::TrackPopupMenu(
+      menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, point.x, point.y,
+      0, hwnd, nullptr));
+  ::PostMessage(hwnd, WM_NULL, 0, 0);
+  ::DestroyMenu(menu);
+  if (command == kOpen) {
+    ShowFromTray();
+  } else if (command == kQuit) {
+    Quit();
+  }
+}
+
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
@@ -342,8 +403,27 @@ bool FlutterWindow::OnCreate() {
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
                  result) {
         if (call.method_name() == "closeWindow") {
-          // Posted, so the reply reaches Dart before the window goes.
-          ::PostMessage(GetHandle(), WM_CLOSE, 0, 0);
+          // Posted (by Quit), so the reply reaches Dart before the window
+          // goes.
+          Quit();
+          result->Success();
+        } else if (call.method_name() == "setCloseToTray") {
+          const auto* args = std::get_if<EncodableMap>(call.arguments());
+          bool enabled = false;
+          if (args) {
+            auto e = args->find(EncodableValue("enabled"));
+            if (e != args->end()) {
+              if (const auto* v = std::get_if<bool>(&e->second)) enabled = *v;
+            }
+          }
+          close_to_tray_ = enabled;
+          if (enabled) {
+            tray_icon_.Add(GetHandle());
+          } else {
+            tray_icon_.Remove();
+            // Nothing could bring a hidden window back without the icon.
+            if (!::IsWindowVisible(GetHandle())) ShowFromTray();
+          }
           result->Success();
         } else if (call.method_name() == "setTaskbarBadge") {
           // {rgba, width, height, description}, or null to clear.
@@ -363,6 +443,7 @@ bool FlutterWindow::OnCreate() {
             }
           }
           taskbar_badge_.Set(GetHandle(), rgba, width, height, description);
+          tray_icon_.SetBadge(rgba, width, height, description);
           result->Success();
         } else if (call.method_name() == "focusWindow") {
           BringWindowToFront(GetHandle());
@@ -386,6 +467,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  tray_icon_.Remove();
   clipboard_channel_ = nullptr;
   app_channel_ = nullptr;
   if (flutter_controller_) {
@@ -413,11 +495,49 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     taskbar_badge_.Reapply(hwnd);
     return 0;
   }
+  if (message == tray_icon_.taskbar_created_message()) {
+    tray_icon_.Readd();
+    return 0;
+  }
+  if (message == ShowWindowMessage()) {
+    // Another launch of this same exe: show this window instead.
+    if (static_cast<uint32_t>(wparam) == InstanceKey()) ShowFromTray();
+    return 0;
+  }
 
   switch (message) {
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
+    case WM_CLOSE:
+      if (close_to_tray_ && !quitting_) {
+        // Hide instead of quitting. Saved now: SavePlacement skips hidden
+        // windows, so the real quit later won't.
+        SavePlacement(hwnd);
+        ::ShowWindow(hwnd, SW_HIDE);
+        return 0;
+      }
+      break;
+    case WM_ENDSESSION:
+      // Signing out or shutting down (or an installer's Restart Manager):
+      // the process ends without WM_CLOSE.
+      if (wparam) {
+        quitting_ = true;
+        tray_icon_.Remove();
+      }
+      break;
+    case TrayIcon::kCallbackMessage:
+      switch (LOWORD(lparam)) {
+        case WM_LBUTTONUP:
+        case WM_LBUTTONDBLCLK:
+          ShowFromTray();
+          break;
+        case WM_RBUTTONUP:
+        case WM_CONTEXTMENU:
+          ShowTrayMenu();
+          break;
+      }
+      return 0;
   }
 
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);

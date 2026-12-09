@@ -2,12 +2,13 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../desktop/close_to_tray.dart';
 import '../theme/dampchat_theme.dart';
 import '../updates/update_ui.dart';
 import 'setting_anchor.dart';
 
 /// Settings › App info: the app's version and build number, and on
-/// Windows the update check.
+/// Windows the update check and close to system tray.
 ///
 /// The version comes from `version:` in pubspec.yaml (bumped on every PR).
 /// Release builds from GitHub Actions use the workflow run number as the
@@ -71,9 +72,37 @@ class AppInfoSettings extends StatelessWidget {
                 id: 'app-info.app-menu',
                 child: const AppMenuEntryTile(),
               ),
+              SettingAnchor(
+                id: 'app-info.close-to-tray',
+                child: const CloseToTrayTile(),
+              ),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// Windows: the close button hides dampchat to the system tray.
+class CloseToTrayTile extends StatelessWidget {
+  const CloseToTrayTile({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!CloseToTray.supported) return const SizedBox.shrink();
+    return ValueListenableBuilder<bool>(
+      valueListenable: CloseToTray.enabled,
+      builder: (context, enabled, _) => SwitchListTile(
+        secondary: const Icon(Icons.minimize),
+        title: const Text('Close to system tray'),
+        subtitle: const Text(
+          'The close button hides dampchat to the system tray, where it '
+          'keeps running and notifying you. Click the tray icon to open it '
+          'again, or right-click it to quit.',
+        ),
+        value: enabled,
+        onChanged: CloseToTray.setEnabled,
       ),
     );
   }

@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
+import 'desktop/close_to_tray.dart';
 import 'diagnostics/app_log.dart';
 import 'matrix/client_setup.dart';
 import 'notifications/notification_service.dart';
@@ -38,5 +41,7 @@ Future<void> _main(List<String> args) async {
   // Read the saved theme first so the app doesn't flash the default one.
   await ThemePrefs.load();
   await EmojiFont.load();
+  // Windows: whether the close button hides to the tray.
+  unawaited(CloseToTray.load());
   runApp(DampchatApp(client: client));
 }

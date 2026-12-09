@@ -341,6 +341,15 @@ All in Settings > Appearance, saved on the device unless noted:
   monitor, the window moves onto one. (On Linux under Wayland only the size
   and maximized state come back, since Wayland doesn't let apps place
   their own windows.)
+- **Close to system tray** (Windows, Settings > App info, off by default):
+  the close button hides dampchat to an icon in the notification area
+  instead of quitting, so it keeps syncing and notifying. The tray icon
+  carries the same unread/in-call badge as the taskbar button. Click it (or
+  a notification) to bring the window back; right-click it for Open and
+  Quit. Updates still quit the app for real.
+- On Windows, launching dampchat again while it's running (Start menu,
+  pinned icon) brings up the running window instead of opening a second
+  copy.
 
 ### Foldables and dual-screen phones
 

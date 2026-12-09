@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../calls/call_prefs.dart';
+import '../desktop/close_to_tray.dart';
 import '../media/spotify_account.dart';
 import '../notifications/notification_service.dart';
 import '../notifications/push_rule_categories.dart';
@@ -1047,6 +1048,30 @@ final List<SettingEntry> settingEntries = [
       'linux',
     ],
     available: () => LinuxDesktopEntry.appImagePath != null,
+  ),
+  SettingEntry(
+    id: 'app-info.close-to-tray',
+    section: 'app-info',
+    title: 'Close to system tray',
+    description:
+        'The close button hides dampchat to the tray instead of quitting',
+    keywords: const [
+      'tray',
+      'system tray',
+      'notification area',
+      'minimize',
+      'minimise',
+      'close button',
+      'x button',
+      'background',
+      'keep running',
+      'run in background',
+      'hide',
+      'exit',
+      'quit',
+      'windows',
+    ],
+    available: () => CloseToTray.supported,
   ),
 
   // ── Diagnostics ──
