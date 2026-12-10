@@ -270,6 +270,9 @@ rooms.
   people's on the left, yours on the right with the name next to your avatar.
 - **Remove** your own messages (or others', as a moderator), copy text, and
   jump to the latest message.
+- **Select text** on phones: long-press a message and pick Select text to
+  open it with the whole text selected, then drag the handles to copy just
+  part of it (captions too). On desktop and web, select with the mouse.
 
 ### Themes and appearance
 
