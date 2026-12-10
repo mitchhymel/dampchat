@@ -895,7 +895,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
                 focusNode: _focus,
                 room: room,
                 onSend: _send,
-                hint: editing != null ? 'Edit message' : 'Message $name',
+                hint: editing != null ? editHint(editing) : 'Message $name',
                 editing: editing != null,
                 onEditLast: () {
                   final last = lastEditable(events);

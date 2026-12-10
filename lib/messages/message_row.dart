@@ -738,7 +738,9 @@ class _MessageRowState extends State<MessageRow>
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: MessageMedia(
-                event: display,
+                // Under the original's id even when the caption was
+                // edited, so the media isn't downloaded and laid out again.
+                event: _underOriginalId(display, event),
                 selectable: !touchFirst,
                 // Cards style puts a caption in a card, like a text
                 // message, with the media under it.
@@ -1133,6 +1135,15 @@ class _MessageCard extends StatelessWidget {
   }
 }
 
+/// [display] (a message's latest edit) with [original]'s event id.
+Event _underOriginalId(Event display, Event original) {
+  if (display.eventId == original.eventId) return display;
+  return Event.fromJson({
+    ...display.toJson(),
+    'event_id': original.eventId,
+  }, display.room);
+}
+
 /// When a message was edited, e.g. "today at 14:05" or "3 Dec at 09:12".
 String _editedTime(BuildContext context, DateTime time) {
   final local = MaterialLocalizations.of(context);
@@ -1183,7 +1194,11 @@ class _HoverToolbar extends StatelessWidget {
           if (room.canSendDefaultMessages)
             button('Reply', Icons.reply, () => scope.onReply(event)),
           if (scope.canEdit(event))
-            button('Edit', Icons.edit_outlined, () => scope.onEdit!(event)),
+            button(
+              editLabel(event, scope.timeline),
+              Icons.edit_outlined,
+              () => scope.onEdit!(event),
+            ),
           if (scope.onOpenThread != null &&
               canStartThread(event) &&
               room.canSendDefaultMessages)
