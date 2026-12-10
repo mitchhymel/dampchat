@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -363,21 +364,31 @@ class _GifPickerState extends State<GifPicker> {
       }
       return _Message(c, 'No GIFs found');
     }
+    return ListenableBuilder(
+      // Settings › Media › Play all GIFs in the picker (Windows).
+      listenable: _prefs.playAllInPicker,
+      builder: (context, _) => _grid(c),
+    );
+  }
+
+  Widget _grid(DampColors c) {
     return ValueListenableBuilder<MediaPrefs>(
       valueListenable: MediaPrefs.listenable(widget.client),
-      builder: (context, prefs, _) => GridView.builder(
+      builder: (context, prefs, _) => GifGrid(
         controller: _scroll,
-        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 150,
-          mainAxisSpacing: 4,
-          crossAxisSpacing: 4,
-        ),
-        itemCount: _gifs.length + (_hasNext ? 1 : 0),
+        aspects: [for (final g in _gifs) g.preview.aspect],
         itemBuilder: (context, i) {
-          if (i == _gifs.length) {
-            if (_error != null) {
-              return Center(
+          final gif = _gifs[i];
+          return GifGridCell(
+            gif: gif,
+            animate: prefs.autoplayGifs,
+            onTap: () => _pick(gif),
+          );
+        },
+        footer: !_hasNext
+            ? null
+            : _error != null
+            ? Center(
                 child: IconButton(
                   tooltip: 'Retry',
                   icon: Icon(Icons.refresh, color: c.muted),
@@ -386,25 +397,16 @@ class _GifPickerState extends State<GifPicker> {
                     _load();
                   },
                 ),
-              );
-            }
-            return Center(
-              child: SizedBox.square(
-                dimension: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: c.muted,
+              )
+            : Center(
+                child: SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: c.muted,
+                  ),
                 ),
               ),
-            );
-          }
-          final gif = _gifs[i];
-          return _GifCell(
-            gif: gif,
-            animate: prefs.autoplayGifs,
-            onTap: () => _pick(gif),
-          );
-        },
       ),
     );
   }
@@ -487,21 +489,235 @@ extension on _GifPickerState {
   );
 }
 
-class _GifCell extends StatelessWidget {
+/// The picker's grid of GIFs: columns of GIFs at their own shapes (like
+/// Discord's picker), so only about five or six are on screen at a time.
+///
+/// Many animated GIFs on screen while the grid scrolls and loads new ones
+/// crashed the NVIDIA Direct3D driver on Windows (with Impeller and Skia
+/// alike; still frames with the same churn were fine). So the grid shows few
+/// cells, builds only the ones in view, decodes each at the size it is
+/// shown, and pauses animation while scrolling and for a moment after.
+class GifGrid extends StatefulWidget {
+  final ScrollController controller;
+
+  /// Width / height of each GIF, in order.
+  final List<double> aspects;
+  final IndexedWidgetBuilder itemBuilder;
+
+  /// Shown under the last GIF (loading more, retry).
+  final Widget? footer;
+
+  /// Widest a column gets; the grid has at least two.
+  final double maxColumnWidth;
+
+  const GifGrid({
+    required this.controller,
+    required this.aspects,
+    required this.itemBuilder,
+    this.footer,
+    this.maxColumnWidth = 260,
+    super.key,
+  });
+
+  /// How long animation stays paused after scrolling stops.
+  static const settle = Duration(milliseconds: 300);
+
+  static const gap = 6.0;
+  static const padding = EdgeInsets.fromLTRB(8, 0, 8, 8);
+  static const footerHeight = 48.0;
+
+  @override
+  State<GifGrid> createState() => _GifGridState();
+}
+
+/// Where each cell of a [GifGrid] goes: every GIF joins the shortest of
+/// [columns] columns, at its own aspect (kept between 1:2 and 2:1 so no
+/// cell is a sliver). Returns the cells and the height of the tallest
+/// column.
+@visibleForTesting
+({List<Rect> cells, double height}) gifMasonry(
+  List<double> aspects,
+  double width, {
+  required int columns,
+  double gap = GifGrid.gap,
+}) {
+  final colWidth = (width - gap * (columns - 1)) / columns;
+  final heights = List<double>.filled(columns, 0);
+  final cells = <Rect>[];
+  for (final aspect in aspects) {
+    var col = 0;
+    for (var c = 1; c < columns; c++) {
+      if (heights[c] < heights[col] - 0.5) col = c;
+    }
+    final a = aspect.isFinite && aspect > 0 ? aspect.clamp(0.5, 2.0) : 1.0;
+    final h = colWidth / a;
+    final top = heights[col] == 0 ? 0.0 : heights[col] + gap;
+    cells.add(Rect.fromLTWH(col * (colWidth + gap), top, colWidth, h));
+    heights[col] = top + h;
+  }
+  return (cells: cells, height: heights.fold(0.0, math.max));
+}
+
+class _GifGridState extends State<GifGrid> {
+  bool _scrolling = false;
+  Timer? _settle;
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.depth != 0) return false;
+    if (n is ScrollStartNotification ||
+        (n is ScrollUpdateNotification && (n.scrollDelta ?? 0) != 0)) {
+      _settle?.cancel();
+      _settle = null;
+      if (!_scrolling) setState(() => _scrolling = true);
+    } else if (n is ScrollEndNotification && _scrolling) {
+      _settle?.cancel();
+      _settle = Timer(GifGrid.settle, () {
+        if (mounted) setState(() => _scrolling = false);
+      });
+    }
+    return false;
+  }
+
+  @override
+  void dispose() {
+    _settle?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      const pad = GifGrid.padding;
+      final width = box.maxWidth - pad.horizontal;
+      final columns = math.max(2, (width / widget.maxColumnWidth).ceil());
+      final layout = gifMasonry(widget.aspects, width, columns: columns);
+      final footer = widget.footer;
+      final height =
+          layout.height + (footer != null ? GifGrid.footerHeight : 0);
+      return NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: SingleChildScrollView(
+          controller: widget.controller,
+          padding: pad,
+          child: SizedBox(
+            height: height,
+            child: ListenableBuilder(
+              listenable: widget.controller,
+              builder: (context, _) {
+                // Only the cells in view are built, so only they animate.
+                final ctl = widget.controller;
+                final top = ctl.hasClients ? ctl.offset - pad.top : 0.0;
+                final bottom = top + box.maxHeight;
+                return Stack(
+                  children: [
+                    for (final (i, r) in layout.cells.indexed)
+                      if (r.bottom > top && r.top < bottom)
+                        Positioned.fromRect(
+                          key: ValueKey(i),
+                          rect: r,
+                          // Per cell, not around the scroll view: that would
+                          // also stop the scroll animation itself.
+                          child: TickerMode(
+                            // Image keeps its current frame while paused.
+                            enabled: !_scrolling,
+                            child: widget.itemBuilder(context, i),
+                          ),
+                        ),
+                    if (footer != null)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: layout.height,
+                        height: GifGrid.footerHeight,
+                        child: footer,
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// Decode width for [file] shown with BoxFit.cover in a [cell] of device
+/// pixels: the smallest width that still covers it, or null when the file
+/// is already that small (or its size is unknown).
+@visibleForTesting
+int? gifDecodeWidth(GifFile file, Size cell) {
+  if (file.width <= 0 || file.height <= 0 || cell.isEmpty) return null;
+  final scale = math.max(cell.width / file.width, cell.height / file.height);
+  if (scale >= 1) return null;
+  return math.max(1, (file.width * scale).ceil());
+}
+
+/// Whether picker cells animate only while pointed at (or focused): on
+/// Windows, unless the user turned on Settings › Media › Play all GIFs in
+/// the picker (see [gifPickerRiskyPlatform]).
+bool get gifPickerAnimatesOnHoverOnly =>
+    gifPickerRiskyPlatform && !GifProviderPrefs.instance.playAllInPicker.value;
+
+/// One GIF in the picker grid.
+class GifGridCell extends StatefulWidget {
   final PickerGif gif;
+
+  /// Autoplay is on (Settings › Media).
   final bool animate;
   final VoidCallback onTap;
 
-  const _GifCell({
+  /// Only animate while hovered or focused; defaults to
+  /// [gifPickerAnimatesOnHoverOnly].
+  final bool? hoverOnly;
+
+  /// Treat the cell as hovered (stress tests).
+  final bool hovered;
+
+  const GifGridCell({
     required this.gif,
     required this.animate,
     required this.onTap,
+    this.hoverOnly,
+    this.hovered = false,
+    super.key,
   });
+
+  @override
+  State<GifGridCell> createState() => _GifGridCellState();
+}
+
+class _GifGridCellState extends State<GifGridCell> {
+  bool _hover = false;
+  bool _focus = false;
 
   @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
-    final file = animate ? gif.preview : (gif.still ?? gif.preview);
+    final gif = widget.gif;
+    final hoverOnly = widget.hoverOnly ?? gifPickerAnimatesOnHoverOnly;
+    final play =
+        widget.animate && (!hoverOnly || _hover || _focus || widget.hovered);
+    final file = play ? gif.preview : (gif.still ?? gif.preview);
+    Widget image = LayoutBuilder(
+      builder: (context, box) => Image.network(
+        file.url.toString(),
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        // Every frame of an animated GIF is a GPU texture: keep them no
+        // bigger than the cell.
+        cacheWidth: box.biggest.isFinite
+            ? gifDecodeWidth(
+                file,
+                box.biggest * MediaQuery.devicePixelRatioOf(context),
+              )
+            : null,
+        errorBuilder: (_, _, _) =>
+            Icon(Icons.broken_image_outlined, color: c.muted),
+      ),
+    );
+    // No still frame to show: hold the preview on its current frame.
+    if (!play) image = TickerMode(enabled: false, child: image);
     return Tooltip(
       message: gif.title,
       waitDuration: const Duration(milliseconds: 600),
@@ -511,17 +727,13 @@ class _GifCell extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           mouseCursor: clickCursor,
-          onTap: onTap,
+          onTap: widget.onTap,
+          onHover: hoverOnly ? (h) => setState(() => _hover = h) : null,
+          onFocusChange: hoverOnly ? (f) => setState(() => _focus = f) : null,
           child: Semantics(
             label: gif.title.isEmpty ? 'GIF' : gif.title,
             button: true,
-            child: Image.network(
-              file.url.toString(),
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-              errorBuilder: (_, _, _) =>
-                  Icon(Icons.broken_image_outlined, color: c.muted),
-            ),
+            child: image,
           ),
         ),
       ),
