@@ -207,6 +207,10 @@ rooms.
 - **Edit your sent messages** (in rooms and threads) from the hover toolbar,
   the long-press menu, or Up arrow in an empty composer on desktop. Edits
   follow the spec's `m.replace` and show "(edited)" to everyone.
+- **Edit captions on files you sent** (images, videos, audio and files):
+  add a caption where there was none, change it, or clear the composer to
+  remove it. The edit carries the whole file, so Element and other clients
+  show the new caption too.
 - **Drafts**: an unsent message stays in a room's (or thread's) composer
   when you switch away, with its reply and attached files, and comes back
   when you return. The room list shows "Draft:" and the text for rooms with
@@ -267,6 +271,9 @@ rooms.
   people's on the left, yours on the right with the name next to your avatar.
 - **Remove** your own messages (or others', as a moderator), copy text, and
   jump to the latest message.
+- **Select text** on phones: long-press a message and pick Select text to
+  open it with the whole text selected, then drag the handles to copy just
+  part of it (captions too). On desktop and web, select with the mouse.
 
 ### Themes and appearance
 
