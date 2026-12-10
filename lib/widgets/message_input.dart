@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../emotes/image_packs.dart';
+import '../emotes/word_emoji.dart';
 import '../formatting/formatted_body.dart';
 import '../formatting/links.dart';
 import '../formatting/markdown_editing.dart';
@@ -15,6 +18,7 @@ import '../media/gif_picker.dart';
 import '../media/pending_attachments.dart';
 import '../messages/emoji_picker.dart';
 import '../messages/recent_emoji.dart';
+import '../settings/emoji_picker_prefs.dart';
 import '../shortcuts/shortcut_bindings.dart';
 import '../theme/dampchat_theme.dart';
 import 'composer_picker.dart';
@@ -126,6 +130,26 @@ class _MessageInputState extends State<MessageInput> {
   /// The `:name` the emoji row was last built for.
   String? _emojiQuery;
 
+  /// Whether the emoji row is for a plain word (no `:`). Then only Tab
+  /// inserts; Enter sends and the arrow keys move the cursor as usual, so
+  /// normal typing is never taken over.
+  bool _wordMode = false;
+
+  /// Where the plain word that Escape hid starts, so it stays hidden while
+  /// that word is typed on.
+  int? _dismissedWordAt;
+
+  /// Plain-word suggestions wait for a short pause in typing, so a fast
+  /// typist flowing through words never sees the row flash up and no
+  /// lookup runs on those keystrokes. Restarted on each keystroke.
+  Timer? _wordTimer;
+
+  /// Where the word that the pause timer fired for starts. Once the row
+  /// is up for a word, further letters update it straight away.
+  int? _wordPausedAt;
+
+  static const _wordPause = Duration(milliseconds: 350);
+
   /// Room members matching the `@name` being typed, shown above the text.
   List<MentionOption> _mentions = const [];
 
@@ -163,6 +187,8 @@ class _MessageInputState extends State<MessageInput> {
     _controller.addListener(_updateSuggestions);
     _controller.addListener(_updateEmpty);
     _focus.addListener(_onFocusChange);
+    // Sort the emoji names now rather than on the first keystroke.
+    if (EmojiPickerPrefs.suggestWithoutColon.value) warmWordEmojiIndex();
   }
 
   /// Whether the text is empty, which turns Up arrow into "edit last".
@@ -325,6 +351,7 @@ class _MessageInputState extends State<MessageInput> {
     var mentions = const <MentionOption>[];
     String? mentionQuery;
     String? emojiQuery;
+    var wordMode = false;
     final room = widget.room;
     if (sel.isValid && sel.isCollapsed) {
       final before = value.text.substring(0, sel.baseOffset);
@@ -343,6 +370,33 @@ class _MessageInputState extends State<MessageInput> {
         }
       } else if (query == null) {
         _dismissed = null;
+        final word = EmojiPickerPrefs.suggestWithoutColon.value
+            ? wordBeforeCursor(value.text, sel.baseOffset)
+            : null;
+        if (word == null) {
+          _dismissedWordAt = null;
+          _wordPausedAt = null;
+          _wordTimer?.cancel();
+        } else if (word.start != _dismissedWordAt) {
+          _dismissedWordAt = null;
+          final showing = _wordMode && _suggestions.isNotEmpty;
+          if (showing || _wordPausedAt == word.start) {
+            next = matchWordEmoji(word.word, _customItems(room));
+            if (next.isNotEmpty) {
+              _queryStart = word.start;
+              emojiQuery = word.word;
+              wordMode = true;
+            }
+          } else {
+            _wordPausedAt = null;
+            _wordTimer?.cancel();
+            _wordTimer = Timer(_wordPause, () {
+              if (!mounted || !_focus.hasFocus) return;
+              _wordPausedAt = word.start;
+              _updateSuggestions();
+            });
+          }
+        }
       }
     }
     if (next.isEmpty &&
@@ -353,6 +407,7 @@ class _MessageInputState extends State<MessageInput> {
     }
     setState(() {
       _suggestions = next;
+      _wordMode = wordMode;
       if (emojiQuery != _emojiQuery) _emojiIndex = 0;
       _emojiQuery = emojiQuery;
       if (_emojiIndex >= next.length) _emojiIndex = 0;
@@ -396,12 +451,15 @@ class _MessageInputState extends State<MessageInput> {
     setState(() => _emojiIndex = (_emojiIndex + delta) % _suggestions.length);
   }
 
+  /// Every custom emoji usable in [room].
+  static List<PickerItem> _customItems(Room? room) => room == null
+      ? const <PickerItem>[]
+      : [for (final s in packSections(availablePacks(room))) ...s.items];
+
   /// Custom emoji first, then Unicode emoji, whose shortcode starts with
   /// [q] (or, failing that, contains it).
   static List<PickerItem> _match(String q, Room? room) {
-    final custom = room == null
-        ? const <PickerItem>[]
-        : [for (final s in packSections(availablePacks(room))) ...s.items];
+    final custom = _customItems(room);
     final unicode = [for (final s in unicodeSections()) ...s.items];
     String name(PickerItem i) => i.label.replaceAll(':', '').toLowerCase();
     final seen = <String>{};
@@ -542,7 +600,14 @@ class _MessageInputState extends State<MessageInput> {
 
   void _dismissSuggestions() {
     final value = _controller.value;
-    _dismissed = value.text.substring(_queryStart, value.selection.baseOffset);
+    if (_wordMode) {
+      _dismissedWordAt = _queryStart;
+    } else {
+      _dismissed = value.text.substring(
+        _queryStart,
+        value.selection.baseOffset,
+      );
+    }
     setState(() {
       _suggestions = const [];
       _mentions = const [];
@@ -559,6 +624,7 @@ class _MessageInputState extends State<MessageInput> {
 
   @override
   void dispose() {
+    _wordTimer?.cancel();
     _controller.removeListener(_updateSuggestions);
     _controller.removeListener(_updateEmpty);
     _focus.removeListener(_onFocusChange);
@@ -628,6 +694,12 @@ class _MessageInputState extends State<MessageInput> {
         const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
             _completeMention(_mentions[_mentionIndex]),
       },
+    } else if (_suggestions.isNotEmpty && _wordMode) ...{
+      // A plain word: only Tab inserts the highlighted emoji and Escape
+      // hides the row. Enter, Left and Right keep doing what they do.
+      const SingleActivator(LogicalKeyboardKey.tab): () =>
+          _complete(_suggestions[_emojiIndex]),
+      const SingleActivator(LogicalKeyboardKey.escape): _dismissSuggestions,
     } else if (_suggestions.isNotEmpty) ...{
       // Left/Right pick an emoji, Tab (and Enter on desktop) inserts it,
       // Escape closes the row.
@@ -652,7 +724,9 @@ class _MessageInputState extends State<MessageInput> {
         _mentions.isEmpty &&
         widget.onEditLast != null)
       const BoundShortcut(ShortcutAction.editLast): widget.onEditLast!,
-    if (!_touchFirst && _suggestions.isEmpty && _mentions.isEmpty) ...{
+    if (!_touchFirst &&
+        (_suggestions.isEmpty || _wordMode) &&
+        _mentions.isEmpty) ...{
       const SingleActivator(LogicalKeyboardKey.enter): widget.onSend,
       const SingleActivator(LogicalKeyboardKey.numpadEnter): widget.onSend,
       const SingleActivator(LogicalKeyboardKey.enter, shift: true): _newline,
@@ -783,6 +857,7 @@ class _MessageInputState extends State<MessageInput> {
                       child: _EmojiSuggestions(
                         items: _suggestions,
                         selected: _emojiIndex,
+                        tabHint: _wordMode && !_touchFirst,
                         client: widget.room?.client,
                         onPick: _complete,
                       ),
@@ -893,9 +968,14 @@ class _EmojiSuggestions extends StatefulWidget {
   final Client? client;
   final ValueChanged<PickerItem> onPick;
 
+  /// Shows "Tab" at the end of the row, for suggestions on a plain word,
+  /// where Tab is the only key that inserts.
+  final bool tabHint;
+
   const _EmojiSuggestions({
     required this.items,
     required this.selected,
+    this.tabHint = false,
     required this.client,
     required this.onPick,
   });
@@ -950,7 +1030,31 @@ class _EmojiSuggestionsState extends State<_EmojiSuggestions> {
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: c.selected)),
       ),
-      child: ListView.separated(
+      child: Row(
+        children: [
+          Expanded(child: _list(c, items, client)),
+          if (widget.tabHint)
+            Padding(
+              padding: const EdgeInsets.only(left: 4, right: 10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  border: Border.all(color: c.selected),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  'Tab',
+                  style: TextStyle(color: c.muted, fontSize: 11),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _list(DampColors c, List<PickerItem> items, Client? client) =>
+      ListView.separated(
         controller: _scroll,
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -998,9 +1102,7 @@ class _EmojiSuggestionsState extends State<_EmojiSuggestions> {
             ),
           );
         },
-      ),
-    );
-  }
+      );
 }
 
 /// A scrollable row of formatting buttons above the text.

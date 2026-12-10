@@ -15,6 +15,7 @@ import '../media/gif_picker.dart';
 import '../media/pending_attachments.dart';
 import '../media/room_media_page.dart';
 import '../messages/drafts.dart';
+import '../messages/jump_progress.dart';
 import '../messages/mark_unread.dart';
 import '../messages/message_editing.dart';
 import '../messages/message_list.dart';
@@ -170,6 +171,13 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
   /// True while scrolling to a message, so the scroll doesn't trigger
   /// loading newer messages.
   bool _jumping = false;
+
+  /// Bumped by each jump and by cancelling one, so a superseded jump
+  /// stops at its next step.
+  int _jumpGen = 0;
+
+  /// True while a jump fetches the message, shown as a pill over the chat.
+  bool _jumpLoading = false;
 
   /// True while the newest messages are scrolled out of view.
   bool _showJumpToLatest = false;
@@ -376,13 +384,16 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
 
   /// Loads the live timeline, or with [around] the messages around that
   /// event (a fragment, which fills in newer messages as you scroll down).
-  Future<void> _loadTimeline({String? around}) async {
+  /// [wanted] is checked once it loads: false drops it (a cancelled jump).
+  Future<void> _loadTimeline({String? around, bool Function()? wanted}) async {
     final t = await room.getTimeline(
       onUpdate: _refresh,
       onChange: (_) => _refresh(),
       eventContextId: around,
     );
-    if (!mounted) return t.cancelSubscriptions();
+    if (!mounted || (wanted != null && !wanted())) {
+      return t.cancelSubscriptions();
+    }
     _timeline?.cancelSubscriptions();
     setState(() => _timeline = t);
     _liveTimeline.value = t;
@@ -561,51 +572,86 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
   /// found by loading a little more history; older ones load the messages
   /// around them (`/context`) in place of the live timeline. Thread
   /// replies open their thread instead.
+  ///
+  /// While it fetches, a "Loading message…" pill shows over the chat with
+  /// a cancel button; a newer jump replaces an older one.
   Future<void> _jumpTo(String eventId) async {
+    final gen = ++_jumpGen;
     _jumping = true;
+    setState(() => _jumpLoading = true);
+    final messenger = ScaffoldMessenger.of(context);
     try {
-      await _jumpToInner(eventId);
+      await _jumpToInner(eventId, () => mounted && gen == _jumpGen);
+    } catch (e, s) {
+      Logs().w('Could not jump to $eventId', e, s);
+      if (mounted && gen == _jumpGen) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              "Couldn't load that message. Check your connection and "
+              'try again.',
+            ),
+          ),
+        );
+      }
     } finally {
-      _jumping = false;
+      if (mounted && gen == _jumpGen) {
+        _jumping = false;
+        setState(() => _jumpLoading = false);
+      }
     }
   }
 
-  Future<void> _jumpToInner(String eventId) async {
+  /// Stops the jump in progress; the chat stays where it is.
+  void _cancelJump() {
+    _jumpGen++;
+    _jumping = false;
+    setState(() => _jumpLoading = false);
+  }
+
+  Future<void> _jumpToInner(String eventId, bool Function() current) async {
     final t = _timeline;
     if (t == null) return;
     final messenger = ScaffoldMessenger.of(context);
+    void tell(String text) =>
+        messenger.showSnackBar(SnackBar(content: Text(text)));
+    bool loaded() =>
+        _timeline != null &&
+        _shownEvents(_timeline!).any((e) => e.eventId == eventId);
+    // Already on screen or in memory: no fetch needed.
     final event = await t.getEventById(eventId);
-    if (!mounted) return;
+    if (!current()) return;
     if (event == null) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text("That message couldn't be loaded.")),
+      tell(
+        "That message couldn't be found. It may have been deleted, or "
+        "it's from before you could see this room's history.",
       );
       return;
     }
     if (event.relationshipType == RelationshipTypes.thread) {
       final rootId = event.relationshipEventId;
       final root = rootId == null ? null : await t.getEventById(rootId);
-      if (root != null && mounted) _openThread(root);
+      if (!current()) return;
+      if (root != null) {
+        _openThread(root);
+      } else {
+        tell("Couldn't open the thread that message is in.");
+      }
       return;
     }
-    bool loaded() =>
-        _timeline != null &&
-        _shownEvents(_timeline!).any((e) => e.eventId == eventId);
     for (var i = 0; i < 3 && !loaded() && t.canRequestHistory; i++) {
       await t.requestHistory();
+      if (!current()) return;
     }
-    if (!loaded() && mounted) await _loadTimeline(around: eventId);
-    if (!mounted) return;
+    if (!loaded()) await _loadTimeline(around: eventId, wanted: current);
+    if (!current()) return;
     await WidgetsBinding.instance.endOfFrame;
-    if (!mounted) return;
+    if (!current()) return;
     if (!loaded() || !await _jumper.scrollTo(_scroll, eventId)) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text("Couldn't find that message in the timeline."),
-        ),
-      );
+      if (current()) tell("Couldn't find that message in the timeline.");
       return;
     }
+    if (!current()) return;
     _highlightTimer?.cancel();
     setState(() => _highlighted = eventId);
     _highlightTimer = Timer(const Duration(seconds: 2), () {
@@ -931,6 +977,17 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
                                 ),
                               );
                             },
+                          ),
+                        ),
+                        Positioned(
+                          top: 12,
+                          left: 0,
+                          right: 0,
+                          child: Center(
+                            child: JumpProgressPill(
+                              visible: _jumpLoading,
+                              onCancel: _cancelJump,
+                            ),
                           ),
                         ),
                         Positioned(

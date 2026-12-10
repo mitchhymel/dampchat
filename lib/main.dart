@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
 
 import 'app.dart';
 import 'desktop/close_to_tray.dart';
@@ -10,6 +11,8 @@ import 'notifications/notification_service.dart';
 import 'shortcuts/shortcut_bindings.dart';
 import 'theme/emoji_font.dart';
 import 'theme/theme_prefs.dart';
+import 'widgets/avatar_cache/avatar_disk_cache.dart';
+import 'widgets/mxc_avatar.dart';
 
 // Uncaught errors anywhere in the app are recorded for Settings >
 // Diagnostics (lib/diagnostics/app_log.dart).
@@ -38,6 +41,12 @@ Future<void> _main(List<String> args) async {
   );
   await notifications.start(background: background);
   if (background) return;
+
+  // Avatar thumbnails saved on disk, so icons show on the first frame.
+  await AvatarDiskCache.load();
+  client.onLoginStateChanged.stream.listen((state) {
+    if (state == LoginState.loggedOut) unawaited(MxcAvatar.forgetAll());
+  });
 
   // Read the saved theme first so the app doesn't flash the default one.
   await ThemePrefs.load();

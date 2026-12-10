@@ -65,6 +65,10 @@ rooms.
   optional list of a space's **threads** alongside its rooms. Each row
   previews the latest message, or the latest reaction ("Sam reacted 👍 to
   "see you there"", custom emoji shown as their image).
+- **Avatars show instantly** after the app starts: small room and people
+  avatar thumbnails are saved on the device (capped at 16 MB, least
+  recently shown dropped first, deleted on sign-out; not on web, where the
+  browser caches them).
 - **Resizable, collapsible sidebar** on desktop and tablets: drag the edge
   between the room list and the chat to resize it (double-click resets),
   or collapse it to a rail of room avatars with unread badges and name
@@ -235,6 +239,11 @@ rooms.
   an emoji; Unicode ones are sent as the emoji character. Double-tap a message to react with your chosen
   reaction (see Message gestures). Emoji uploaded as GIFs play on repeat in messages, reaction chips
   and the picker (Settings > Media > Play animated emoji turns that off).
+- **Emoji suggestions without a colon**: pause on a word of 3+ letters
+  that starts an emoji name ("pizz", "thumb", a custom emoji's name) and the
+  same suggestion row shows; tap one or press Tab. Enter still sends and the
+  arrow keys still move the cursor, and everyday words like "the" or "for"
+  stay quiet. Turn it off in Settings > Reactions > Emoji suggestions.
 - **Big emoji**: a message of only emoji (up to 10, Unicode or custom) shows
   them large, like a sticker, with no card around them.
 - **Emoji picker size**: Settings > Reactions sets how many custom emoji and
