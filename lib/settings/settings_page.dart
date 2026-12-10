@@ -23,6 +23,7 @@ import 'reaction_settings.dart';
 import 'setting_anchor.dart';
 import 'settings_registry.dart';
 import 'settings_search.dart';
+import 'startup_settings.dart';
 import '../widgets/hover_ink.dart';
 
 /// One entry in the settings sidebar. Add new parts of Settings here: each
@@ -66,6 +67,12 @@ final settingsSections = <SettingsSection>[
     title: 'Appearance',
     icon: Icons.palette_outlined,
     builder: (client) => AppearanceSettings(client: client),
+  ),
+  SettingsSection(
+    id: 'startup',
+    title: 'Startup',
+    icon: Icons.rocket_launch_outlined,
+    builder: (client) => StartupSettings(client: client),
   ),
   SettingsSection(
     id: 'reactions',

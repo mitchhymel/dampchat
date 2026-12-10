@@ -76,10 +76,11 @@ rooms.
   rail's space menu also holds search, the inbox, space settings and the threads
   toggle. Width and
   collapsed state are remembered per device.
-- **Picks up where you left off**: the app reopens the space you last had
-  selected and, on wide windows, the room you last had open in it.
-  Switching spaces lands on the last room you used there. Phones open to
-  the room list.
+- **Picks up where you left off**: the app reopens the space and room you
+  had open when you closed it, on phones too (a phone that was on the room
+  list opens to the list). Wide windows also reopen the space's last room.
+  Switching spaces lands on the last room you used there. Settings >
+  Startup can instead always open Home or a space you pick.
 - **Room actions** (long-press or right-click): favourite, mark as read or
   unread, notification level, invite people, room settings, accept or
   decline invites (or decline and ignore the sender), leave.
@@ -459,7 +460,8 @@ All in Settings > Appearance, saved on the device unless noted:
 - While the app is running, Windows, Linux and web show notifications from
   sync.
 - **Clicking a notification opens its room**, or its thread when the
-  newest message is a thread reply. On Windows and Linux it also brings the
+  newest message is a thread reply, inside the space that room belongs to
+  (it wins over Settings > Startup). On Windows and Linux it also brings the
   window to the front (restoring it if minimized). On Windows a
   notification still in Notification Center after you closed the app
   starts the app and opens the room.
