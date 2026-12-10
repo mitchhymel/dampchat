@@ -151,6 +151,78 @@ Future<String?> sendMarkdownEdit(
       ? MessageTypes.Notice
       : MessageTypes.Text;
   final newContent = formattedContent(room, text, msgtype: msgtype);
+  return _sendEdit(room, original, newContent, previous: previous);
+}
+
+/// Sends an edit of [original] (one of the user's own image, video, audio
+/// or file messages) that changes its caption to [caption], or removes it
+/// when [caption] is empty. Per the spec (v1.10 media captions), the
+/// replacement carries the whole media content (url or encrypted file,
+/// info, filename) with `body` as the caption, or the filename when there's
+/// no caption. Messages sent before captions existed have no `filename`;
+/// their `body` (the file's name) becomes it.
+Future<String?> sendCaptionEdit(
+  Room room,
+  Event original,
+  String caption, {
+  Event? previous,
+}) {
+  final newContent = captionEditContent(
+    room,
+    (previous ?? original).content,
+    original.messageType,
+    caption,
+  );
+  return _sendEdit(room, original, newContent, previous: previous);
+}
+
+/// The `m.new_content` of a caption edit: the media message [before] (its
+/// content as last shown) with [caption] as its caption, or none when
+/// [caption] is empty.
+Map<String, Object?> captionEditContent(
+  Room room,
+  Map<String, Object?> before,
+  String msgtype,
+  String caption,
+) {
+  const dropped = {
+    'body',
+    'format',
+    'formatted_body',
+    'm.mentions',
+    'm.relates_to',
+    'm.new_content',
+  };
+  final oldFilename = before.tryGet<String>('filename');
+  final oldBody = before.tryGet<String>('body');
+  final filename = oldFilename != null && oldFilename.isNotEmpty
+      ? oldFilename
+      : oldBody != null && oldBody.trim().isNotEmpty
+      ? oldBody
+      : 'file';
+  final media = <String, Object?>{
+    for (final e in before.entries)
+      if (!dropped.contains(e.key)) e.key: e.value,
+    'filename': filename,
+    'msgtype': msgtype,
+  };
+  if (caption.isEmpty) return {...media, 'body': filename};
+  return {
+    ...media,
+    ...formattedContent(room, caption),
+    // formattedContent's msgtype is m.text; keep the media's.
+    'msgtype': msgtype,
+  };
+}
+
+/// Sends [newContent] as a replacement of [original], with a `* ` fallback
+/// and only the newly mentioned people in the outer `m.mentions`.
+Future<String?> _sendEdit(
+  Room room,
+  Event original,
+  Map<String, Object?> newContent, {
+  Event? previous,
+}) {
   final mentions = newContent['m.mentions'] as Map<String, Object>?;
   final before = (previous ?? original).content.tryGetMap<String, Object?>(
     'm.mentions',
@@ -163,7 +235,9 @@ Future<String?> sendMarkdownEdit(
   final newRoom = mentions?['room'] == true && before?['room'] != true;
   final html = newContent['formatted_body'] as String?;
   return room.sendEvent({
-    'msgtype': msgtype,
+    // For media the fallback is the whole media message with the new
+    // caption, so clients that don't show edits still have the file.
+    ...newContent,
     'body': '* ${newContent['body']}',
     if (html != null) ...{
       'format': 'org.matrix.custom.html',
