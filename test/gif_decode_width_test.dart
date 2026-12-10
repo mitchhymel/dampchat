@@ -9,17 +9,27 @@ void main() {
       GifFile(Uri.parse('https://example.com/a.webp'), w, h, 0);
 
   test('wide GIF decodes so its height covers the cell', () {
-    expect(gifDecodeWidth(f(498, 280), 200), 356);
+    expect(gifDecodeWidth(f(498, 280), const Size(200, 200)), 356);
   });
 
   test('tall GIF decodes to the cell width', () {
-    expect(gifDecodeWidth(f(300, 600), 150), 150);
+    expect(gifDecodeWidth(f(300, 600), const Size(150, 150)), 150);
   });
 
   test('already small or unknown size is left alone', () {
-    expect(gifDecodeWidth(f(200, 150), 300), isNull);
-    expect(gifDecodeWidth(f(0, 0), 300), isNull);
-    expect(gifDecodeWidth(f(400, 400), 0), isNull);
+    expect(gifDecodeWidth(f(200, 150), const Size(300, 300)), isNull);
+    expect(gifDecodeWidth(f(0, 0), const Size(300, 300)), isNull);
+    expect(gifDecodeWidth(f(400, 400), Size.zero), isNull);
+  });
+
+  test('masonry puts each GIF in the shortest column', () {
+    final m = gifMasonry([1, 2, 1, 0.25], 206, columns: 2, gap: 6);
+    expect(m.cells[0], const Rect.fromLTWH(0, 0, 100, 100));
+    expect(m.cells[1], const Rect.fromLTWH(106, 0, 100, 50));
+    expect(m.cells[2], const Rect.fromLTWH(106, 56, 100, 100));
+    // 1:4 is clamped to 1:2.
+    expect(m.cells[3], const Rect.fromLTWH(0, 106, 100, 200));
+    expect(m.height, 306);
   });
 
   testWidgets('hover-only cell shows the still until hovered', (t) async {

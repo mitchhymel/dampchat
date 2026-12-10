@@ -61,9 +61,13 @@ class _PlayerCell extends StatelessWidget {
 /// --dart-define=GIF_STRESS_HOVER=N: cells animate only when "hovered", and
 /// every Nth cell counts as hovered (N=0: none, as the picker on Windows
 /// with the mouse outside it). Unset: every cell animates (the old picker).
-/// --dart-define=GIF_STRESS_CELL=240: widest cell (150 = the picker today);
-/// 240 gives 2 columns, about 4-6 GIFs on screen like Discord's picker.
-const _cell = int.fromEnvironment('GIF_STRESS_CELL', defaultValue: 150);
+/// --dart-define=GIF_STRESS_OLD_CELL=150: square cell size of the old grid
+/// (GIF_STRESS_OLD_GRID=true), 150 as the picker had.
+const _cell = int.fromEnvironment('GIF_STRESS_OLD_CELL', defaultValue: 150);
+
+/// --dart-define=GIF_STRESS_COLUMN=260: widest column of the new grid (the
+/// picker's default); 160 gives 3 columns in the 480 px harness.
+const _column = int.fromEnvironment('GIF_STRESS_COLUMN', defaultValue: 260);
 
 const _hoverEvery = int.fromEnvironment('GIF_STRESS_HOVER', defaultValue: -1);
 
@@ -185,8 +189,8 @@ class _StressState extends State<_Stress> {
                   )
                 : GifGrid(
                     controller: _scroll,
-                    maxCellExtent: _cell.toDouble(),
-                    itemCount: _gifs.length,
+                    maxColumnWidth: _column.toDouble(),
+                    aspects: [for (final g in _gifs) g.preview.aspect],
                     itemBuilder: (context, i) => _cellFor(_gifs[i], i),
                   ),
           ),
