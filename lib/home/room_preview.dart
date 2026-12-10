@@ -2,17 +2,43 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../messages/polls.dart';
+import 'reaction_preview.dart';
 
 /// One-line summary of a room's latest event for the room list, e.g.
-/// "Sam: see you there" or "You sent an image". [sender] is set when the
-/// text is a message prefixed with who sent it ("Sam", "You"), so the room
-/// list can show the name in bold.
-typedef RoomPreview = ({String? sender, String text});
+/// "Sam: see you there", "You sent an image" or "Sam reacted 👍 to
+/// "see you there"". [sender] is set when the text is prefixed with who
+/// sent it ("Sam", "You"), so the room list can show the name in bold.
+class RoomPreview {
+  final String? sender;
+
+  /// The text after the sender, or all of it when [emoteMxc] is null.
+  final String text;
+
+  /// A custom emoji reaction, shown as a small image between [text] and
+  /// [after].
+  final String? emoteMxc;
+
+  /// Words for [emoteMxc] (":party:"), for tooltips and copying.
+  final String? emoteAlt;
+  final String after;
+
+  /// "Sam: hi" for messages, "Sam reacted …" for reactions.
+  final bool colon;
+
+  const RoomPreview({
+    this.sender,
+    required this.text,
+    this.emoteMxc,
+    this.emoteAlt,
+    this.after = '',
+    this.colon = true,
+  });
+}
 
 /// Summary of a room's latest event for the room list. Encrypted events
 /// show their text once they're decrypted, and a lock note until then.
 RoomPreview roomPreview(Room room) {
-  RoomPreview plain(String text) => (sender: null, text: text);
+  RoomPreview plain(String text) => RoomPreview(text: text);
   if (room.membership == Membership.invite) {
     final invite = room.getState(EventTypes.RoomMember, room.client.userID!);
     final senderId = invite?.senderId;
@@ -25,14 +51,15 @@ RoomPreview roomPreview(Room room) {
   if (event.type == EventTypes.Encrypted) {
     return plain('Encrypted message');
   }
+  if (event.type == EventTypes.Reaction) return reactionPreview(room, event);
   if (event.redacted) return plain('Message deleted');
   if (isPollStart(event)) {
     final text = pollSnippet(event);
     if (event.senderId == room.client.userID) {
-      return (sender: 'You', text: text);
+      return RoomPreview(sender: 'You', text: text);
     }
     if (room.isDirectChat) return plain(text);
-    return (
+    return RoomPreview(
       sender: event.senderFromMemoryOrFallback.calcDisplayname(),
       text: text,
     );
@@ -51,11 +78,11 @@ RoomPreview roomPreview(Room room) {
       return plain(oneLine);
     }
     if (event.senderId == room.client.userID) {
-      return (sender: 'You', text: oneLine);
+      return RoomPreview(sender: 'You', text: oneLine);
     }
     if (room.isDirectChat) return plain(oneLine);
     final sender = event.senderFromMemoryOrFallback.calcDisplayname();
-    return (sender: sender, text: oneLine);
+    return RoomPreview(sender: sender, text: oneLine);
   } catch (_) {
     return plain(event.body);
   }

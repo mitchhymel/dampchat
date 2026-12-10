@@ -4,6 +4,7 @@ import 'package:matrix/matrix.dart';
 import '../presence/presence.dart';
 
 import '../calls/rtc_membership.dart';
+import '../formatting/formatted_body.dart';
 import '../inbox/inbox_page.dart';
 import '../messages/drafts.dart';
 import '../profile/own_profile.dart';
@@ -13,6 +14,7 @@ import '../settings/appearance_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/hover_ink.dart';
 import '../widgets/mxc_avatar.dart';
+import 'reaction_preview.dart';
 import 'room_actions_sheet.dart';
 import 'room_preview.dart';
 import 'space_picker.dart';
@@ -402,7 +404,6 @@ class _RoomTileState extends State<RoomTile> {
         : c.accent;
 
     final compact = widget.compact;
-    final preview = roomPreview(room);
     final drafts = DraftStore.of(room.client);
     final previewStyle = TextStyle(
       color: unread ? c.text : c.muted,
@@ -501,7 +502,10 @@ class _RoomTileState extends State<RoomTile> {
                           children: [
                             Expanded(
                               child: ListenableBuilder(
-                                listenable: drafts,
+                                listenable: Listenable.merge([
+                                  drafts,
+                                  ReactionPreviews.of(room.client),
+                                ]),
                                 builder: (context, _) {
                                   // The open room's composer already shows
                                   // its draft.
@@ -516,17 +520,37 @@ class _RoomTileState extends State<RoomTile> {
                                       ),
                                     );
                                   }
+                                  final preview = roomPreview(room);
+                                  final emote = preview.emoteMxc;
                                   return Text.rich(
                                     TextSpan(
                                       children: [
                                         if (preview.sender != null)
                                           TextSpan(
-                                            text: '${preview.sender}: ',
+                                            text: preview.colon
+                                                ? '${preview.sender}: '
+                                                : '${preview.sender} ',
                                             style: const TextStyle(
                                               fontWeight: FontWeight.w700,
                                             ),
                                           ),
                                         TextSpan(text: preview.text),
+                                        if (emote != null)
+                                          WidgetSpan(
+                                            alignment:
+                                                PlaceholderAlignment.middle,
+                                            child: Tooltip(
+                                              message: preview.emoteAlt ?? '',
+                                              child: InlineMxcImage(
+                                                client: room.client,
+                                                mxc: Uri.parse(emote),
+                                                height: compact ? 18 : 20,
+                                                alt: preview.emoteAlt ?? '',
+                                              ),
+                                            ),
+                                          ),
+                                        if (preview.after.isNotEmpty)
+                                          TextSpan(text: preview.after),
                                       ],
                                     ),
                                     maxLines: 1,

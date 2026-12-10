@@ -216,7 +216,10 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     _scroll.addListener(_maybeLoadHistory);
     _scroll.addListener(_updateJumpToLatest);
     _scroll.addListener(_maybeLoadFuture);
-    if (room.isUnread || room.hasNewMessages) _unreadMarker = room.fullyRead;
+    // A reaction alone (now the room list's latest event) isn't news.
+    final newMessages =
+        room.hasNewMessages && room.lastEvent?.type != EventTypes.Reaction;
+    if (room.isUnread || newMessages) _unreadMarker = room.fullyRead;
     if (room.membership != Membership.invite) _openTimeline();
     widget.keys?._attach(this);
     _restoreDraft();
