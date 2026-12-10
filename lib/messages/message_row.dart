@@ -10,6 +10,7 @@ import 'package:matrix/matrix.dart';
 import 'polls.dart';
 
 import '../emotes/big_emoji.dart';
+import '../inbox/saved_messages.dart';
 import '../encryption/encryption_page.dart';
 import '../formatting/formatted_body.dart';
 import '../formatting/links.dart';
@@ -176,6 +177,7 @@ class _MessageRowState extends State<MessageRow>
 
   @override
   void dispose() {
+    if (hoveredMessage.value == widget.event) hoveredMessage.value = null;
     _pendingDouble?.cancel();
     _swipe?.dispose();
     super.dispose();
@@ -230,6 +232,8 @@ class _MessageRowState extends State<MessageRow>
             room.canSendDefaultMessages;
       case GestureActionKind.edit:
         return scope.canEdit(event);
+      case GestureActionKind.save:
+        return canSaveForLater(event);
     }
   }
 
@@ -259,6 +263,8 @@ class _MessageRowState extends State<MessageRow>
         scope.onEdit!(event);
       case GestureActionKind.menu:
         _openActions();
+      case GestureActionKind.save:
+        toggleSavedForLater(context, event);
     }
   }
 
@@ -340,6 +346,7 @@ class _MessageRowState extends State<MessageRow>
     GestureActionKind.thread => Icon(Icons.forum_outlined, color: color),
     GestureActionKind.edit => Icon(Icons.edit_outlined, color: color),
     GestureActionKind.menu => Icon(Icons.more_horiz, color: color),
+    GestureActionKind.save => Icon(Icons.bookmark_border, color: color),
     GestureActionKind.off => const SizedBox.shrink(),
   };
 
@@ -652,6 +659,7 @@ class _MessageRowState extends State<MessageRow>
 
     // Pinned / edited / failed markers after the text.
     final trailing = <Widget>[
+      _SavedMarker(event: event),
       if (pinned && !widget.showHeader)
         Tooltip(
           message: 'Pinned',
@@ -922,8 +930,16 @@ class _MessageRowState extends State<MessageRow>
       onTap: (context, userId) => scope.showUser(context, event.room, userId),
       child: _swipeable(
         MouseRegion(
-          onEnter: (_) => setState(() => _hover = true),
-          onExit: (_) => setState(() => _hover = false),
+          onEnter: (_) {
+            hoveredMessage.value = widget.event;
+            setState(() => _hover = true);
+          },
+          onExit: (_) {
+            if (hoveredMessage.value == widget.event) {
+              hoveredMessage.value = null;
+            }
+            setState(() => _hover = false);
+          },
           child: Listener(
             // Right-click opens the same actions as a long press.
             onPointerDown: (e) {
@@ -1157,6 +1173,35 @@ String _editedTime(BuildContext context, DateTime time) {
   return '${local.formatShortMonthDay(time)} at $t';
 }
 
+/// A bookmark after a message the user saved for later.
+class _SavedMarker extends StatelessWidget {
+  final Event event;
+
+  const _SavedMarker({required this.event});
+
+  @override
+  Widget build(BuildContext context) {
+    final saved = SavedMessages.of(event.room.client);
+    return ListenableBuilder(
+      listenable: saved,
+      builder: (context, _) {
+        if (!saved.isSaved(event.eventId)) return const SizedBox.shrink();
+        return Tooltip(
+          message: 'Saved for later',
+          child: Padding(
+            padding: const EdgeInsets.only(left: 4, top: 2),
+            child: Icon(
+              Icons.bookmark,
+              size: 14,
+              color: DampColors.of(context).accent,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// Quick actions shown beside a hovered message (see _toolbarOverlay).
 class _HoverToolbar extends StatelessWidget {
   final Event event;
@@ -1210,6 +1255,22 @@ class _HoverToolbar extends StatelessWidget {
               'Reply in thread',
               Icons.forum_outlined,
               () => scope.onOpenThread!(event),
+            ),
+          if (canSaveForLater(event))
+            ListenableBuilder(
+              listenable: SavedMessages.of(room.client),
+              builder: (context, _) {
+                final saved = SavedMessages.of(room.client)
+                    .isSaved(event.eventId);
+                return IconButton(
+                  tooltip: saved ? 'Remove from saved' : 'Save for later',
+                  visualDensity: VisualDensity.compact,
+                  iconSize: 19,
+                  color: saved ? c.accent : c.muted,
+                  onPressed: () => toggleSavedForLater(context, event),
+                  icon: Icon(saved ? Icons.bookmark : Icons.bookmark_border),
+                );
+              },
             ),
           button('More', Icons.more_horiz, onMore),
         ],

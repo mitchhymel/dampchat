@@ -12,6 +12,7 @@ import '../encryption/encryption_banner.dart';
 import '../encryption/encryption_page.dart';
 import '../inbox/inbox.dart';
 import '../inbox/inbox_page.dart';
+import '../inbox/saved_messages.dart';
 import '../notifications/notification_actions.dart';
 import '../notifications/notification_service.dart';
 import '../pages/room_page.dart';
@@ -422,27 +423,43 @@ class _HomePageState extends State<HomePage> {
       _togglePanel(_PanelKind.inbox);
       return;
     }
-    final item = await openInbox(context, client);
-    if (item != null && mounted) _openInboxItem(item);
+    final target = await openInbox(context, client);
+    if (target != null && mounted) _openInboxTarget(target);
   }
 
-  /// Opens an inbox message: its thread, or its room scrolled to it.
-  Future<void> _openInboxItem(InboxItem item) async {
-    final rootId = item.threadRootId;
-    if (rootId == null) {
-      _openRoomById(item.room.id, eventId: item.eventId);
+  /// Opens the inbox on [tab]. Pressed again while that list shows, it
+  /// closes the panel.
+  void _openInboxTab(InboxTab tab) {
+    final showing = _panelsInline && _showing(_PanelKind.inbox);
+    if (showing && InboxPage.tab.value != tab) {
+      InboxPage.tab.value = tab;
+      return;
+    }
+    InboxPage.tab.value = tab;
+    _openInbox();
+  }
+
+  /// Opens an inbox or saved message: its thread, or its room scrolled to
+  /// it.
+  Future<void> _openInboxTarget(InboxTarget target) async {
+    final rootId = target.threadRootId;
+    final room = client.getRoomById(target.roomId);
+    if (rootId == null || room == null) {
+      _openRoomById(target.roomId, eventId: target.eventId);
       return;
     }
     Event? root;
     try {
-      root = await item.room.getEventById(rootId);
+      root = await room.getEventById(rootId);
     } catch (e) {
       debugPrint('Could not load thread root $rootId: $e');
     }
     if (!mounted) return;
     _openRoomById(
-      item.room.id,
-      jump: root == null ? JumpRequest(item.eventId) : JumpRequest.thread(root),
+      target.roomId,
+      jump: root == null
+          ? JumpRequest(target.eventId)
+          : JumpRequest.thread(root),
     );
   }
 
@@ -520,7 +537,17 @@ class _HomePageState extends State<HomePage> {
     ShortcutAction.previousUnread: () => _stepRoom(-1, unreadOnly: true),
     ShortcutAction.nextUnread: () => _stepRoom(1, unreadOnly: true),
     ShortcutAction.inbox: () {
-      _openInbox();
+      _openInboxTab(InboxTab.activity);
+      return true;
+    },
+    ShortcutAction.savedMessages: () {
+      _openInboxTab(InboxTab.saved);
+      return true;
+    },
+    ShortcutAction.saveMessage: () {
+      final event = hoveredMessage.value;
+      if (event == null || !canSaveForLater(event)) return false;
+      toggleSavedForLater(context, event);
       return true;
     },
     ShortcutAction.toggleSidebar: () {
@@ -899,7 +926,7 @@ class _HomePageState extends State<HomePage> {
     _PanelKind.search => _searchPanel(),
     _PanelKind.inbox => InboxPage(
       client: client,
-      onOpen: _openInboxItem,
+      onOpen: _openInboxTarget,
       onClose: _closePanels,
     ),
     _PanelKind.room => panel.room!.child,

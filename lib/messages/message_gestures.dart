@@ -53,7 +53,8 @@ enum GestureActionKind {
   reply('reply', 'Reply'),
   thread('thread', 'Reply in thread'),
   edit('edit', 'Edit (own messages)'),
-  menu('menu', 'Open message menu');
+  menu('menu', 'Open message menu'),
+  save('save', 'Save for later');
 
   final String id;
   final String label;

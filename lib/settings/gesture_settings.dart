@@ -138,6 +138,7 @@ class _GestureSettingsState extends State<GestureSettings> {
     GestureActionKind.thread => Icons.forum_outlined,
     GestureActionKind.edit => Icons.edit_outlined,
     GestureActionKind.menu => Icons.more_horiz,
+    GestureActionKind.save => Icons.bookmark_border,
   };
 
   Widget _tile(MessageGesture g) {
