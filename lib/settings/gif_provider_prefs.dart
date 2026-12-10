@@ -5,6 +5,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../media/gif_search.dart';
 
+/// Whether a picker full of animating GIFs can crash the graphics driver
+/// here: on Windows it crashed the NVIDIA Direct3D driver (reproduced on
+/// 32.0.16.2147, with Impeller and Skia, WebP and GIF, Image and GifPlayer;
+/// still frames never did). So there the picker plays only the GIF under
+/// the mouse unless [GifProviderPrefs.playAllInPicker] is on.
+bool get gifPickerRiskyPlatform =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
 /// Which service the GIF picker searches, and the user's own GIPHY API key.
 ///
 /// Both are kept on this device only: the choice in SharedPreferences, the
@@ -18,6 +26,7 @@ class GifProviderPrefs {
 
   static const _providerKey = 'gif.provider';
   static const _giphyKeyKey = 'gif.giphy_api_key';
+  static const _playAllKey = 'gif.play_all_in_picker';
 
   static const _storage = FlutterSecureStorage();
 
@@ -25,6 +34,11 @@ class GifProviderPrefs {
 
   /// The GIPHY API key, or '' when none is set.
   final giphyKey = ValueNotifier<String>('');
+
+  /// Windows: play every GIF in the picker, not just the one under the
+  /// mouse, even though that can crash some graphics drivers. Off by
+  /// default; see [gifPickerRiskyPlatform].
+  final playAllInPicker = ValueNotifier<bool>(false);
 
   Future<void>? _loaded;
 
@@ -35,6 +49,7 @@ class GifProviderPrefs {
     try {
       final prefs = await SharedPreferences.getInstance();
       provider.value = GifProviderId.fromName(prefs.getString(_providerKey));
+      playAllInPicker.value = prefs.getBool(_playAllKey) ?? false;
     } catch (e) {
       Logs().w('Reading the GIF provider failed', e);
     }
@@ -53,6 +68,12 @@ class GifProviderPrefs {
     provider.value = id;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_providerKey, id.name);
+  }
+
+  Future<void> setPlayAllInPicker(bool on) async {
+    playAllInPicker.value = on;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_playAllKey, on);
   }
 
   /// Saves [key] (trimmed); an empty key removes it.

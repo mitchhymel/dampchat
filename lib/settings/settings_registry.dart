@@ -1,3 +1,4 @@
+
 import 'package:flutter/foundation.dart';
 
 import '../calls/call_prefs.dart';
@@ -9,6 +10,7 @@ import '../notifications/taskbar_badge.dart';
 import '../shortcuts/shortcut_bindings.dart';
 import '../updates/app_updater.dart';
 import '../updates/linux_desktop_entry.dart';
+import 'gif_provider_prefs.dart';
 
 /// One thing Settings search can find.
 ///
@@ -545,6 +547,25 @@ final List<SettingEntry> settingEntries = [
 
   // ── Gestures ──
   const SettingEntry(
+    id: 'startup.open-to',
+    section: 'startup',
+    title: 'Open dampchat to',
+    description: 'Where you left off, Home, or a space you pick',
+    keywords: [
+      'startup',
+      'launch',
+      'open',
+      'default space',
+      'home',
+      'restore',
+      'remember',
+      'last room',
+      'last space',
+      'resume',
+      'start',
+    ],
+  ),
+  const SettingEntry(
     id: 'gestures.double-tap',
     section: 'gestures',
     title: 'Double tap',
@@ -761,6 +782,25 @@ final List<SettingEntry> settingEntries = [
       'picker',
       'source',
     ],
+  ),
+  SettingEntry(
+    id: 'media.gif-picker-play-all',
+    section: 'media',
+    title: 'Play all GIFs in the picker',
+    group: 'GIF search',
+    description: 'Animate every GIF in the picker, not just the hovered one',
+    keywords: const [
+      'gif',
+      'picker',
+      'animate',
+      'animation',
+      'play',
+      'autoplay',
+      'hover',
+      'still',
+      'crash',
+    ],
+    available: () => gifPickerRiskyPlatform,
   ),
   const SettingEntry(
     id: 'media.giphy-key',

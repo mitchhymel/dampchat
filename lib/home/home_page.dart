@@ -34,6 +34,7 @@ import 'sidebar_prefs.dart';
 import 'sidebar_resize_handle.dart';
 import 'invites.dart';
 import 'spaces.dart';
+import 'startup_prefs.dart';
 
 /// Below this width the rail and room list move into a drawer.
 const _narrowWidth = 700.0;
@@ -134,13 +135,36 @@ class _HomePageState extends State<HomePage> {
   String get _lastSpaceKey => 'home.lastSpace.${client.userID}';
   String get _lastRoomsKey => 'home.lastRooms.${client.userID}';
 
-  /// Reopens the space the user had selected last time and, on wide
-  /// layouts, the room they last had open in it. Phones stay on the list.
+  /// The room on screen when the app last closed (any layout), so phones
+  /// reopen it too. Missing when the room list was showing.
+  String get _openRoomKey => 'home.openRoom.${client.userID}';
+
+  /// Set once the launch restore is done; until then the open room isn't
+  /// saved, so the empty first frames don't wipe the one to restore.
+  bool _restoreDone = false;
+  String? _savedOpenRoom;
+
   Future<void> _restoreLastSpace() async {
+    try {
+      await _restore();
+    } finally {
+      _restoreDone = true;
+      if (mounted) _saveOpenRoom(_roomId);
+    }
+  }
+
+  /// Opens what Settings › Startup asks for: by default the space and
+  /// room open when the app last closed (wide layouts fall back to the
+  /// space's last room); or a fixed space. A notification tap or anything
+  /// the user opens first wins.
+  Future<void> _restore() async {
     final store = SharedPreferencesAsync();
     String? spaceId;
+    String? openRoom;
+    final choice = await StartupPrefs.load(client);
     try {
       spaceId = await store.getString(_lastSpaceKey);
+      openRoom = _savedOpenRoom = await store.getString(_openRoomKey);
       final saved = await store.getString(_lastRoomsKey);
       if (saved != null) {
         final map = jsonDecode(saved) as Map<String, dynamic>;
@@ -155,6 +179,10 @@ class _HomePageState extends State<HomePage> {
       }
     } catch (e) {
       debugPrint('Could not read last space/room: $e');
+    }
+    if (choice is StartInSpace) {
+      spaceId = choice.spaceId;
+      openRoom = null;
     }
     if (!mounted || _spaceId != null || _roomId != null) return;
 
@@ -174,7 +202,9 @@ class _HomePageState extends State<HomePage> {
       if (spaceId != null) setState(() => _spaceId = spaceId);
     }
 
-    final roomId = _lastRoom[spaceId];
+    // Phones only reopen a room that was on screen; wide layouts also
+    // show the space's last room, as switching spaces does.
+    final roomId = openRoom ?? (_listBesideChat ? _lastRoom[spaceId] : null);
     if (roomId == null) return;
     bool joined() => client.getRoomById(roomId)?.membership == Membership.join;
     if (!joined()) {
@@ -184,14 +214,27 @@ class _HomePageState extends State<HomePage> {
             .timeout(const Duration(seconds: 15));
       } catch (_) {
         // Left or gone: forget it and keep showing the list.
-        _setLastRoom(spaceId, null);
+        if (_lastRoom[spaceId] == roomId) _setLastRoom(spaceId, null);
         return;
       }
     }
     // Only if the user hasn't picked something meanwhile.
     if (!mounted || _spaceId != spaceId || _roomId != null) return;
-    if (!_listBesideChat) return;
-    setState(() => _roomId = roomId);
+    setState(() {
+      _roomId = roomId;
+      _setLastRoom(spaceId, roomId);
+    });
+  }
+
+  /// Saves the room on screen for the next launch.
+  void _saveOpenRoom(String? roomId) {
+    if (!_restoreDone || roomId == _savedOpenRoom) return;
+    _savedOpenRoom = roomId;
+    final store = SharedPreferencesAsync();
+    (roomId == null
+            ? store.remove(_openRoomKey)
+            : store.setString(_openRoomKey, roomId))
+        .catchError((Object e) => debugPrint('Could not save open room: $e'));
   }
 
   /// The room list shows beside the chat: a wide window, or a foldable
@@ -469,9 +512,23 @@ class _HomePageState extends State<HomePage> {
   /// is a thread reply, otherwise its room.
   Future<void> _openNotification(NotificationPayload payload) async {
     _notifications.pendingOpen = null;
-    final room = client.getRoomById(payload.roomId);
+    var room = client.getRoomById(payload.roomId);
+    if (room == null) {
+      // Started by the tap: a room joined since the last sync isn't loaded
+      // yet. Wait for it rather than dropping the tap.
+      try {
+        await client.onSync.stream
+            .firstWhere((_) => client.getRoomById(payload.roomId) != null)
+            .timeout(const Duration(seconds: 30));
+      } catch (_) {
+        debugPrint('Notification room ${payload.roomId} never appeared');
+        return;
+      }
+      if (!mounted) return;
+      room = client.getRoomById(payload.roomId)!;
+    }
     final rootId = payload.threadRootId;
-    if (room == null || rootId == null) {
+    if (rootId == null) {
       _openRoomById(payload.roomId);
       return;
     }
@@ -494,13 +551,14 @@ class _HomePageState extends State<HomePage> {
     if (room == null || !mounted) return;
     // Pop settings or a viewer that might be on top.
     Navigator.of(context).popUntil((route) => route.isFirst);
-    final space = _spaceId == null ? null : client.getRoomById(_spaceId!);
-    final inSpace =
-        space != null && space.spaceChildren.any((c) => c.roomId == roomId);
+    // Show the room inside a space that lists it, not on Home where it
+    // isn't listed (Back would land on the wrong list).
+    final spaceId = _spaceFor(roomId);
+    if (spaceId != _spaceId) _rememberSpace(spaceId);
     setState(() {
-      if (!inSpace) _spaceId = null;
+      _spaceId = spaceId;
       _roomId = roomId;
-      _setLastRoom(_spaceId, roomId);
+      _setLastRoom(spaceId, roomId);
       jump ??= eventId == null ? null : JumpRequest(eventId);
       if (jump != null) {
         _jump = jump;
@@ -699,26 +757,35 @@ class _HomePageState extends State<HomePage> {
   /// it isn't on the list shown now (Home first, then the spaces).
   void _goToRoom(String roomId) {
     if (client.getRoomById(roomId) == null) return;
-    bool listed(Room? space) =>
-        RoomListPanel.roomsFor(client, space).any((r) => r.id == roomId);
-    final shown = _spaceId == null ? null : client.getRoomById(_spaceId!);
-    String? spaceId = _spaceId;
-    if (AppearancePrefs.allChats.value) {
-      // One list for everything: widen the filter if it hides the room.
-      if (!listed(null)) RoomListFilters.set(RoomListFilter.all);
-    } else if (!listed(shown)) {
-      spaceId = listed(null)
-          ? null
-          : client.topLevelSpaces.where(listed).firstOrNull?.id ??
-                client.joinedSpaces.where(listed).firstOrNull?.id;
-      if (spaceId != _spaceId) _rememberSpace(spaceId);
-    }
+    final spaceId = _spaceFor(roomId);
+    if (spaceId != _spaceId) _rememberSpace(spaceId);
     setState(() {
       _spaceId = spaceId;
       _roomId = roomId;
       _setLastRoom(spaceId, roomId);
     });
     _scaffoldKey.currentState?.closeDrawer();
+  }
+
+  /// The space whose list [roomId] should show in: the one on screen
+  /// if it lists the room, else Home if it does, else the space the room
+  /// was last opened in, a top-level space, or any space that has it.
+  String? _spaceFor(String roomId) {
+    bool listed(Room? space) =>
+        RoomListPanel.roomsFor(client, space).any((r) => r.id == roomId);
+    if (AppearancePrefs.allChats.value) {
+      // One list for everything: widen the filter if it hides the room.
+      if (!listed(null)) RoomListFilters.set(RoomListFilter.all);
+      return _spaceId;
+    }
+    final shown = _spaceId == null ? null : client.getRoomById(_spaceId!);
+    if (listed(shown)) return _spaceId;
+    if (listed(null)) return null;
+    final spaces = client.joinedSpaces.where(listed).toList();
+    if (spaces.isEmpty) return null;
+    return spaces.where((s) => _lastRoom[s.id] == roomId).firstOrNull?.id ??
+        client.topLevelSpaces.where(listed).firstOrNull?.id ??
+        spaces.first.id;
   }
 
   /// Shift+Escape: marks every unread room on the list read.
@@ -842,13 +909,12 @@ class _HomePageState extends State<HomePage> {
   Future<void> _newChat() async {
     final roomId = await showNewChatDialog(context, client);
     if (roomId == null || !mounted) return;
-    final space = _spaceId == null ? null : client.getRoomById(_spaceId!);
-    final inSpace =
-        space != null && space.spaceChildren.any((c) => c.roomId == roomId);
+    final spaceId = _spaceFor(roomId);
+    if (spaceId != _spaceId) _rememberSpace(spaceId);
     setState(() {
-      if (!inSpace) _spaceId = null;
+      _spaceId = spaceId;
       _roomId = roomId;
-      _setLastRoom(_spaceId, roomId);
+      _setLastRoom(spaceId, roomId);
     });
     _scaffoldKey.currentState?.closeDrawer();
   }
@@ -896,6 +962,7 @@ class _HomePageState extends State<HomePage> {
           _jumpRoomId = null;
         }
         _trackActiveRoom(room?.id);
+        _saveOpenRoom(room?.id);
         return LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
