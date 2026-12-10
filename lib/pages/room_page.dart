@@ -263,9 +263,8 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
         _unreadFrom = null;
         _keepUnread = false;
       });
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text("Couldn't mark as unread: $e")));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text("Couldn't mark as unread: $e")));
     }
   }
 

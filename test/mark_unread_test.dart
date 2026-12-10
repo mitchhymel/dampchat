@@ -1,6 +1,8 @@
 import 'package:dampchat/messages/mark_unread.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
+// ignore: implementation_imports
+import 'package:matrix/src/models/timeline_chunk.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -18,16 +20,15 @@ void main() {
     room = Room(id: '!r:localhost', client: client);
   });
 
-  Event message(String id, {EventStatus status = EventStatus.synced}) =>
-      Event(
-        type: EventTypes.Message,
-        eventId: id,
-        senderId: '@bob:localhost',
-        originServerTs: DateTime(2026, 12, 10),
-        content: {'msgtype': 'm.text', 'body': id},
-        room: room,
-        status: status,
-      );
+  Event message(String id, {EventStatus status = EventStatus.synced}) => Event(
+    type: EventTypes.Message,
+    eventId: id,
+    senderId: '@bob:localhost',
+    originServerTs: DateTime(2026, 12, 10),
+    content: {'msgtype': 'm.text', 'body': id},
+    room: room,
+    status: status,
+  );
 
   test('the read marker goes on the synced event just before', () {
     // Newest first.
