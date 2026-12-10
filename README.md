@@ -197,7 +197,10 @@ rooms.
 - **GIF search** in the composer through KLIPY (built in) or GIPHY with
   your own API key, chosen in Settings > Media. On wide windows the GIF and
   emoji buttons open one popover just above the composer, right-aligned to
-  it, with GIFs and Emoji tabs; phones keep the bottom sheets. The GIPHY key is kept in
+  it, with GIFs and Emoji tabs; phones keep the bottom sheets. Results show
+  in columns at each GIF's own shape. On Windows the picker shows still
+  previews and plays only the GIF under the mouse, because many GIFs
+  animating at once crashed the NVIDIA graphics driver. The GIPHY key is kept in
   the platform's secure storage on that device only.
 - **Reactions** with an emoji picker and recent emoji, **replies**,
   **pinned messages**, and **threads** (create, reply and view).
