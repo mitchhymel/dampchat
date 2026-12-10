@@ -1012,6 +1012,7 @@ class TextWithGifs extends StatelessWidget {
             !prefs.youtubePreviews &&
             !prefs.tweetPreviews &&
             !prefs.redditPreviews &&
+            !prefs.instagramPreviews &&
             !websites) {
           return text;
         }
@@ -1028,12 +1029,15 @@ class TextWithGifs extends StatelessWidget {
           plain,
           x: prefs.tweetPreviews,
           reddit: prefs.redditPreviews,
+          instagram: prefs.instagramPreviews,
+          instagramCaptions: prefs.instagramCaptions,
         );
         final pages = websites
             ? previewLinksIn(
                 plain,
                 xPosts: prefs.tweetPreviews,
                 redditPosts: prefs.redditPreviews,
+                instagramPosts: prefs.instagramPreviews,
               )
             : const <Uri>[];
         if (links.isEmpty &&

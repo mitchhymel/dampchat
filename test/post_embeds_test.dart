@@ -78,6 +78,74 @@ void main() {
     });
   });
 
+  group('Instagram', () {
+    test('post, reel and tv links', () {
+      final p = instagramPostFor(
+        'https://www.instagram.com/p/DgqSvVqn29N/?utm_source=ig_web_copy_link',
+      )!;
+      expect(p.site, PostSite.instagram);
+      expect(p.siteName, 'Instagram');
+      expect(p.id, 'DgqSvVqn29N');
+      expect(
+        p.embedUri(dark: true).toString(),
+        'https://www.instagram.com/p/DgqSvVqn29N/embed/',
+      );
+      expect(p.embedUri(dark: true).toString(), startsWith(p.embedPrefix));
+
+      final cap = instagramPostFor(
+        'https://www.instagram.com/p/DgqSvVqn29N/',
+        captioned: true,
+      )!;
+      expect(
+        cap.embedUri(dark: false).toString(),
+        'https://www.instagram.com/p/DgqSvVqn29N/embed/captioned/',
+      );
+      expect(cap.embedUri(dark: false).toString(), startsWith(cap.embedPrefix));
+
+      for (final (url, path) in [
+        ('https://instagram.com/reel/DggJ6HXJodo/', '/reel/DggJ6HXJodo/embed/'),
+        (
+          'https://www.instagram.com/reels/DggJ6HXJodo',
+          '/reel/DggJ6HXJodo/embed/',
+        ),
+        (
+          'https://www.instagram.com/nasa/reel/DggJ6HXJodo/',
+          '/reel/DggJ6HXJodo/embed/',
+        ),
+        (
+          'https://www.instagram.com/nasa/p/Dgdbk-uPdsS/',
+          '/p/Dgdbk-uPdsS/embed/',
+        ),
+        ('https://m.instagram.com/tv/B_a1b2c3d4/', '/tv/B_a1b2c3d4/embed/'),
+        ('https://instagr.am/p/DgqSvVqn29N', '/p/DgqSvVqn29N/embed/'),
+        (
+          'https://www.ddinstagram.com/reel/DggJ6HXJodo/',
+          '/reel/DggJ6HXJodo/embed/',
+        ),
+        ('https://kkinstagram.com/p/DgqSvVqn29N/', '/p/DgqSvVqn29N/embed/'),
+      ]) {
+        final post = instagramPostFor(url);
+        expect(post?.embedUri(dark: false).path, path, reason: url);
+        expect(post?.embedUri(dark: false).host, 'www.instagram.com');
+      }
+    });
+
+    test('not posts', () {
+      expect(instagramPostFor('https://www.instagram.com/nasa/'), isNull);
+      expect(instagramPostFor('https://www.instagram.com/explore/'), isNull);
+      expect(
+        instagramPostFor('https://www.instagram.com/share/reel/AbCd'),
+        isNull,
+      );
+      expect(
+        instagramPostFor('https://www.instagram.com/stories/nasa/1/'),
+        isNull,
+      );
+      expect(instagramPostFor('https://www.instagram.com/p/a!b/'), isNull);
+      expect(instagramPostFor('https://example.com/p/DgqSvVqn29N/'), isNull);
+    });
+  });
+
   test('finds posts in text, each once, only for sites turned on', () {
     const text =
         'look https://x.com/jack/status/20 and https://twitter.com/jack/status/20 '
@@ -86,6 +154,24 @@ void main() {
     expect(postEmbedsIn(text, max: 3).map((p) => p.id), ['20', '90bu6w', '1']);
     expect(postEmbedsIn(text, x: false).map((p) => p.id), ['90bu6w']);
     expect(postEmbedsIn(text, x: false, reddit: false), isEmpty);
+  });
+
+  test('finds Instagram posts unless turned off', () {
+    const text =
+        'https://www.instagram.com/p/DgqSvVqn29N/ https://x.com/jack/status/20';
+    expect(postEmbedsIn(text).map((p) => p.id), ['DgqSvVqn29N', '20']);
+    expect(postEmbedsIn(text, instagram: false).map((p) => p.id), ['20']);
+    expect(
+      postEmbedsIn(
+        text,
+        instagramCaptions: true,
+      ).first.embedUri(dark: true).path,
+      '/p/DgqSvVqn29N/embed/captioned/',
+    );
+    expect(previewLinksIn(text).map((u) => u.host), isEmpty);
+    expect(previewLinksIn(text, instagramPosts: false).map((u) => u.host), [
+      'www.instagram.com',
+    ]);
   });
 
   test('website previews skip post links unless their cards are off', () {
@@ -101,6 +187,21 @@ void main() {
       previewLinksIn(text, max: 3, redditPosts: false).map((u) => u.host),
       ['www.reddit.com', 'example.com'],
     );
+  });
+
+  test('reads Instagram MEASURE messages', () {
+    expect(
+      embedHeightFromMessage('{"details":{"height":742},"type":"MEASURE"}'),
+      742,
+    );
+    expect(
+      embedHeightFromMessage({
+        'type': 'MEASURE',
+        'details': {'height': 633.5},
+      }),
+      633.5,
+    );
+    expect(embedHeightFromMessage('{"type":"MOUNTED","details":{}}'), isNull);
   });
 
   test('reads resize messages from X and Reddit embeds', () {

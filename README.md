@@ -253,9 +253,10 @@ rooms.
   the device's webview supports Spotify's protected audio), Apple Music,
   and YouTube Music songs (the YouTube player);
   our own music card where there's no webview (e.g. Linux) and for
-  YouTube Music playlists; YouTube videos inline or in a full window, and X (Twitter)
-  and Reddit posts shown with the site's own embed in a webview (a
-  website preview where that can't load). Other
+  YouTube Music playlists; YouTube videos inline or in a full window, and X (Twitter),
+  Reddit and Instagram posts and reels shown with the site's own embed in a
+  webview (a website preview where that can't load; Instagram captions are
+  optional). Other
   website links get a card with the site, title, description and picture,
   fetched by your homeserver so the site never sees your IP. Each kind can
   be turned off in Settings > Media, and website previews separately for
@@ -545,7 +546,7 @@ lib/
   pages/                login and room pages
   messages/             timeline, reactions, replies, pins, threads, receipts
   formatting/           Markdown to Matrix HTML and back
-  media/                attachments, viewers, GIFs, music, YouTube, X/Reddit cards
+  media/                attachments, viewers, GIFs, music, YouTube, X/Reddit/Instagram embeds
   emotes/               MSC2545 image packs
   search/               message search and filters
   inbox/                mentions and replies inbox
