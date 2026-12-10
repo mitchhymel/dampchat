@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -536,28 +537,29 @@ class _GifGridState extends State<GifGrid> {
   }
 
   @override
-  Widget build(BuildContext context) => NotificationListener<ScrollNotification>(
-    onNotification: _onScroll,
-    child: GridView.builder(
-      controller: widget.controller,
-      // Only the cells in view are built, so only they animate.
-      scrollCacheExtent: const ScrollCacheExtent.pixels(0),
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 150,
-        mainAxisSpacing: 4,
-        crossAxisSpacing: 4,
-      ),
-      itemCount: widget.itemCount,
-      // Per cell, not around the grid: a TickerMode around the grid would
-      // also stop the grid's own scroll animation.
-      itemBuilder: (context, i) => TickerMode(
-        // Image keeps showing its current frame while paused.
-        enabled: !_scrolling,
-        child: widget.itemBuilder(context, i),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: GridView.builder(
+          controller: widget.controller,
+          // Only the cells in view are built, so only they animate.
+          scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 150,
+            mainAxisSpacing: 4,
+            crossAxisSpacing: 4,
+          ),
+          itemCount: widget.itemCount,
+          // Per cell, not around the grid: a TickerMode around the grid would
+          // also stop the grid's own scroll animation.
+          itemBuilder: (context, i) => TickerMode(
+            // Image keeps showing its current frame while paused.
+            enabled: !_scrolling,
+            child: widget.itemBuilder(context, i),
+          ),
+        ),
+      );
 }
 
 /// Decode width for [file] shown with BoxFit.cover in a [cell] square of
@@ -571,23 +573,75 @@ int? gifDecodeWidth(GifFile file, double cell) {
   return math.max(1, (file.width * scale).ceil());
 }
 
+/// Whether picker cells animate only while pointed at (or focused).
+///
+/// On Windows, a grid of GIFs all animating at once crashes or hangs the
+/// NVIDIA Direct3D driver (reproduced on driver 32.0.16.2147, with Impeller
+/// and Skia, WebP and GIF, Image and GifPlayer). Still frames never did, so
+/// there the picker shows stills and plays the one under the mouse.
+bool get gifPickerAnimatesOnHoverOnly =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
 /// One GIF in the picker grid.
-class GifGridCell extends StatelessWidget {
+class GifGridCell extends StatefulWidget {
   final PickerGif gif;
+
+  /// Autoplay is on (Settings › Media).
   final bool animate;
   final VoidCallback onTap;
+
+  /// Only animate while hovered or focused; defaults to
+  /// [gifPickerAnimatesOnHoverOnly].
+  final bool? hoverOnly;
+
+  /// Treat the cell as hovered (stress tests).
+  final bool hovered;
 
   const GifGridCell({
     required this.gif,
     required this.animate,
     required this.onTap,
+    this.hoverOnly,
+    this.hovered = false,
     super.key,
   });
 
   @override
+  State<GifGridCell> createState() => _GifGridCellState();
+}
+
+class _GifGridCellState extends State<GifGridCell> {
+  bool _hover = false;
+  bool _focus = false;
+
+  @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
-    final file = animate ? gif.preview : (gif.still ?? gif.preview);
+    final gif = widget.gif;
+    final hoverOnly = widget.hoverOnly ?? gifPickerAnimatesOnHoverOnly;
+    final play =
+        widget.animate && (!hoverOnly || _hover || _focus || widget.hovered);
+    final file = play ? gif.preview : (gif.still ?? gif.preview);
+    Widget image = LayoutBuilder(
+      builder: (context, box) => Image.network(
+        file.url.toString(),
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        // Every frame of an animated GIF is a GPU texture: keep them no
+        // bigger than the cell.
+        cacheWidth: box.biggest.isFinite
+            ? gifDecodeWidth(
+                file,
+                box.biggest.longestSide *
+                    MediaQuery.devicePixelRatioOf(context),
+              )
+            : null,
+        errorBuilder: (_, _, _) =>
+            Icon(Icons.broken_image_outlined, color: c.muted),
+      ),
+    );
+    // No still frame to show: hold the preview on its current frame.
+    if (!play) image = TickerMode(enabled: false, child: image);
     return Tooltip(
       message: gif.title,
       waitDuration: const Duration(milliseconds: 600),
@@ -597,28 +651,13 @@ class GifGridCell extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           mouseCursor: clickCursor,
-          onTap: onTap,
+          onTap: widget.onTap,
+          onHover: hoverOnly ? (h) => setState(() => _hover = h) : null,
+          onFocusChange: hoverOnly ? (f) => setState(() => _focus = f) : null,
           child: Semantics(
             label: gif.title.isEmpty ? 'GIF' : gif.title,
             button: true,
-            child: LayoutBuilder(
-              builder: (context, box) => Image.network(
-                file.url.toString(),
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-                // Every frame of an animated GIF is a GPU texture: keep
-                // them no bigger than the cell.
-                cacheWidth: box.biggest.isFinite
-                    ? gifDecodeWidth(
-                        file,
-                        box.biggest.longestSide *
-                            MediaQuery.devicePixelRatioOf(context),
-                      )
-                    : null,
-                errorBuilder: (_, _, _) =>
-                    Icon(Icons.broken_image_outlined, color: c.muted),
-              ),
-            ),
+            child: image,
           ),
         ),
       ),

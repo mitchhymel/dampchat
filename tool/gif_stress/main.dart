@@ -52,16 +52,26 @@ class _PlayerCell extends StatelessWidget {
     final url = gif.preview.url.toString();
     return FutureBuilder<Uint8List>(
       future: _bytes[url] ??= http.readBytes(Uri.parse(url)),
-      builder: (context, snap) => snap.hasData
-          ? GifPlayer(bytes: snap.data!)
-          : const SizedBox.expand(),
+      builder: (context, snap) =>
+          snap.hasData ? GifPlayer(bytes: snap.data!) : const SizedBox.expand(),
     );
   }
 }
 
-Widget _cell(PickerGif g) => _preview == 'player'
+/// --dart-define=GIF_STRESS_HOVER=N: cells animate only when "hovered", and
+/// every Nth cell counts as hovered (N=0: none, as the picker on Windows
+/// with the mouse outside it). Unset: every cell animates (the old picker).
+const _hoverEvery = int.fromEnvironment('GIF_STRESS_HOVER', defaultValue: -1);
+
+Widget _cell(PickerGif g, int i) => _preview == 'player'
     ? _PlayerCell(g)
-    : GifGridCell(gif: g, animate: !_still, onTap: () {});
+    : GifGridCell(
+        gif: g,
+        animate: !_still,
+        onTap: () {},
+        hoverOnly: _hoverEvery >= 0,
+        hovered: _hoverEvery > 0 && i % _hoverEvery == 0,
+      );
 
 void main() => runApp(const _App());
 
@@ -168,13 +178,13 @@ class _StressState extends State<_Stress> {
                           crossAxisSpacing: 4,
                         ),
                     itemCount: _gifs.length,
-                    itemBuilder: (context, i) => _cell(_gifs[i]),
+                    itemBuilder: (context, i) => _cell(_gifs[i], i),
                   )
                 : GifGrid(
-              controller: _scroll,
-              itemCount: _gifs.length,
-              itemBuilder: (context, i) => _cell(_gifs[i]),
-            ),
+                    controller: _scroll,
+                    itemCount: _gifs.length,
+                    itemBuilder: (context, i) => _cell(_gifs[i], i),
+                  ),
           ),
         ),
       ),
