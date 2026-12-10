@@ -16,6 +16,8 @@ import '../widgets/hover_ink.dart';
 import '../widgets/mxc_avatar.dart';
 import 'reaction_preview.dart';
 import 'room_actions_sheet.dart';
+import 'room_list_filter.dart';
+import 'room_list_filter_bar.dart';
 import 'room_preview.dart';
 import 'space_picker.dart';
 import 'space_threads.dart';
@@ -84,8 +86,13 @@ class RoomListPanel extends StatelessWidget {
       roomsFor(client, space)..sort(_compare);
 
   /// Rooms that belong on the list for [space] (null = Home), unsorted.
+  /// With "All chats" on, the header's filter decides instead of [space].
   static List<Room> roomsFor(Client client, Room? space) =>
-      _roomsFor(client, space).where((r) => !_replacedAndJoined(r)).toList();
+      (AppearancePrefs.allChats.value
+              ? RoomListFilters.filter.value.rooms(client)
+              : _roomsFor(client, space))
+          .where((r) => !_replacedAndJoined(r))
+          .toList();
 
   /// An upgraded room whose replacement the user is in: the new one takes
   /// its place in the list (its history is linked from the new room).
@@ -131,7 +138,7 @@ class RoomListPanel extends StatelessWidget {
         builder: (_) => RoomSettingsPage(
           room: space,
           // Leaving the space shown here goes back to Home.
-          onLeft: () => onSelectSpace(null),
+          onLeft: () => _selectSpace(null),
         ),
       ),
     );
@@ -143,16 +150,75 @@ class RoomListPanel extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: AppearancePrefs.showSpaceThreads,
-    builder: (context, showThreads, _) => _build(context, showThreads),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      AppearancePrefs.showSpaceThreads,
+      AppearancePrefs.allChats,
+      AppearancePrefs.showSpaceTags,
+      RoomListFilters.filter,
+    ]),
+    builder: (context, _) =>
+        _build(context, AppearancePrefs.showSpaceThreads.value),
   );
+
+  bool get _allChats => AppearancePrefs.allChats.value;
+
+  /// The space whose rooms are listed: the one picked in the header, or
+  /// with "All chats" on, the one the filter narrows to.
+  Room? get _space => _allChats
+      ? RoomListFilters.filter.value.spaceIn(client)
+      : spaceId == null
+      ? null
+      : client.getRoomById(spaceId!);
+
+  /// The header's space switcher. With "All chats" on it filters the list
+  /// to a space (or back to everything) instead of switching.
+  void _selectSpace(String? id) {
+    if (!_allChats) return onSelectSpace(id);
+    RoomListFilters.set(
+      id == null ? RoomListFilter.all : RoomListFilter.space(id),
+    );
+  }
+
+  String _emptyText(Room? space) {
+    if (!_allChats) {
+      return space == null
+          ? 'No chats yet. Start one from the Home menu above.'
+          : "You haven't joined any rooms in this space yet.";
+    }
+    return switch (RoomListFilters.filter.value.kind) {
+      RoomListFilterKind.all => 'No chats yet. Start one from the menu above.',
+      RoomListFilterKind.unread => "You're all caught up.",
+      RoomListFilterKind.favourites =>
+        'No favourites yet. Long-press or right-click a chat to add one.',
+      RoomListFilterKind.dms => 'No direct messages yet.',
+      RoomListFilterKind.space =>
+        "You haven't joined any rooms in this space yet.",
+    };
+  }
 
   Widget _build(BuildContext context, bool showThreads) {
     if (collapsed) return _buildRail(context, showThreads);
     final c = DampColors.of(context);
-    final space = spaceId == null ? null : client.getRoomById(spaceId!);
+    final space = _space;
+    final allChats = _allChats;
+    final filter = RoomListFilters.filter.value;
     final rooms = roomsFor(client, space);
+    // Under Unread, the chat you just opened (and so read) stays put until
+    // you move on, rather than vanishing from under you.
+    if (allChats &&
+        filter.kind == RoomListFilterKind.unread &&
+        selectedRoomId != null &&
+        !rooms.any((r) => r.id == selectedRoomId)) {
+      final open = client.getRoomById(selectedRoomId!);
+      if (open != null && open.membership != Membership.leave) rooms.add(open);
+    }
+    // All chats mixes spaces, so each row can say which space it's from
+    // (not needed once the list is narrowed to one space).
+    final spaceTags =
+        allChats && space == null && AppearancePrefs.showSpaceTags.value
+        ? client.topSpaceOfRooms()
+        : const <String, Room>{};
     final threads = SpaceThreads.of(client);
     if (space != null && showThreads) threads.ensure(rooms);
     final loading = client.rooms.isEmpty && client.prevBatch == null;
@@ -167,8 +233,9 @@ class RoomListPanel extends StatelessWidget {
             right: false,
             child: SpacePickerHeader(
               client: client,
+              allChats: allChats,
               spaceId: space?.id,
-              onSelect: onSelectSpace,
+              onSelect: _selectSpace,
               subtitle: space == null ? null : '${rooms.length} rooms',
               threadsShown: showThreads,
               onToggleThreads: () =>
@@ -181,16 +248,13 @@ class RoomListPanel extends StatelessWidget {
                   _openSpaceSettings(context, space),
             ),
           ),
+          if (allChats) RoomListFilterBar(client: client, filter: filter),
           ?banner,
           Expanded(
             child: loading
                 ? const Center(child: CircularProgressIndicator())
                 : rooms.isEmpty
-                ? _EmptyHint(
-                    space == null
-                        ? 'No chats yet. Start one from the Home menu above.'
-                        : "You haven't joined any rooms in this space yet.",
-                  )
+                ? _EmptyHint(_emptyText(space))
                 // Rebuilds the rows when the density changes in Settings,
                 // or a thread arrives.
                 : ListenableBuilder(
@@ -207,7 +271,11 @@ class RoomListPanel extends StatelessWidget {
                       ]..sort(_compare);
                       return ListView.builder(
                         // A fresh list per space, so it opens at the top.
-                        key: PageStorageKey('rooms:${space?.id ?? 'home'}'),
+                        key: PageStorageKey(
+                          allChats
+                              ? 'rooms:all:${filter.encode()}'
+                              : 'rooms:${space?.id ?? 'home'}',
+                        ),
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         itemCount: entries.length,
                         itemBuilder: (context, i) {
@@ -224,6 +292,7 @@ class RoomListPanel extends StatelessWidget {
                           return RoomTile(
                             key: ValueKey(room.id),
                             room: room,
+                            spaceTag: spaceTags[room.id],
                             compact: density == RoomListDensity.compact,
                             selected: room.id == selectedRoomId,
                             onTap: () => onOpen(room),
@@ -254,7 +323,7 @@ class RoomListPanel extends StatelessWidget {
   /// with its unread badge, then expand and settings.
   Widget _buildRail(BuildContext context, bool showThreads) {
     final c = DampColors.of(context);
-    final space = spaceId == null ? null : client.getRoomById(spaceId!);
+    final space = _space;
     final rooms = sortedRooms(client, space);
     return Container(
       color: c.sidebar,
@@ -266,9 +335,10 @@ class RoomListPanel extends StatelessWidget {
             right: false,
             child: SpacePickerHeader(
               collapsed: true,
+              allChats: _allChats,
               client: client,
               spaceId: space?.id,
-              onSelect: onSelectSpace,
+              onSelect: _selectSpace,
               threadsShown: showThreads,
               onToggleThreads: () =>
                   AppearancePrefs.setShowSpaceThreads(!showThreads),
@@ -282,7 +352,11 @@ class RoomListPanel extends StatelessWidget {
           ),
           Expanded(
             child: ListView.builder(
-              key: PageStorageKey('rail:${space?.id ?? 'home'}'),
+              key: PageStorageKey(
+                _allChats
+                    ? 'rail:all:${RoomListFilters.filter.value.encode()}'
+                    : 'rail:${space?.id ?? 'home'}',
+              ),
               padding: const EdgeInsets.symmetric(vertical: 6),
               itemCount: rooms.length,
               itemBuilder: (context, i) {
@@ -361,6 +435,10 @@ class _EmptyHint extends StatelessWidget {
 /// favourite markers. Unread rooms are bold and bright.
 class RoomTile extends StatefulWidget {
   final Room room;
+
+  /// The space the room is in, shown as a small tag beside its name (the
+  /// all-chats list).
+  final Room? spaceTag;
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
@@ -371,6 +449,7 @@ class RoomTile extends StatefulWidget {
 
   const RoomTile({
     required this.room,
+    this.spaceTag,
     this.compact = false,
     required this.selected,
     required this.onTap,
@@ -465,7 +544,7 @@ class _RoomTileState extends State<RoomTile> {
                       children: [
                         Row(
                           children: [
-                            Expanded(
+                            Flexible(
                               child: Text(
                                 name,
                                 maxLines: 1,
@@ -479,6 +558,11 @@ class _RoomTileState extends State<RoomTile> {
                                 ),
                               ),
                             ),
+                            if (widget.spaceTag case final space?) ...[
+                              const SizedBox(width: 6),
+                              SpaceTag(space: space),
+                            ],
+                            const Spacer(),
                             if (hasEvent && !invite) ...[
                               const SizedBox(width: 8),
                               Text(
@@ -973,6 +1057,57 @@ class _RoomRailTileState extends State<RoomRailTile> {
                 bottom: 4,
                 child: IgnorePointer(child: badge),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A room's space in the all-chats list: the space's picture and name in a
+/// small muted pill.
+class SpaceTag extends StatelessWidget {
+  final Room space;
+
+  const SpaceTag({required this.space, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final name = space.getLocalizedDisplayname();
+    return Tooltip(
+      message: 'In $name',
+      waitDuration: const Duration(milliseconds: 500),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 120),
+        padding: const EdgeInsets.fromLTRB(2, 2, 7, 2),
+        decoration: BoxDecoration(
+          color: c.hover,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MxcAvatar(
+              client: space.client,
+              mxc: space.avatar,
+              name: name,
+              size: 15,
+              radius: 4,
+            ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: c.muted,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
           ],
         ),
       ),

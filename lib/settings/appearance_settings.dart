@@ -186,6 +186,59 @@ class AppearancePrefs {
     _spaceThreads!.value = value;
     await _store.setBool(_spaceThreadsKey, value);
   }
+
+  static const _allChatsKey = 'appearance.all_chats';
+  static ValueNotifier<bool>? _allChats;
+
+  /// Whether the room list shows every room and chat the user is in, from
+  /// every space and DMs, in one list with filters in its header, instead
+  /// of one space at a time. Off by default.
+  static ValueListenable<bool> get allChats {
+    var n = _allChats;
+    if (n == null) {
+      final created = n = _allChats = ValueNotifier(false);
+      () async {
+        try {
+          created.value = await _store.getBool(_allChatsKey) ?? false;
+        } catch (_) {
+          // Keep the default.
+        }
+      }();
+    }
+    return n;
+  }
+
+  static Future<void> setAllChats(bool value) async {
+    allChats;
+    _allChats!.value = value;
+    await _store.setBool(_allChatsKey, value);
+  }
+
+  static const _spaceTagsKey = 'appearance.space_tags';
+  static ValueNotifier<bool>? _spaceTags;
+
+  /// "All chats" list: whether rows of rooms in a space show which space
+  /// they're in. On by default.
+  static ValueListenable<bool> get showSpaceTags {
+    var n = _spaceTags;
+    if (n == null) {
+      final created = n = _spaceTags = ValueNotifier(true);
+      () async {
+        try {
+          created.value = await _store.getBool(_spaceTagsKey) ?? true;
+        } catch (_) {
+          // Keep the default.
+        }
+      }();
+    }
+    return n;
+  }
+
+  static Future<void> setShowSpaceTags(bool value) async {
+    showSpaceTags;
+    _spaceTags!.value = value;
+    await _store.setBool(_spaceTagsKey, value);
+  }
 }
 
 /// Settings › Appearance: how the app looks on this device.
@@ -236,6 +289,43 @@ class AppearanceSettings extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+              ),
+            ),
+          ),
+          SettingAnchor(
+            id: 'appearance.all-chats',
+            child: ValueListenableBuilder<bool>(
+              valueListenable: AppearancePrefs.allChats,
+              builder: (context, on, _) => SwitchListTile(
+                value: on,
+                onChanged: AppearancePrefs.setAllChats,
+                title: const Text('Show all chats in one list'),
+                subtitle: const Text(
+                  'Every room and direct message from every space in one '
+                  'list, with filters at the top for unread, favourites, '
+                  'direct messages or a single space.',
+                ),
+              ),
+            ),
+          ),
+          SettingAnchor(
+            id: 'appearance.space-tags',
+            child: ListenableBuilder(
+              listenable: Listenable.merge([
+                AppearancePrefs.allChats,
+                AppearancePrefs.showSpaceTags,
+              ]),
+              builder: (context, _) => SwitchListTile(
+                value: AppearancePrefs.showSpaceTags.value,
+                // Only the all-chats list mixes rooms from different spaces.
+                onChanged: AppearancePrefs.allChats.value
+                    ? AppearancePrefs.setShowSpaceTags
+                    : null,
+                title: const Text('Show which space each room is in'),
+                subtitle: const Text(
+                  'In the all-chats list, a small tag with the space’s '
+                  'picture and name beside each room that belongs to one.',
                 ),
               ),
             ),

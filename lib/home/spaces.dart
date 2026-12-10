@@ -81,4 +81,16 @@ extension SpaceTree on Client {
     walk(space);
     return rooms;
   }
+
+  /// The top-level space each room in a space belongs to, by room ID. A
+  /// room in more than one keeps the first, in [topLevelSpaces] order.
+  Map<String, Room> topSpaceOfRooms() {
+    final out = <String, Room>{};
+    for (final space in topLevelSpaces) {
+      for (final room in roomsInSpaceTree(space)) {
+        out.putIfAbsent(room.id, () => space);
+      }
+    }
+    return out;
+  }
 }

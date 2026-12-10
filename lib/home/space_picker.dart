@@ -59,8 +59,13 @@ class SpacePickerHeader extends StatelessWidget {
   /// the switcher.
   final bool collapsed;
 
+  /// The room list shows every chat (Settings › Appearance): "Home" becomes
+  /// "All chats", and picking a space filters the list to it.
+  final bool allChats;
+
   const SpacePickerHeader({
     this.collapsed = false,
+    this.allChats = false,
     required this.client,
     required this.spaceId,
     required this.onSelect,
@@ -95,6 +100,9 @@ class SpacePickerHeader extends StatelessWidget {
   }
 
   bool _homeUnread() {
+    if (allChats) {
+      return client.rooms.any((r) => !r.isSpace && r.isUnreadOrInvited);
+    }
     final inSpaces = client.roomIdsInSpaces;
     return client.rooms.any(
       (r) =>
@@ -155,7 +163,9 @@ class SpacePickerHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
     final space = spaceId == null ? null : client.getRoomById(spaceId!);
-    final title = space?.getLocalizedDisplayname() ?? 'Home';
+    final title =
+        space?.getLocalizedDisplayname() ?? (allChats ? 'All chats' : 'Home');
+    final homeIcon = allChats ? Icons.all_inbox : Icons.water_drop;
     final tree = _spaceTree();
     // Unread somewhere other than the space on screen.
     final invites = pendingInvites(client);
@@ -212,9 +222,11 @@ class SpacePickerHeader extends StatelessWidget {
         value: _home,
         selected: spaceId == null,
         unread: _homeUnread(),
-        leading: HomeSpaceIcon(size: 32),
-        label: 'Home',
-        sublabel: 'Direct messages and other rooms',
+        leading: HomeSpaceIcon(size: 32, icon: homeIcon),
+        label: allChats ? 'All chats' : 'Home',
+        sublabel: allChats
+            ? 'Every room and direct message'
+            : 'Direct messages and other rooms',
       ),
       if (tree.isNotEmpty) const PopupMenuDivider(),
       for (final (s, depth) in tree)
@@ -300,7 +312,7 @@ class SpacePickerHeader extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (space == null)
-            const HomeSpaceIcon(size: 32)
+            HomeSpaceIcon(size: 32, icon: homeIcon)
           else
             MxcAvatar(
               client: client,
@@ -360,7 +372,7 @@ class SpacePickerHeader extends StatelessWidget {
               backgroundColor: c.accent,
               smallSize: 9,
               child: space == null
-                  ? const HomeSpaceIcon(size: 40)
+                  ? HomeSpaceIcon(size: 40, icon: homeIcon)
                   : MxcAvatar(
                       client: client,
                       mxc: space.avatar,
@@ -391,7 +403,7 @@ class SpacePickerHeader extends StatelessWidget {
               child: space == null
                   ? HoverMenuScope(
                       child: PopupMenuButton<String>(
-                        tooltip: 'Switch space',
+                        tooltip: allChats ? 'Filter by space' : 'Switch space',
                         position: PopupMenuPosition.under,
                         color: c.sidebar,
                         constraints: menuConstraints,
@@ -539,8 +551,13 @@ class SpacePickerHeader extends StatelessWidget {
 /// Home's stand-in avatar: the app's drop on the accent colour.
 class HomeSpaceIcon extends StatelessWidget {
   final double size;
+  final IconData icon;
 
-  const HomeSpaceIcon({required this.size, super.key});
+  const HomeSpaceIcon({
+    required this.size,
+    this.icon = Icons.water_drop,
+    super.key,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -552,7 +569,7 @@ class HomeSpaceIcon extends StatelessWidget {
         color: c.accent,
         borderRadius: BorderRadius.circular(9),
       ),
-      child: Icon(Icons.water_drop, color: c.onAccent, size: size * 0.6),
+      child: Icon(icon, color: c.onAccent, size: size * 0.6),
     );
   }
 }
