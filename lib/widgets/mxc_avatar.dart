@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../theme/dampchat_theme.dart';
+import 'avatar_cache/avatar_disk_cache.dart';
+import 'avatar_cache/avatar_image.dart';
 import 'avatar_keep_alive.dart';
 
 /// A Matrix avatar (mxc:// URI) with a coloured initial as the fallback.
@@ -11,7 +13,8 @@ import 'avatar_keep_alive.dart';
 /// Decoded avatars are kept in memory (see [AvatarKeepAlive]) so a screen
 /// that is rebuilt from scratch, such as the room list after backing out of
 /// a room on a phone, shows them on its first frame instead of fetching
-/// them again.
+/// them again. Small thumbnails are also saved on disk (see
+/// [AvatarDiskCache]) so icons are there straight after a cold start.
 class MxcAvatar extends StatefulWidget {
   final Client client;
   final Uri? mxc;
@@ -31,6 +34,13 @@ class MxcAvatar extends StatefulWidget {
     super.key,
   });
 
+  /// Forgets everything kept for the signed-in account's avatars: the
+  /// thumbnail URLs and the files on disk. Call on sign-out.
+  static Future<void> forgetAll() {
+    _MxcAvatarState._urls.clear();
+    return AvatarDiskCache.clear();
+  }
+
   @override
   State<MxcAvatar> createState() => _MxcAvatarState();
 }
@@ -40,13 +50,8 @@ class _MxcAvatarState extends State<MxcAvatar> {
   // authenticated media), so remember the result per mxc and size.
   static final _urls = <String, Future<Uri>>{};
 
-  // The same, for URLs that have already resolved, so a new avatar widget
-  // can build the image straight away rather than waiting a frame for a
-  // FutureBuilder.
-  static final _resolved = <String, Uri>{};
-
-  Future<Uri>? _url;
-  Uri? _syncUrl;
+  /// `mxc://server/id@px`, or null when there's no avatar.
+  String? _key;
 
   @override
   void initState() {
@@ -63,18 +68,22 @@ class _MxcAvatarState extends State<MxcAvatar> {
   void _resolve() {
     final mxc = widget.mxc;
     if (mxc == null || !mxc.isScheme('mxc')) {
-      _url = null;
-      _syncUrl = null;
+      _key = null;
       return;
     }
     // Ask for 2x pixels so avatars stay sharp on high-DPI screens.
     final px = (widget.size * 2).round();
-    final key = '$mxc@$px';
-    _syncUrl = _resolved[key];
-    _url = _urls.putIfAbsent(key, () {
-      final future = mxc.getThumbnailUri(widget.client, width: px, height: px);
+    _key = '$mxc@$px';
+  }
+
+  Future<Uri> _url(String key) {
+    final mxc = widget.mxc!;
+    final client = widget.client;
+    final px = (widget.size * 2).round();
+    return _urls.putIfAbsent(key, () {
+      final future = mxc.getThumbnailUri(client, width: px, height: px);
       future.then(
-        (uri) => _resolved[key] = uri,
+        (_) {},
         onError: (_) {
           // Don't remember failures, so the next avatar can retry.
           _urls.remove(key);
@@ -102,50 +111,45 @@ class _MxcAvatarState extends State<MxcAvatar> {
     );
   }
 
-  Widget _image(BuildContext context, Uri uri) {
-    if (uri.toString().isEmpty) return _fallback();
+  Widget _image(BuildContext context, String key) {
     // Decode at the size it is drawn at, not the thumbnail's size, so the
     // avatars kept in memory stay small.
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
     final decodePx = (widget.size * dpr).ceil();
+    final client = widget.client;
     final provider = ResizeImage.resizeIfNeeded(
       decodePx,
       null,
-      NetworkImage(
-        uri.toString(),
-        headers: {'authorization': 'Bearer ${widget.client.accessToken}'},
+      AvatarImage(
+        key: key,
+        url: () => _url(key),
+        httpClient: client.httpClient,
+        token: () => client.accessToken,
       ),
     );
     AvatarKeepAlive.hold(
-      '$uri@$decodePx',
+      '$key@$decodePx',
       provider,
       createLocalImageConfiguration(context),
       decodePx * decodePx * 4,
     );
+    // Saved on disk: it's a few milliseconds away, so show nothing rather
+    // than flash the initial. Otherwise show the initial while it loads.
+    final onDisk = AvatarDiskCache.has(key);
     return Image(
       image: provider,
       fit: BoxFit.cover,
       gaplessPlayback: true,
+      frameBuilder: (context, child, frame, sync) =>
+          frame == null && !sync && !onDisk ? _fallback() : child,
       errorBuilder: (_, _, _) => _fallback(),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final url = _url;
-    final syncUrl = _syncUrl;
-    final child = syncUrl != null
-        ? _image(context, syncUrl)
-        : url == null
-        ? _fallback()
-        : FutureBuilder<Uri>(
-            future: url,
-            builder: (context, snap) {
-              final uri = snap.data;
-              if (uri == null) return _fallback();
-              return _image(context, uri);
-            },
-          );
+    final key = _key;
+    final child = key == null ? _fallback() : _image(context, key);
     final radius =
         widget.radius ??
         switch (DampStyle.of(context).avatarShape) {
