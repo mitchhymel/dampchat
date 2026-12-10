@@ -164,7 +164,7 @@ class WordEmojiSetting extends StatelessWidget {
     return ValueListenableBuilder<bool>(
       valueListenable: EmojiPickerPrefs.suggestWithoutColon,
       builder: (context, on, _) => SwitchListTile(
-        title: const Text('Suggest emoji without typing ":"'),
+        title: const Text('Suggest emoji without a ":"'),
         subtitle: const Text(
           'When you pause on a word of 3 or more letters that starts an '
           'emoji name, show matching emoji above the text box. Tap one, or '

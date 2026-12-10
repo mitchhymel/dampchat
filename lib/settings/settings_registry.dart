@@ -627,8 +627,8 @@ final List<SettingEntry> settingEntries = [
     id: 'reactions.emoji-without-colon',
     section: 'reactions',
     group: 'Emoji suggestions',
-    title: 'Suggest emoji without typing ":"',
-    description: 'Show matching emoji while typing a plain word',
+    title: 'Suggest emoji without a ":"',
+    description: 'Show matching emoji when you pause on a plain word',
     keywords: [
       'emoji autocomplete',
       'autocomplete',
@@ -636,7 +636,6 @@ final List<SettingEntry> settingEntries = [
       'colon',
       'shortcode',
       'complete',
-      'typing',
       'composer',
       'custom emoji',
       'emotes',
