@@ -129,4 +129,16 @@ void main() {
       );
     }
   });
+
+  test('a mention typed exactly like its pill still sends the pill', () {
+    // The @ list inserts `@Alice` for a member named Alice; the pill reads
+    // the same, so the plain and formatted text match.
+    final content = formattedContent(room, '@Alice');
+    expect(userIds(content), ['@alice:localhost']);
+    expect(content['format'], 'org.matrix.custom.html');
+    expect(
+      content['formatted_body'],
+      '<a href="https://matrix.to/#/@alice:localhost">@Alice</a>',
+    );
+  });
 }

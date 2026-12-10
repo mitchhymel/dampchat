@@ -122,8 +122,10 @@ Map<String, Object?> formattedContent(
   return {
     'msgtype': msgtype,
     'body': text,
-    // Only when there's something to format.
-    if (rendered != text) ...{
+    // Only when there's something to format. A pill can read exactly like
+    // the typed text (`@mitch` for a member named mitch), so a mention
+    // always needs the formatted body, or other clients show plain text.
+    if (rendered != text || html.contains('href="https://matrix.to/#/')) ...{
       'format': 'org.matrix.custom.html',
       'formatted_body': html,
     },
