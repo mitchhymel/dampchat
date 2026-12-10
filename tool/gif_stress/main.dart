@@ -18,6 +18,10 @@ import 'package:material_ui/material_ui.dart';
 /// --dart-define=GIF_STRESS_STILL=true shows still frames instead.
 const _still = bool.fromEnvironment('GIF_STRESS_STILL');
 
+/// --dart-define=GIF_STRESS_OLD_GRID=true uses a plain GridView (no pause
+/// while scrolling, default cache extent) for comparison.
+const _oldGrid = bool.fromEnvironment('GIF_STRESS_OLD_GRID');
+
 void main() => runApp(const _App());
 
 class _App extends StatelessWidget {
@@ -87,6 +91,7 @@ class _StressState extends State<_Stress> {
           duration: const Duration(milliseconds: 1500),
           curve: Curves.linear,
         );
+        await Future<void>.delayed(const Duration(seconds: 2));
         await _scroll.animateTo(
           0,
           duration: const Duration(milliseconds: 700),
@@ -97,6 +102,7 @@ class _StressState extends State<_Stress> {
           duration: const Duration(milliseconds: 700),
           curve: Curves.linear,
         );
+        await Future<void>.delayed(const Duration(seconds: 2));
         _log('round=$_round q="$q" page=$page gifs=${_gifs.length}');
       }
     }
@@ -111,13 +117,24 @@ class _StressState extends State<_Stress> {
         child: Center(
           child: SizedBox(
             width: 480,
-            child: GridView.builder(
+            child: _oldGrid
+                ? GridView.builder(
+                    controller: _scroll,
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 150,
+                          mainAxisSpacing: 4,
+                          crossAxisSpacing: 4,
+                        ),
+                    itemCount: _gifs.length,
+                    itemBuilder: (context, i) => GifGridCell(
+                      gif: _gifs[i],
+                      animate: !_still,
+                      onTap: () {},
+                    ),
+                  )
+                : GifGrid(
               controller: _scroll,
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 150,
-                mainAxisSpacing: 4,
-                crossAxisSpacing: 4,
-              ),
               itemCount: _gifs.length,
               itemBuilder: (context, i) => GifGridCell(
                 gif: _gifs[i],

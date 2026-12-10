@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -365,14 +367,8 @@ class _GifPickerState extends State<GifPicker> {
     }
     return ValueListenableBuilder<MediaPrefs>(
       valueListenable: MediaPrefs.listenable(widget.client),
-      builder: (context, prefs, _) => GridView.builder(
+      builder: (context, prefs, _) => GifGrid(
         controller: _scroll,
-        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 150,
-          mainAxisSpacing: 4,
-          crossAxisSpacing: 4,
-        ),
         itemCount: _gifs.length + (_hasNext ? 1 : 0),
         itemBuilder: (context, i) {
           if (i == _gifs.length) {
@@ -487,6 +483,92 @@ extension on _GifPickerState {
   );
 }
 
+/// The picker's grid of GIFs.
+///
+/// Many animated GIFs on screen while the grid scrolls and loads new ones
+/// crashed the NVIDIA Direct3D driver on Windows (with Impeller and Skia
+/// alike; still frames with the same churn were fine). So the grid only
+/// builds the cells in view (no cache extent), every cell decodes at the
+/// size it is shown, and animation pauses while the grid is scrolling and
+/// for a moment after.
+class GifGrid extends StatefulWidget {
+  final ScrollController? controller;
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+
+  const GifGrid({
+    required this.itemCount,
+    required this.itemBuilder,
+    this.controller,
+    super.key,
+  });
+
+  /// How long animation stays paused after scrolling stops.
+  static const settle = Duration(milliseconds: 300);
+
+  @override
+  State<GifGrid> createState() => _GifGridState();
+}
+
+class _GifGridState extends State<GifGrid> {
+  bool _scrolling = false;
+  Timer? _settle;
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.depth != 0) return false;
+    if (n is ScrollStartNotification ||
+        (n is ScrollUpdateNotification && (n.scrollDelta ?? 0) != 0)) {
+      _settle?.cancel();
+      _settle = null;
+      if (!_scrolling) setState(() => _scrolling = true);
+    } else if (n is ScrollEndNotification && _scrolling) {
+      _settle?.cancel();
+      _settle = Timer(GifGrid.settle, () {
+        if (mounted) setState(() => _scrolling = false);
+      });
+    }
+    return false;
+  }
+
+  @override
+  void dispose() {
+    _settle?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => NotificationListener<ScrollNotification>(
+    onNotification: _onScroll,
+    child: TickerMode(
+      // Image keeps showing its current frame while paused.
+      enabled: !_scrolling,
+      child: GridView.builder(
+        controller: widget.controller,
+        cacheExtent: 0,
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 150,
+          mainAxisSpacing: 4,
+          crossAxisSpacing: 4,
+        ),
+        itemCount: widget.itemCount,
+        itemBuilder: widget.itemBuilder,
+      ),
+    ),
+  );
+}
+
+/// Decode width for [file] shown with BoxFit.cover in a [cell] square of
+/// device pixels: the smallest width that still covers it, or null when the
+/// file is already that small (or its size is unknown).
+@visibleForTesting
+int? gifDecodeWidth(GifFile file, double cell) {
+  if (file.width <= 0 || file.height <= 0 || cell <= 0) return null;
+  final scale = math.max(cell / file.width, cell / file.height);
+  if (scale >= 1) return null;
+  return math.max(1, (file.width * scale).ceil());
+}
+
 /// One GIF in the picker grid.
 class GifGridCell extends StatelessWidget {
   final PickerGif gif;
@@ -497,6 +579,7 @@ class GifGridCell extends StatelessWidget {
     required this.gif,
     required this.animate,
     required this.onTap,
+    super.key,
   });
 
   @override
@@ -516,12 +599,23 @@ class GifGridCell extends StatelessWidget {
           child: Semantics(
             label: gif.title.isEmpty ? 'GIF' : gif.title,
             button: true,
-            child: Image.network(
-              file.url.toString(),
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-              errorBuilder: (_, _, _) =>
-                  Icon(Icons.broken_image_outlined, color: c.muted),
+            child: LayoutBuilder(
+              builder: (context, box) => Image.network(
+                file.url.toString(),
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                // Every frame of an animated GIF is a GPU texture: keep
+                // them no bigger than the cell.
+                cacheWidth: box.biggest.isFinite
+                    ? gifDecodeWidth(
+                        file,
+                        box.biggest.longestSide *
+                            MediaQuery.devicePixelRatioOf(context),
+                      )
+                    : null,
+                errorBuilder: (_, _, _) =>
+                    Icon(Icons.broken_image_outlined, color: c.muted),
+              ),
             ),
           ),
         ),
