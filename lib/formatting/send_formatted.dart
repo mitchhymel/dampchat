@@ -112,7 +112,7 @@ Map<String, Object?> formattedContent(
   final html = markdownToMatrixHtml(
     text,
     getEmotePacks: () => packs,
-    getMention: room.getMention,
+    getMention: (m) => resolveMention(room, m),
     getDisplayName: (id) =>
         room.unsafeGetUserFromMemoryOrFallback(id).calcDisplayname(),
   );
@@ -122,8 +122,10 @@ Map<String, Object?> formattedContent(
   return {
     'msgtype': msgtype,
     'body': text,
-    // Only when there's something to format.
-    if (rendered != text) ...{
+    // Only when there's something to format. A pill can read exactly like
+    // the typed text (`@mitch` for a member named mitch), so a mention
+    // always needs the formatted body, or other clients show plain text.
+    if (rendered != text || html.contains('href="https://matrix.to/#/')) ...{
       'format': 'org.matrix.custom.html',
       'formatted_body': html,
     },
@@ -189,12 +191,18 @@ Map<String, Object>? _mentions(Room room, String text, {Event? replyTo}) {
       // `@[Display Name]`, or `@[Display Name]#1234` when two members
       // share the name (the composer's @ list inserts these).
       final m = RegExp(r'^\[[^\]]*\](?:#\d+)?').firstMatch(t);
-      return [if (m != null) '@${m[0]}'];
+      return {if (m != null) '@${m[0]}'};
     }
     final word = '@${t.split(RegExp(r'\s+')).first}';
-    // Also without trailing punctuation: "thanks @Mitch!".
+    // Also without trailing punctuation ("thanks @Mitch!") and just the
+    // name part ("@Mitch's"), the way the pill in formatted_body reads it.
     final trimmed = word.replaceFirst(RegExp(r'[.,!?;:)]+$'), '');
-    return [word, if (trimmed != word && trimmed.length > 1) trimmed];
+    final name = RegExp(r'^@\w+(?:#\w+)?').firstMatch(word)?[0];
+    return {
+      word,
+      if (trimmed.length > 1) trimmed,
+      if (name != null && name.length > 1) name,
+    };
   });
   var roomMention = false;
   final users = <String>{
@@ -208,7 +216,7 @@ Map<String, Object>? _mentions(Room room, String text, {Event? replyTo}) {
     }
     final id = c.isValidMatrixIdStrict(strictDomainCheck: true)
         ? c
-        : room.getMention(c);
+        : resolveMention(room, c);
     if (id != null && id != room.client.userID) users.add(id);
   }
   if (!roomMention && users.isEmpty) return null;
@@ -218,4 +226,56 @@ Map<String, Object>? _mentions(Room room, String text, {Event? replyTo}) {
       if (users.isNotEmpty) 'user_ids': users.toList(),
     },
   };
+}
+
+/// The user id the typed mention [text] (`@name`, `@[Display Name]` or
+/// `@[Display Name]#1234`) means in [room], or null.
+///
+/// The SDK's [Room.getMention] only matches the exact display name, so
+/// typing `@mitch` for a member called "Mitch", or for a member with no
+/// display name set (shown as their id's localpart), sent no mention.
+/// Here a case-insensitive match on the display name or the id's
+/// localpart counts too, as long as it picks out exactly one member.
+String? resolveMention(Room room, String text) {
+  final exact = room.getMention(text);
+  if (exact != null) return exact;
+  if (!text.startsWith('@') || text.length < 2) return null;
+  var name = text.substring(1);
+  String? hash;
+  final bracket = RegExp(r'^\[([^\]]*)\](?:#(\d+))?$').firstMatch(name);
+  if (bracket != null) {
+    name = bracket[1]!;
+    hash = bracket[2];
+  } else if (name.contains(RegExp(r'[\s\[\]]'))) {
+    return null;
+  }
+  final q = name.trim().toLowerCase();
+  if (q.isEmpty) return null;
+  final members = room.getParticipants();
+
+  String localpart(User u) => u.id.substring(1).split(':').first.toLowerCase();
+
+  // A display name match wins over a localpart match, so "@alex" still
+  // finds the member named Alex when someone else's id is @alex:other.
+  for (final byName in [true, false]) {
+    final hits = [
+      for (final u in members)
+        if (byName ? u.calcDisplayname().toLowerCase() == q : localpart(u) == q)
+          u,
+    ];
+    if (hits.length == 1) return hits.single.id;
+    if (hits.length > 1) {
+      if (hash != null) {
+        final byHash = hits.where(
+          (u) => u.mentionFragments.any((f) => f.endsWith('#$hash')),
+        );
+        if (byHash.length == 1) return byHash.single.id;
+      }
+      // Several people share it: only an exact-case name is unambiguous.
+      if (!byName) return null;
+      final cased = hits.where((u) => u.calcDisplayname() == name);
+      return cased.length == 1 ? cased.single.id : null;
+    }
+  }
+  return null;
 }

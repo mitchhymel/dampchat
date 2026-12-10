@@ -11,6 +11,7 @@ import '../settings/emote_size_prefs.dart';
 import '../settings/media_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../theme/emoji_font.dart';
+import '../messages/user_sheet.dart';
 import 'links.dart';
 
 /// Monospace for code, bundled in assets/fonts so it's the same everywhere.
@@ -21,6 +22,28 @@ List<String> get monoFallback => [
   'Menlo',
   ...EmojiFont.fallback,
 ];
+
+/// What tapping a mention pill does under this widget. Message lists put
+/// one around each message so the profile sheet gets the list's actions
+/// (Mention, Send message, ...); elsewhere a plain profile sheet opens.
+class MentionTap extends InheritedWidget {
+  final void Function(BuildContext context, String userId) onTap;
+
+  const MentionTap({required this.onTap, required super.child, super.key});
+
+  @override
+  bool updateShouldNotify(MentionTap old) => false;
+}
+
+/// Opens the profile sheet of the user a mention pill points at.
+void openMention(BuildContext context, Room room, String userId) {
+  final handler = context.getInheritedWidgetOfExactType<MentionTap>();
+  if (handler != null) {
+    handler.onTap(context, userId);
+  } else {
+    showUserSheet(context, room: room, userId: userId);
+  }
+}
 
 /// Message types whose body is text we can format.
 const _textTypes = {MessageTypes.Text, MessageTypes.Notice, MessageTypes.Emote};
@@ -540,6 +563,8 @@ class _Renderer {
     }
     final href = f.href;
     if (href != null) return tap(() => openLink(context, href));
+    final mention = f.mention;
+    if (mention != null) return tap(() => openMention(context, room, mention));
     // Tapping a revealed spoiler (outside any link in it) hides it again.
     if (spoiler != null) return tap(() => onToggleSpoiler(spoiler));
     return null;

@@ -82,14 +82,20 @@ class MessageListScope {
   bool canEdit(Event event) => onEdit != null && canEditMessage(event);
 
   /// Opens the profile sheet of a message's sender.
-  void showSender(BuildContext context, Event event) => showUserSheet(
-    context,
-    room: event.room,
-    userId: event.senderId,
-    timeline: timeline,
-    onMention: onMention,
-    onOpenRoom: onOpenRoom,
-  );
+  void showSender(BuildContext context, Event event) =>
+      showUser(context, event.room, event.senderId);
+
+  /// Opens [userId]'s profile sheet (a message's sender, or someone
+  /// mentioned in a message).
+  void showUser(BuildContext context, Room room, String userId) =>
+      showUserSheet(
+        context,
+        room: room,
+        userId: userId,
+        timeline: timeline,
+        onMention: onMention,
+        onOpenRoom: onOpenRoom,
+      );
 
   bool get inThread => onOpenThread == null;
 }
@@ -909,59 +915,63 @@ class _MessageRowState extends State<MessageRow>
       });
     }
 
-    return _swipeable(
-      MouseRegion(
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        child: Listener(
-          // Right-click opens the same actions as a long press.
-          onPointerDown: (e) {
-            if (e.kind == PointerDeviceKind.mouse &&
-                e.buttons == kSecondaryMouseButton) {
-              _openActions();
-              return;
-            }
-            _taps.down(e.position, e.timeStamp);
-          },
-          onPointerUp: _onPointerUp,
-          child: GestureDetector(
-            onLongPress: _openActions,
-            child: OverlayPortal(
-              controller: _toolbarPortal,
-              overlayChildBuilder: (_) =>
-                  _toolbarOverlay(startsGroup, card: card, own: own),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                color: background,
-                padding: padding,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Faded until the server has it.
-                    Opacity(
-                      opacity: event.status.isSent ? 1 : 0.5,
-                      // Cards place the toolbar's anchor on the card itself.
-                      child: card
-                          ? content
-                          : CompositedTransformTarget(
-                              link: _toolbarLink,
-                              child: content,
-                            ),
-                    ),
-                    // Why it failed, with Retry and Delete, not faded.
-                    if (event.status.isError)
-                      Padding(
-                        padding: EdgeInsets.only(left: card ? 0 : 56),
-                        child: SendFailureBar(event: event, alignEnd: own),
+    // Tapping a mention pill opens that person's profile sheet.
+    return MentionTap(
+      onTap: (context, userId) => scope.showUser(context, event.room, userId),
+      child: _swipeable(
+        MouseRegion(
+          onEnter: (_) => setState(() => _hover = true),
+          onExit: (_) => setState(() => _hover = false),
+          child: Listener(
+            // Right-click opens the same actions as a long press.
+            onPointerDown: (e) {
+              if (e.kind == PointerDeviceKind.mouse &&
+                  e.buttons == kSecondaryMouseButton) {
+                _openActions();
+                return;
+              }
+              _taps.down(e.position, e.timeStamp);
+            },
+            onPointerUp: _onPointerUp,
+            child: GestureDetector(
+              onLongPress: _openActions,
+              child: OverlayPortal(
+                controller: _toolbarPortal,
+                overlayChildBuilder: (_) =>
+                    _toolbarOverlay(startsGroup, card: card, own: own),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  color: background,
+                  padding: padding,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Faded until the server has it.
+                      Opacity(
+                        opacity: event.status.isSent ? 1 : 0.5,
+                        // Cards place the toolbar's anchor on the card itself.
+                        child: card
+                            ? content
+                            : CompositedTransformTarget(
+                                link: _toolbarLink,
+                                child: content,
+                              ),
                       ),
-                  ],
+                      // Why it failed, with Retry and Delete, not faded.
+                      if (event.status.isError)
+                        Padding(
+                          padding: EdgeInsets.only(left: card ? 0 : 56),
+                          child: SendFailureBar(event: event, alignEnd: own),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
         ),
+        c,
       ),
-      c,
     );
   }
 }
