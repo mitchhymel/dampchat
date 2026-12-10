@@ -33,6 +33,7 @@ List<String> top(String query, [int n = 3]) {
       'encryption': 'Encryption',
       'app-info': 'App info',
       'diagnostics': 'Diagnostics',
+      'startup': 'Startup',
     },
   ).take(n).map((m) => m.entry.id).toList();
 }
@@ -137,6 +138,7 @@ void main() {
       'profile',
       'notifications',
       'appearance',
+      'startup',
       'reactions',
       'gestures',
       'shortcuts',

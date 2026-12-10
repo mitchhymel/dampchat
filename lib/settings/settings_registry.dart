@@ -503,6 +503,25 @@ final List<SettingEntry> settingEntries = [
 
   // ── Gestures ──
   const SettingEntry(
+    id: 'startup.open-to',
+    section: 'startup',
+    title: 'Open dampchat to',
+    description: 'Where you left off, Home, or a space you pick',
+    keywords: [
+      'startup',
+      'launch',
+      'open',
+      'default space',
+      'home',
+      'restore',
+      'remember',
+      'last room',
+      'last space',
+      'resume',
+      'start',
+    ],
+  ),
+  const SettingEntry(
     id: 'gestures.double-tap',
     section: 'gestures',
     title: 'Double tap',
