@@ -15,6 +15,9 @@ import 'package:dampchat/theme/dampchat_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// --dart-define=GIF_STRESS_STILL=true shows still frames instead.
+const _still = bool.fromEnvironment('GIF_STRESS_STILL');
+
 void main() => runApp(const _App());
 
 class _App extends StatelessWidget {
@@ -118,7 +121,7 @@ class _StressState extends State<_Stress> {
               itemCount: _gifs.length,
               itemBuilder: (context, i) => GifGridCell(
                 gif: _gifs[i],
-                animate: true,
+                animate: !_still,
                 onTap: () {},
               ),
             ),
