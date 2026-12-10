@@ -62,7 +62,9 @@ rooms.
   space, and open a space's settings.
 - **Room list** sorted by latest activity, with invites and favourites on
   top, unread counts, a "New" line at the first unread message, and an
-  optional list of a space's **threads** alongside its rooms.
+  optional list of a space's **threads** alongside its rooms. Each row
+  previews the latest message, or the latest reaction ("Sam reacted 👍 to
+  "see you there"", custom emoji shown as their image).
 - **Resizable, collapsible sidebar** on desktop and tablets: drag the edge
   between the room list and the chat to resize it (double-click resets),
   or collapse it to a rail of room avatars with unread badges and name
