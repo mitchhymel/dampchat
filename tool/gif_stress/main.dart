@@ -175,7 +175,9 @@ class _StressState extends State<_Stress> {
       Expanded(
         child: Center(
           child: SizedBox(
+            // The picker popover's size.
             width: 480,
+            height: 520,
             child: _oldGrid
                 ? GridView.builder(
                     controller: _scroll,
