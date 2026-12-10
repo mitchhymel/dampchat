@@ -6,6 +6,7 @@ import '../media/spotify_account.dart';
 import '../notifications/notification_service.dart';
 import '../notifications/push_rule_categories.dart';
 import '../notifications/taskbar_badge.dart';
+import '../shortcuts/shortcut_bindings.dart';
 import '../updates/app_updater.dart';
 import '../updates/linux_desktop_entry.dart';
 
@@ -51,7 +52,6 @@ class SettingEntry {
 /// Sidebar items that aren't sections: search results for them do what the
 /// sidebar item does.
 abstract final class SettingsAction {
-  static const shortcuts = 'action:shortcuts';
   static const manageAccount = 'action:manage-account';
   static const signOut = 'action:sign-out';
 }
@@ -74,6 +74,27 @@ const _categoryKeywords = <String, List<String>>{
   'member': ['join', 'leave', 'left', 'joined', 'rename', 'membership'],
   'tombstone': ['upgrade', 'replaced', 'version'],
   'server_notice': ['admin', 'administrator', 'homeserver', 'system'],
+};
+
+/// Extra words for keyboard shortcuts.
+const _shortcutKeywords = <ShortcutAction, List<String>>{
+  ShortcutAction.quickSwitcher: ['jump', 'switch room', 'go to', 'ctrl k'],
+  ShortcutAction.previousRoom: ['up', 'room list', 'navigate'],
+  ShortcutAction.nextRoom: ['down', 'room list', 'navigate'],
+  ShortcutAction.previousUnread: ['unread', 'navigate'],
+  ShortcutAction.nextUnread: ['unread', 'navigate'],
+  ShortcutAction.searchRoom: ['find', 'ctrl f'],
+  ShortcutAction.searchAll: ['find', 'everywhere'],
+  ShortcutAction.inbox: ['mentions', 'replies'],
+  ShortcutAction.toggleSidebar: ['sidebar', 'hide', 'collapse'],
+  ShortcutAction.help: ['help', 'cheat sheet', 'list'],
+  ShortcutAction.markRead: ['escape', 'esc', 'read'],
+  ShortcutAction.markAllRead: ['escape', 'read all'],
+  ShortcutAction.editLast: ['up arrow', 'edit'],
+  ShortcutAction.uploadFile: ['attach', 'attachment'],
+  ShortcutAction.zoomIn: ['magnify'],
+  ShortcutAction.zoomOut: ['shrink'],
+  ShortcutAction.zoomReset: ['default'],
 };
 
 /// Every searchable setting, in the order Settings shows them.
@@ -1147,15 +1168,43 @@ final List<SettingEntry> settingEntries = [
     keywords: ['verbose', 'debug', 'trace', 'more logs', 'logging level'],
   ),
 
-  // ── Sidebar links ──
+  // ── Keyboard shortcuts ──
   SettingEntry(
-    id: SettingsAction.shortcuts,
-    section: SettingsAction.shortcuts,
-    title: 'Keyboard shortcuts',
-    description: 'All the keys dampchat understands',
-    keywords: const ['hotkeys', 'keys', 'keybindings', 'keyboard', 'ctrl'],
+    id: 'shortcuts.reset-all',
+    section: 'shortcuts',
+    title: 'Reset all shortcuts',
+    description: 'Put every keyboard shortcut back to its default',
+    keywords: const [
+      'keyboard',
+      'shortcuts',
+      'hotkeys',
+      'keybindings',
+      'default',
+      'restore',
+    ],
     available: () => !_touchFirst,
   ),
+  for (final a in ShortcutAction.values)
+    SettingEntry(
+      id: a.settingId,
+      section: 'shortcuts',
+      title: a.label,
+      group: a.group.title,
+      description: a.hint.isEmpty ? 'Keyboard shortcut' : a.hint,
+      keywords: [
+        'shortcut',
+        'hotkey',
+        'keybinding',
+        'keyboard',
+        'keys',
+        'rebind',
+        'ctrl',
+        ..._shortcutKeywords[a] ?? const [],
+      ],
+      available: () => !_touchFirst,
+    ),
+
+  // ── Sidebar links ──
   const SettingEntry(
     id: SettingsAction.manageAccount,
     section: SettingsAction.manageAccount,

@@ -26,6 +26,7 @@ List<String> top(String query, [int n = 3]) {
       'appearance': 'Appearance',
       'reactions': 'Reactions',
       'gestures': 'Gestures',
+      'shortcuts': 'Keyboard shortcuts',
       'media': 'Media',
       'calls': 'Voice & video',
       'privacy': 'Privacy',
@@ -73,6 +74,9 @@ void main() {
       expect(top('swipe right').first, 'gestures.swipe-right');
       expect(top('swipe to reply', 2), contains('gestures.swipe-right'));
       expect(top('quick reaction').first, 'gestures.double-tap');
+      expect(top('bold shortcut').first, 'shortcuts.bold');
+      expect(top('hotkey quick switcher').first, 'shortcuts.quickSwitcher');
+      expect(top('reset shortcuts').first, 'shortcuts.reset-all');
     });
 
     test('font finds the font and the text size', () {
@@ -135,6 +139,7 @@ void main() {
       'appearance',
       'reactions',
       'gestures',
+      'shortcuts',
       'media',
       'calls',
       'privacy',
@@ -145,7 +150,11 @@ void main() {
     for (final e in settingEntries) {
       if (e.section.startsWith('action:')) continue;
       expect(sections, contains(e.section), reason: e.id);
-      if (e.id.startsWith('notifications.rule.')) continue; // Interpolated.
+      // Interpolated.
+      if (e.id.startsWith('notifications.rule.')) continue;
+      if (e.id.startsWith('shortcuts.') && e.id != 'shortcuts.reset-all') {
+        continue;
+      }
       expect(anchors, contains(e.id), reason: 'no SettingAnchor for ${e.id}');
     }
     for (final a in anchors) {

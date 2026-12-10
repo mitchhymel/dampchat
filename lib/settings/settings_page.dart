@@ -7,8 +7,8 @@ import '../encryption/encryption_page.dart';
 import '../formatting/links.dart';
 import '../messages/drafts.dart';
 import '../profile/profile_page.dart';
-import '../shortcuts/key_labels.dart';
-import '../shortcuts/shortcuts_help.dart';
+import '../shortcuts/shortcut_bindings.dart';
+import '../shortcuts/shortcut_settings.dart';
 import '../theme/dampchat_theme.dart';
 import 'account_management.dart';
 import 'app_info_settings.dart';
@@ -34,12 +34,18 @@ class SettingsSection {
   final IconData icon;
   final Widget Function(Client client) builder;
 
+  /// False hides it, for sections only some devices need.
+  final bool Function()? available;
+
   const SettingsSection({
     required this.id,
     required this.title,
     required this.icon,
     required this.builder,
+    this.available,
   });
+
+  bool get isAvailable => available?.call() ?? true;
 }
 
 final settingsSections = <SettingsSection>[
@@ -72,6 +78,14 @@ final settingsSections = <SettingsSection>[
     title: 'Gestures',
     icon: Icons.touch_app_outlined,
     builder: (client) => GestureSettings(client: client),
+  ),
+  SettingsSection(
+    id: 'shortcuts',
+    title: 'Keyboard shortcuts',
+    icon: Icons.keyboard_outlined,
+    builder: (_) => const ShortcutSettings(),
+    // Phones and tablets rarely have a keyboard attached.
+    available: () => !_touchFirst,
   ),
   SettingsSection(
     id: 'media',
@@ -174,9 +188,6 @@ class _SettingsPageState extends State<SettingsPage> {
   /// Opens the section a search result is in and flashes the setting.
   void _openResult(SettingEntry entry, {required bool wide}) {
     switch (entry.section) {
-      case SettingsAction.shortcuts:
-        showShortcutsHelp(context);
-        return;
       case SettingsAction.manageAccount:
         _manageAccount();
         return;
@@ -211,7 +222,11 @@ class _SettingsPageState extends State<SettingsPage> {
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final keyboard = HardwareKeyboard.instance;
-    if (primaryShortcut(LogicalKeyboardKey.keyF).accepts(event, keyboard)) {
+    if (ShortcutBindings.instance.matches(
+      ShortcutAction.settingsSearch,
+      event,
+      keyboard,
+    )) {
       _searchFocus.requestFocus();
       _search.selection = TextSelection(
         baseOffset: 0,
@@ -428,20 +443,13 @@ class _SettingsNav extends StatelessWidget {
                       ),
                     ),
                     for (final section in settingsSections)
-                      _NavTile(
-                        icon: section.icon,
-                        title: section.title,
-                        selected: section.id == selected,
-                        onTap: () => onSelect(section),
-                      ),
-                    // Phones and tablets rarely have a keyboard attached.
-                    if (!_touchFirst)
-                      _NavTile(
-                        icon: Icons.keyboard_outlined,
-                        title: 'Keyboard shortcuts',
-                        selected: false,
-                        onTap: () => showShortcutsHelp(context),
-                      ),
+                      if (section.isAvailable)
+                        _NavTile(
+                          icon: section.icon,
+                          title: section.title,
+                          selected: section.id == selected,
+                          onTap: () => onSelect(section),
+                        ),
                     Divider(
                       color: c.selected,
                       height: 24,
@@ -622,7 +630,6 @@ class _SearchResults extends StatelessWidget {
   }
 
   static IconData _actionIcon(String id) => switch (id) {
-    SettingsAction.shortcuts => Icons.keyboard_outlined,
     SettingsAction.manageAccount => Icons.manage_accounts_outlined,
     SettingsAction.signOut => Icons.logout,
     _ => Icons.settings_outlined,

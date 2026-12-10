@@ -7,6 +7,7 @@ import 'desktop/close_to_tray.dart';
 import 'diagnostics/app_log.dart';
 import 'matrix/client_setup.dart';
 import 'notifications/notification_service.dart';
+import 'shortcuts/shortcut_bindings.dart';
 import 'theme/emoji_font.dart';
 import 'theme/theme_prefs.dart';
 
@@ -43,5 +44,7 @@ Future<void> _main(List<String> args) async {
   await EmojiFont.load();
   // Windows: whether the close button hides to the tray.
   unawaited(CloseToTray.load());
+  // The user's keyboard shortcuts (defaults until read).
+  unawaited(ShortcutBindings.instance.load());
   runApp(DampchatApp(client: client));
 }

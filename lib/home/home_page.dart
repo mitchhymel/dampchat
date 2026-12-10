@@ -18,8 +18,8 @@ import '../pages/room_page.dart';
 import '../rooms/room_settings_page.dart';
 import '../search/search_page.dart';
 import '../settings/settings_page.dart';
-import '../shortcuts/key_labels.dart';
 import '../shortcuts/quick_switcher.dart';
+import '../shortcuts/shortcut_bindings.dart';
 import '../shortcuts/shortcuts_help.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/new_chat_dialog.dart';
@@ -494,57 +494,51 @@ class _HomePageState extends State<HomePage> {
 
   // ---- Keyboard shortcuts ------------------------------------------------
 
-  /// App-wide shortcuts. Each returns false to let the key through.
-  late final Map<SingleActivator, bool Function()> _bindings = {
-    primaryShortcut(LogicalKeyboardKey.keyK): _quickSwitcherKey,
-    primaryShortcut(LogicalKeyboardKey.slash): () {
-      showShortcutsHelp(context);
+  /// App-wide shortcuts, by action; the keys come from [ShortcutBindings].
+  /// Each returns false to let the key through.
+  late final Map<ShortcutAction, bool Function()> _bindings = {
+    ShortcutAction.quickSwitcher: _quickSwitcherKey,
+    ShortcutAction.help: () {
+      _showShortcutsHelp();
       return true;
     },
-    primaryShortcut(LogicalKeyboardKey.comma): () {
+    ShortcutAction.settings: () {
       _openSettings();
       return true;
     },
-    primaryShortcut(LogicalKeyboardKey.keyF): () {
+    ShortcutAction.searchRoom: () {
       final room = _roomId == null ? null : client.getRoomById(_roomId!);
       _openSearch(room: room);
       return true;
     },
-    primaryShortcut(LogicalKeyboardKey.keyF, shift: true): () {
+    ShortcutAction.searchAll: () {
       _openSearch();
       return true;
     },
-    const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true): () =>
-        _stepRoom(-1),
-    const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true): () =>
-        _stepRoom(1),
-    const SingleActivator(
-      LogicalKeyboardKey.arrowUp,
-      alt: true,
-      shift: true,
-    ): () =>
-        _stepRoom(-1, unreadOnly: true),
-    const SingleActivator(
-      LogicalKeyboardKey.arrowDown,
-      alt: true,
-      shift: true,
-    ): () =>
-        _stepRoom(1, unreadOnly: true),
-    primaryShortcut(LogicalKeyboardKey.keyI, shift: true): () {
+    ShortcutAction.previousRoom: () => _stepRoom(-1),
+    ShortcutAction.nextRoom: () => _stepRoom(1),
+    ShortcutAction.previousUnread: () => _stepRoom(-1, unreadOnly: true),
+    ShortcutAction.nextUnread: () => _stepRoom(1, unreadOnly: true),
+    ShortcutAction.inbox: () {
       _openInbox();
       return true;
     },
-    primaryShortcut(LogicalKeyboardKey.keyD, shift: true): () {
+    ShortcutAction.toggleSidebar: () {
       if (!_listBesideChat || VerticalFold.of(context) != null) return false;
       _toggleSidebar();
       return true;
     },
-    const SingleActivator(LogicalKeyboardKey.escape): _escapeKey,
-    const SingleActivator(LogicalKeyboardKey.escape, shift: true): () {
+    ShortcutAction.markRead: _escapeKey,
+    ShortcutAction.markAllRead: () {
       _markListRead();
       return true;
     },
   };
+
+  void _showShortcutsHelp() => showShortcutsHelp(
+    context,
+    onCustomize: () => _openSettings(section: 'shortcuts'),
+  );
 
   /// Sees every key press before the focused widget does, so shortcuts
   /// work wherever focus is (or when nothing has it). Only while this
@@ -555,11 +549,13 @@ class _HomePageState extends State<HomePage> {
     if (ModalRoute.of(context)?.isCurrent == false) {
       return KeyEventResult.ignored;
     }
+    if (ShortcutBindings.recording > 0) return KeyEventResult.ignored;
     final keyboard = HardwareKeyboard.instance;
+    final shortcuts = ShortcutBindings.instance;
     var handled = false;
-    for (final MapEntry(key: activator, value: action) in _bindings.entries) {
-      if (activator.accepts(event, keyboard)) {
-        handled = action();
+    for (final MapEntry(key: action, value: run) in _bindings.entries) {
+      if (shortcuts.matches(action, event, keyboard)) {
+        handled = run();
         break;
       }
     }
@@ -574,7 +570,8 @@ class _HomePageState extends State<HomePage> {
     return ctx.findAncestorStateOfType<EditableTextState>();
   }
 
-  /// Ctrl/⌘+K with text selected in a field makes a link instead.
+  /// The quick switcher key with text selected in a field makes a link
+  /// instead (when both share a key, as by default).
   bool _quickSwitcherKey() {
     final field = _focusedField;
     if (field != null && !field.textEditingValue.selection.isCollapsed) {
@@ -598,9 +595,9 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  /// Escape in a text field belongs to the field: the composer cancels a
-  /// reply or edit, or passes it on to [_withRoomShortcutTarget]. Anywhere else it
-  /// marks the open room read.
+  /// Mark read (Esc by default) in a text field belongs to the field: the
+  /// composer cancels a reply or edit, or passes it on to
+  /// [_withRoomShortcutTarget]. Anywhere else it marks the open room read.
   bool _escapeKey() {
     if (_focusedField != null || !_roomKeys.attached) return false;
     _roomKeys.escape();
@@ -728,9 +725,7 @@ class _HomePageState extends State<HomePage> {
   /// Escape from the composer, with no reply or edit to cancel, bubbles
   /// up to here: mark the room read.
   Widget _withRoomShortcutTarget(Widget roomView) => CallbackShortcuts(
-    bindings: {
-      const SingleActivator(LogicalKeyboardKey.escape): _roomKeys.escape,
-    },
+    bindings: {const BoundShortcut(ShortcutAction.markRead): _roomKeys.escape},
     child: roomView,
   );
 
@@ -792,9 +787,14 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
-  void _openSettings() {
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => SettingsPage(client: client)));
+  void _openSettings({String? section}) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => section == null
+            ? SettingsPage(client: client)
+            : SettingsPage(client: client, initialSection: section),
+      ),
+    );
   }
 
   void _openEncryption() {
