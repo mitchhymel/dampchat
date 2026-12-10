@@ -197,11 +197,29 @@ def flatten(paint, m):
         back = flatten(paint.BackdropPaint, m)
         mode = paint.CompositeMode.name if hasattr(paint.CompositeMode, "name") else paint.CompositeMode
         if mode == "SRC_IN":
+            # The source, only where the backdrop is, times the backdrop's
+            # alpha; the backdrop itself is not drawn. Noto uses an
+            # unbounded solid backdrop this way to draw a group of layers at
+            # partial opacity (e.g. the laptop's shadow in U+1F4BB). Drawing
+            # that backdrop put a +-4096 unit dark square behind the emoji.
             src = flatten(paint.SourcePaint, m)
             clip = pathops.Path()
             for p, _ in back:
                 clip = pathops.op(clip, p, pathops.PathOp.UNION)
-            return back + [(pathops.op(p, clip, pathops.PathOp.INTERSECTION), c) for p, c in src]
+            alphas = {c[3] for _, c in back}
+            alpha = alphas.pop() if len(alphas) == 1 else 1.0
+            # Group opacity: keep each layer only where no later opaque
+            # layer covers it, so overlaps don't show through.
+            res = []
+            above = pathops.Path()
+            for p, c in reversed(src):
+                piece = pathops.op(p, clip, pathops.PathOp.INTERSECTION)
+                if alpha < 1.0:
+                    piece = pathops.op(piece, above, pathops.PathOp.DIFFERENCE)
+                    if c[3] >= 0.999:
+                        above = pathops.op(above, p, pathops.PathOp.UNION)
+                res.append((piece, c[:3] + (c[3] * alpha,)))
+            return res[::-1]
         return back  # SOFT_LIGHT etc: keep the backdrop only
     t = child_transform(paint)
     if t is not None:
@@ -298,6 +316,14 @@ v0k = {b: l for b, l in v0.items() if b in keep}
 n_layers = sum(len(l) for l in v0k.values())
 if n_layers > 0xFFFF:
     sys.exit(f"{n_layers} layers: COLRv0 allows at most 65535")
+# A layer much bigger than the em square is a fill that escaped its clip
+# and would paint a box behind the text.
+upm = f2["head"].unitsPerEm
+for b, ls in v0k.items():
+    for name, _ in ls:
+        g = new_glyphs[name]
+        if hasattr(g, "xMin") and max(g.xMax - g.xMin, g.yMax - g.yMin) > 2 * upm:
+            sys.exit(f"{b}: layer {name} is {g.xMax - g.xMin}x{g.yMax - g.yMin} units, larger than the emoji")
 f2["COLR"] = buildCOLR(v0k, version=0)
 f2["CPAL"] = buildCPAL([colors])
 f2["post"].formatType = 3.0

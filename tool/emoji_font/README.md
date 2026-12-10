@@ -10,7 +10,11 @@ works everywhere but has one 109 ppem picture per emoji, which looks soft
 next to text. COLRv0 is vector, so it is sharp at every size, and Windows 10
 and 11, Android and Linux all draw it. The cost: each gradient becomes its
 average color, and SOFT_LIGHT shading overlays are dropped, so emoji look a
-little flatter than Google's.
+little flatter than Google's. Where Noto draws a group of layers at partial
+opacity (an unbounded solid backdrop with SRC_IN, used for shadows on about
+30 emoji such as 💻 ⚠️ 👓 📦), the layers get that alpha and the backdrop is
+not drawn. The script stops if any layer comes out much larger than the em
+square, since that would paint a box behind the emoji.
 
 COLRv0 allows at most 65,535 layers in the whole font. The script merges
 same-colored layers where the stacking order allows; Noto 2.055 comes to
