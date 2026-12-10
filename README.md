@@ -351,8 +351,13 @@ All in Settings > Appearance, saved on the device unless noted:
   opens Settings, **Ctrl+Shift+U** uploads a file, **Ctrl+Shift+D**
   collapses or expands the room list, **Ctrl+plus/minus/0** (or
   Ctrl+scroll) zooms the text size, and typing anywhere starts a message.
-- **Ctrl+/** (or Settings > Keyboard shortcuts) lists them all, along with
-  the composer's formatting keys.
+- **Ctrl+/** lists them all, along with the composer's formatting keys.
+- Every shortcut above (and the formatting ones) can be changed in
+  Settings > Keyboard shortcuts: click one, press the new keys, and save.
+  Alternatives are allowed, a clash with another shortcut is shown and
+  moved over on save, and each shortcut (or all of them) can go back to
+  its default. Shortcuts are saved per device. The keys above are the
+  defaults.
 
 ### Desktop window
 
@@ -565,7 +570,7 @@ lib/
   calls/                MatrixRTC calls
   settings/             Settings screens; settings_registry.dart lists what Settings search finds
   diagnostics/          on-device log, crash capture and redaction (Settings > Diagnostics)
-  shortcuts/            keyboard shortcuts, quick switcher, help dialog
+  shortcuts/            keyboard shortcuts (custom bindings), quick switcher, help dialog
   widgets/              composer and shared widgets
 docs/                   calls, push notifications, release builds
 deploy/sygnal/          push gateway config

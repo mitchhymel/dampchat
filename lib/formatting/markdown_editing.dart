@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../emotes/shortcodes.dart';
@@ -198,32 +197,16 @@ List<int> markdownFlags(String text) {
   return flags;
 }
 
-/// The formatting actions the composer's toolbar and shortcuts offer.
+/// The formatting actions the composer's toolbar and shortcuts offer. Their
+/// keys live in `ShortcutAction` (lib/shortcuts/shortcut_bindings.dart).
 enum MdFormat {
-  bold('**', 'Bold', Icons.format_bold, LogicalKeyboardKey.keyB),
-  italic('*', 'Italic', Icons.format_italic, LogicalKeyboardKey.keyI),
-  underline(
-    '__',
-    'Underline',
-    Icons.format_underlined,
-    LogicalKeyboardKey.keyU,
-  ),
-  strike(
-    '~~',
-    'Strikethrough',
-    Icons.format_strikethrough,
-    LogicalKeyboardKey.keyX,
-    true,
-  ),
-  code('`', 'Code', Icons.code, LogicalKeyboardKey.keyE),
-  spoiler(
-    '||',
-    'Spoiler',
-    Icons.visibility_off_outlined,
-    LogicalKeyboardKey.keyS,
-    true,
-  ),
-  link('', 'Link', Icons.link, LogicalKeyboardKey.keyK),
+  bold('**', 'Bold', Icons.format_bold),
+  italic('*', 'Italic', Icons.format_italic),
+  underline('__', 'Underline', Icons.format_underlined),
+  strike('~~', 'Strikethrough', Icons.format_strikethrough),
+  code('`', 'Code', Icons.code),
+  spoiler('||', 'Spoiler', Icons.visibility_off_outlined),
+  link('', 'Link', Icons.link),
   // Block formats are toolbar-only: their natural shortcuts clash with
   // browser keys or depend on the keyboard layout.
   quote('> ', 'Quote', Icons.format_quote),
@@ -234,29 +217,10 @@ enum MdFormat {
   final String marker;
   final String label;
   final IconData icon;
-  final LogicalKeyboardKey? key;
-  final bool shift;
 
-  const MdFormat(
-    this.marker,
-    this.label,
-    this.icon, [
-    this.key,
-    this.shift = false,
-  ]);
+  const MdFormat(this.marker, this.label, this.icon);
 
   bool get isLinePrefix => this == quote || this == bullets || this == numbers;
-
-  /// "Ctrl+Shift+X" or "⌘⇧X", for tooltips.
-  String? shortcutLabel(bool apple) {
-    final k = key?.keyLabel.toUpperCase();
-    if (k == null) return null;
-    final keys = apple
-        ? '⌘${shift ? '⇧' : ''}$k'
-        : 'Ctrl+${shift ? 'Shift+' : ''}$k';
-    // Without a selection, Ctrl/⌘+K opens the quick switcher.
-    return this == link ? '$keys with text selected' : keys;
-  }
 }
 
 /// Applies [format] to the selection in [value]. Inline formats wrap the

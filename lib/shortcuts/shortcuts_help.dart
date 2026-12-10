@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/dampchat_theme.dart';
 import 'key_labels.dart';
+import 'shortcut_bindings.dart';
 
 /// One line of the help dialog: the keys (each a list of keycaps, any of
 /// which works) and what they do.
@@ -12,129 +13,68 @@ class _Entry {
   const _Entry(this.keys, this.label);
 }
 
+/// A shortcut the user picked keys for: its current keys, or "Not set".
+_Entry _bound(ShortcutAction action, [String? label]) {
+  final combos = ShortcutBindings.instance.of(action);
+  return _Entry([for (final c in combos) c.keycaps], label ?? action.label);
+}
+
+List<_Entry> _group(ShortcutGroup group) => [
+  for (final a in ShortcutAction.values)
+    if (a.group == group)
+      _bound(
+        a,
+        a.hint.isEmpty || a == ShortcutAction.zoomIn
+            ? a.label
+            : '${a.label} (${a.hint[0].toLowerCase()}${a.hint.substring(1)})',
+      ),
+];
+
 List<(String, List<_Entry>)> _sections() {
   final mod = primaryKeyLabel;
-  final alt = altKeyLabel;
   final shift = shiftKeyLabel;
   return [
+    (ShortcutGroup.navigation.title, _group(ShortcutGroup.navigation)),
     (
-      'Navigation',
+      ShortcutGroup.reading.title,
       [
-        _Entry([
-          [mod, 'K'],
-        ], 'Quick switcher: jump to any room, person or space'),
-        _Entry([
-          [alt, '↑'],
-          [alt, '↓'],
-        ], 'Previous or next room in the list'),
-        _Entry([
-          [alt, shift, '↑'],
-          [alt, shift, '↓'],
-        ], 'Previous or next unread room'),
-        _Entry([
-          [mod, 'F'],
-        ], 'Search this room'),
-        _Entry([
-          [mod, shift, 'F'],
-        ], 'Search all chats'),
-        _Entry([
-          [mod, shift, 'I'],
-        ], 'Open your inbox: mentions and replies'),
-        _Entry([
-          [mod, ','],
-        ], 'Open settings'),
-        _Entry([
-          [mod, 'F'],
-        ], 'In settings: search settings'),
-        _Entry([
-          [mod, shift, 'D'],
-        ], 'Collapse or expand the room list'),
-        _Entry([
-          [mod, '+'],
-          [mod, '−'],
-        ], 'Bigger or smaller text (also $mod+scroll or a pinch)'),
-        _Entry([
-          [mod, '0'],
-        ], 'Text size back to 14 pt'),
-        _Entry([
-          [mod, '/'],
-        ], 'Show these shortcuts'),
-      ],
-    ),
-    (
-      'Reading',
-      [
-        _Entry([
-          ['Esc'],
-        ], 'Mark this room read and jump to the newest message'),
-        _Entry([
-          [shift, 'Esc'],
-        ], 'Mark every room in this space (or Home) read'),
-        _Entry([
+        ..._group(ShortcutGroup.reading),
+        const _Entry([
           ['Any letter'],
         ], 'Start typing a message, wherever focus is'),
       ],
     ),
     (
-      'Writing',
+      ShortcutGroup.writing.title,
       [
-        _Entry([
+        const _Entry([
           ['Enter'],
         ], 'Send'),
         _Entry([
           [shift, 'Enter'],
         ], 'New line'),
-        _Entry([
-          ['↑'],
-        ], 'Edit your last message (empty composer)'),
-        _Entry([
+        ..._group(ShortcutGroup.writing),
+        const _Entry([
           ['Esc'],
         ], 'Cancel the reply or edit'),
-        _Entry([
+        const _Entry([
           ['←'],
           ['→'],
         ], 'Pick an :emoji: suggestion'),
-        _Entry([
+        const _Entry([
           ['Tab'],
           ['Enter'],
         ], 'Insert the picked :emoji: suggestion'),
-        _Entry([
-          [mod, shift, 'U'],
-        ], 'Upload a file'),
         _Entry([
           [mod, 'V'],
         ], 'Paste an image to send it'),
       ],
     ),
-    (
-      'Formatting',
-      [
-        _Entry([
-          [mod, 'B'],
-        ], 'Bold'),
-        _Entry([
-          [mod, 'I'],
-        ], 'Italic'),
-        _Entry([
-          [mod, 'U'],
-        ], 'Underline'),
-        _Entry([
-          [mod, shift, 'X'],
-        ], 'Strikethrough'),
-        _Entry([
-          [mod, 'E'],
-        ], 'Inline code'),
-        _Entry([
-          [mod, shift, 'S'],
-        ], 'Spoiler'),
-        _Entry([
-          [mod, 'K'],
-        ], 'Link (with text selected)'),
-      ],
-    ),
+    (ShortcutGroup.formatting.title, _group(ShortcutGroup.formatting)),
+    (ShortcutGroup.textSize.title, _group(ShortcutGroup.textSize)),
     (
       'Images and videos',
-      [
+      const [
         _Entry([
           ['+'],
           ['−'],
@@ -159,12 +99,20 @@ List<(String, List<_Entry>)> _sections() {
   ];
 }
 
-/// The keyboard shortcuts list (Ctrl/⌘+/).
-Future<void> showShortcutsHelp(BuildContext context) =>
-    showDialog<void>(context: context, builder: (_) => const _ShortcutsHelp());
+/// The keyboard shortcuts list (Ctrl/⌘+/ by default). [onCustomize] adds
+/// a button that opens Settings › Keyboard shortcuts.
+Future<void> showShortcutsHelp(
+  BuildContext context, {
+  VoidCallback? onCustomize,
+}) => showDialog<void>(
+  context: context,
+  builder: (_) => _ShortcutsHelp(onCustomize: onCustomize),
+);
 
 class _ShortcutsHelp extends StatelessWidget {
-  const _ShortcutsHelp();
+  final VoidCallback? onCustomize;
+
+  const _ShortcutsHelp({this.onCustomize});
 
   @override
   Widget build(BuildContext context) {
@@ -193,6 +141,15 @@ class _ShortcutsHelp extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (onCustomize != null)
+                    TextButton.icon(
+                      icon: const Icon(Icons.tune, size: 18),
+                      label: const Text('Customize'),
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        onCustomize!();
+                      },
+                    ),
                   IconButton(
                     tooltip: 'Close',
                     icon: const Icon(Icons.close),
@@ -273,9 +230,14 @@ class _Section extends StatelessWidget {
                   spacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
+                    if (e.keys.isEmpty)
+                      Text(
+                        'Not set',
+                        style: TextStyle(color: c.muted, fontSize: 12.5),
+                      ),
                     for (final (i, combo) in e.keys.indexed) ...[
                       if (i > 0) Text('/', style: TextStyle(color: c.muted)),
-                      for (final k in combo) _Keycap(k),
+                      for (final k in combo) Keycap(k),
                     ],
                   ],
                 ),
@@ -287,10 +249,11 @@ class _Section extends StatelessWidget {
   }
 }
 
-class _Keycap extends StatelessWidget {
+/// One key drawn as a keyboard key.
+class Keycap extends StatelessWidget {
   final String label;
 
-  const _Keycap(this.label);
+  const Keycap(this.label, {super.key});
 
   @override
   Widget build(BuildContext context) {

@@ -15,6 +15,7 @@ import '../media/gif_picker.dart';
 import '../media/pending_attachments.dart';
 import '../messages/emoji_picker.dart';
 import '../messages/recent_emoji.dart';
+import '../shortcuts/shortcut_bindings.dart';
 import '../theme/dampchat_theme.dart';
 import 'composer_picker.dart';
 import 'mention_suggestions.dart';
@@ -610,14 +611,8 @@ class _MessageInputState extends State<MessageInput> {
 
   Map<ShortcutActivator, VoidCallback> get _shortcuts => {
     for (final f in MdFormat.values)
-      if (f.key != null)
-        SingleActivator(
-          f.key!,
-          control: !_apple,
-          meta: _apple,
-          shift: f.shift,
-        ): () =>
-            _format(f),
+      if (ShortcutAction.forFormat(f) case final action?)
+        BoundShortcut(action): () => _format(f),
     if (_mentions.isNotEmpty) ...{
       // Up/Down pick a person, Tab (and Enter on desktop) inserts them,
       // Escape closes the list.
@@ -650,18 +645,13 @@ class _MessageInputState extends State<MessageInput> {
     } else if (widget.onEscape != null)
       const SingleActivator(LogicalKeyboardKey.escape): widget.onEscape!,
     if (widget.onAttach != null)
-      SingleActivator(
-        LogicalKeyboardKey.keyU,
-        control: !_apple,
-        meta: _apple,
-        shift: true,
-      ): () =>
+      const BoundShortcut(ShortcutAction.uploadFile): () =>
           widget.onAttach!(AttachmentKind.file),
     if (!_touchFirst &&
         _empty &&
         _mentions.isEmpty &&
         widget.onEditLast != null)
-      const SingleActivator(LogicalKeyboardKey.arrowUp): widget.onEditLast!,
+      const BoundShortcut(ShortcutAction.editLast): widget.onEditLast!,
     if (!_touchFirst && _suggestions.isEmpty && _mentions.isEmpty) ...{
       const SingleActivator(LogicalKeyboardKey.enter): widget.onSend,
       const SingleActivator(LogicalKeyboardKey.numpadEnter): widget.onSend,
@@ -1024,7 +1014,12 @@ class _FormatToolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
     Widget button(MdFormat f) {
-      final shortcut = f.shortcutLabel(apple);
+      final action = ShortcutAction.forFormat(f);
+      var shortcut = action == null ? null : shortcutLabel(action);
+      // Without a selection, Ctrl/⌘+K opens the quick switcher.
+      if (shortcut != null && f == MdFormat.link) {
+        shortcut = '$shortcut with text selected';
+      }
       return IconButton(
         tooltip: shortcut == null ? f.label : '${f.label} ($shortcut)',
         visualDensity: VisualDensity.compact,

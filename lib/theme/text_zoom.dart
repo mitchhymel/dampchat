@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../shortcuts/key_labels.dart';
+import '../shortcuts/shortcut_bindings.dart';
 import 'dampchat_theme.dart';
 import 'theme_prefs.dart';
 
@@ -106,24 +107,17 @@ class _TextZoomState extends State<TextZoom> {
 
   bool _onKey(KeyEvent event) {
     if (event is KeyUpEvent) return false;
-    final k = HardwareKeyboard.instance;
-    final primary = appleKeys ? k.isMetaPressed : k.isControlPressed;
-    if (!primary || k.isAltPressed) return false;
-    final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.equal ||
-        key == LogicalKeyboardKey.add ||
-        key == LogicalKeyboardKey.numpadAdd) {
+    final shortcuts = ShortcutBindings.instance;
+    if (shortcuts.matches(ShortcutAction.zoomIn, event)) {
       _step(1);
       return true;
     }
-    if (key == LogicalKeyboardKey.minus ||
-        key == LogicalKeyboardKey.numpadSubtract) {
+    if (shortcuts.matches(ShortcutAction.zoomOut, event)) {
       _step(-1);
       return true;
     }
-    if ((key == LogicalKeyboardKey.digit0 ||
-            key == LogicalKeyboardKey.numpad0) &&
-        event is KeyDownEvent) {
+    if (event is KeyDownEvent &&
+        shortcuts.matches(ShortcutAction.zoomReset, event)) {
       _reset();
       return true;
     }
