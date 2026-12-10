@@ -25,6 +25,7 @@ List<String> top(String query, [int n = 3]) {
       'notifications': 'Notifications',
       'appearance': 'Appearance',
       'reactions': 'Reactions',
+      'gestures': 'Gestures',
       'media': 'Media',
       'calls': 'Voice & video',
       'privacy': 'Privacy',
@@ -67,6 +68,11 @@ void main() {
       expect(top('logs', 3), contains('diagnostics.log'));
       expect(top('bug report').first, 'diagnostics.share');
       expect(top('verbose').first, 'diagnostics.verbose');
+      expect(top('double click').first, 'gestures.double-tap');
+      expect(top('triple tap').first, 'gestures.triple-tap');
+      expect(top('swipe right').first, 'gestures.swipe-right');
+      expect(top('swipe to reply', 2), contains('gestures.swipe-right'));
+      expect(top('quick reaction').first, 'gestures.double-tap');
     });
 
     test('font finds the font and the text size', () {
@@ -128,6 +134,7 @@ void main() {
       'notifications',
       'appearance',
       'reactions',
+      'gestures',
       'media',
       'calls',
       'privacy',

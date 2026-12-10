@@ -480,28 +480,47 @@ final List<SettingEntry> settingEntries = [
     keywords: ['cards', 'wide', 'narrow', 'percent', 'bubble', 'size'],
   ),
 
-  // ── Reactions ──
+  // ── Gestures ──
   const SettingEntry(
-    id: 'reactions.double-tap',
-    section: 'reactions',
-    title: 'Double-tap to react',
-    description: 'Double-tap or double-click a message to add your reaction',
+    id: 'gestures.double-tap',
+    section: 'gestures',
+    title: 'Double tap',
+    description: 'What double-tapping or double-clicking a message does',
     keywords: [
       'double click',
+      'double-tap',
       'quick reaction',
+      'react',
+      'reply',
       'like',
       'heart',
-      'tap',
-      'react',
+      'emoji',
+      'gesture',
     ],
   ),
   const SettingEntry(
-    id: 'reactions.double-tap-emoji',
-    section: 'reactions',
-    title: 'Double-tap reaction',
-    description: 'Which emoji a double-tap adds',
-    keywords: ['emoji', 'quick reaction', 'default reaction', 'heart', 'like'],
+    id: 'gestures.triple-tap',
+    section: 'gestures',
+    title: 'Triple tap',
+    description: 'What tapping or clicking a message three times does',
+    keywords: ['triple click', 'triple-tap', 'react', 'reply', 'gesture'],
   ),
+  const SettingEntry(
+    id: 'gestures.swipe-right',
+    section: 'gestures',
+    title: 'Swipe right',
+    description: 'What swiping a message to the right does',
+    keywords: ['swipe to reply', 'slide', 'drag', 'reply', 'react', 'gesture'],
+  ),
+  const SettingEntry(
+    id: 'gestures.swipe-left',
+    section: 'gestures',
+    title: 'Swipe left',
+    description: 'What swiping a message to the left does',
+    keywords: ['swipe to reply', 'slide', 'drag', 'reply', 'react', 'gesture'],
+  ),
+
+  // ── Reactions ──
   const SettingEntry(
     id: 'reactions.emote-size-text',
     section: 'reactions',

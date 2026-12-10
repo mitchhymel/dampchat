@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
@@ -30,6 +33,7 @@ import '../widgets/mxc_avatar.dart';
 import 'failed_message.dart';
 import 'message_actions_sheet.dart';
 import 'message_editing.dart';
+import 'message_gestures.dart';
 import 'message_text.dart';
 import 'quick_reaction.dart';
 import 'reactions.dart';
@@ -134,7 +138,8 @@ class MessageRow extends StatefulWidget {
   State<MessageRow> createState() => _MessageRowState();
 }
 
-class _MessageRowState extends State<MessageRow> {
+class _MessageRowState extends State<MessageRow>
+    with SingleTickerProviderStateMixin {
   bool _hover = false;
 
   /// The pointer is over the hover toolbar. The toolbar is drawn in the
@@ -154,54 +159,230 @@ class _MessageRowState extends State<MessageRow> {
     return '${MaterialLocalizations.of(context).formatCompactDate(ts)} $time';
   }
 
-  /// Where and when the current pointer went down, and where and when the
-  /// last tap ended: double taps are spotted from raw pointer events, so
-  /// they work over selectable text too and single taps (links, spoilers)
+  /// Taps are counted from raw pointer events, so double and triple taps
+  /// work over selectable text too and single taps (links, spoilers)
   /// aren't held back waiting for a possible second tap.
-  (Offset, Duration)? _tapDown;
-  (Offset, Duration)? _lastTap;
+  final _taps = TapCounter();
 
-  static const _tapSlop = 18.0;
-  static const _doubleTapTimeout = Duration(milliseconds: 350);
+  /// A double tap waiting to see whether a third tap follows, when triple
+  /// tap does something for this message.
+  Timer? _pendingDouble;
+
+  @override
+  void dispose() {
+    _pendingDouble?.cancel();
+    _swipe?.dispose();
+    super.dispose();
+  }
+
+  MessageGestures get _gestures => MessageGestures.of(widget.event.room.client);
 
   void _onPointerUp(PointerUpEvent e) {
-    final down = _tapDown;
-    _tapDown = null;
-    if (down == null) return;
-    final isTap =
-        (e.position - down.$1).distance < _tapSlop &&
-        e.timeStamp - down.$2 < const Duration(milliseconds: 300);
-    if (!isTap) {
-      _lastTap = null;
+    final count = _taps.up(e.position, e.timeStamp);
+    if (count < 2) return;
+    final gestures = _gestures;
+    final triple = gestures[MessageGesture.tripleTap];
+    final double = gestures[MessageGesture.doubleTap];
+    if (count >= 3) {
+      _pendingDouble?.cancel();
+      _pendingDouble = null;
+      _taps.reset();
+      _runGesture(triple);
       return;
     }
-    final last = _lastTap;
-    if (last != null &&
-        (e.position - last.$1).distance < _tapSlop * 2 &&
-        e.timeStamp - last.$2 < _doubleTapTimeout) {
-      _lastTap = null;
-      _quickReact();
-    } else {
-      _lastTap = (e.position, e.timeStamp);
+    if (!_canRun(triple)) {
+      // Nothing to wait for: act straight away, as before triple taps.
+      _taps.reset();
+      _runGesture(double);
+      return;
+    }
+    _pendingDouble?.cancel();
+    _pendingDouble = Timer(TapCounter.timeout, () {
+      _pendingDouble = null;
+      _taps.reset();
+      if (mounted) _runGesture(double);
+    });
+  }
+
+  /// Whether [action] can be done to this message right now.
+  bool _canRun(GestureAction action) {
+    final event = widget.event;
+    final scope = widget.scope;
+    final room = event.room;
+    switch (action.kind) {
+      case GestureActionKind.off:
+        return false;
+      case GestureActionKind.menu:
+        return event.status.isSent || event.status.isError;
+      case GestureActionKind.react:
+        return event.status.isSent && room.canSendEvent(EventTypes.Reaction);
+      case GestureActionKind.reply:
+        return event.status.isSent && room.canSendDefaultMessages;
+      case GestureActionKind.thread:
+        return scope.onOpenThread != null &&
+            canStartThread(event) &&
+            room.canSendDefaultMessages;
+      case GestureActionKind.edit:
+        return scope.canEdit(event);
     }
   }
 
-  /// Double tap: react with the user's chosen reaction (Settings ›
-  /// Reactions). Adds it only; tapping the chip takes it back.
-  void _quickReact() {
+  /// Does what a tap or swipe gesture is set to (Settings › Gestures).
+  /// A reaction is added only; tapping its chip takes it back.
+  void _runGesture(GestureAction action) {
+    if (!_canRun(action)) return;
     final event = widget.event;
-    if (!event.status.isSent || !event.room.canSendEvent(EventTypes.Reaction)) {
-      return;
+    final scope = widget.scope;
+    switch (action.kind) {
+      case GestureActionKind.off:
+        return;
+      case GestureActionKind.react:
+        toggleReaction(
+          context,
+          event,
+          scope.timeline,
+          action.key,
+          shortcode: action.shortcode,
+          addOnly: true,
+        );
+      case GestureActionKind.reply:
+        scope.onReply(event);
+      case GestureActionKind.thread:
+        scope.onOpenThread!(event);
+      case GestureActionKind.edit:
+        scope.onEdit!(event);
+      case GestureActionKind.menu:
+        _openActions();
     }
-    final quick = QuickReaction.of(event.room.client);
-    if (!quick.enabled) return;
-    toggleReaction(
-      context,
-      event,
-      widget.scope.timeline,
-      quick.key,
-      shortcode: quick.shortcode,
-      addOnly: true,
+  }
+
+  // ── Swipes (touch only) ──
+
+  /// How far the message has been dragged sideways, in pixels.
+  AnimationController? _swipe;
+
+  /// The finger's own travel; the message follows it up to [_swipeMax].
+  double _swipeDrag = 0;
+
+  static const _swipeMax = 80.0;
+  static const _swipeTrigger = 56.0;
+
+  AnimationController get _swipeController =>
+      _swipe ??= AnimationController.unbounded(vsync: this)
+        ..addListener(() => setState(() {}));
+
+  GestureAction? _swipeAction(double dx) {
+    if (dx == 0) return null;
+    final a =
+        _gestures[dx > 0
+            ? MessageGesture.swipeRight
+            : MessageGesture.swipeLeft];
+    return _canRun(a) ? a : null;
+  }
+
+  void _onSwipeStart(DragStartDetails _) {
+    _taps.cancelPress();
+    _swipeDrag = 0;
+    _swipeController.stop();
+  }
+
+  void _onSwipeUpdate(DragUpdateDetails d) {
+    final before = _swipeController.value;
+    _swipeDrag += d.primaryDelta ?? 0;
+    // Only follow the finger towards a side that does something.
+    final shown = _swipeAction(_swipeDrag) == null
+        ? 0.0
+        : _swipeDrag.clamp(-_swipeMax, _swipeMax);
+    if (before.abs() < _swipeTrigger && shown.abs() >= _swipeTrigger) {
+      HapticFeedback.selectionClick();
+    }
+    _swipeController.value = shown;
+  }
+
+  void _onSwipeEnd(DragEndDetails _) {
+    final shown = _swipeController.value;
+    if (shown.abs() >= _swipeTrigger) {
+      final a = _swipeAction(shown);
+      if (a != null) _runGesture(a);
+    }
+    _swipeDrag = 0;
+    _swipeController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+    );
+  }
+
+  void _onSwipeCancel() {
+    _swipeDrag = 0;
+    _swipe?.animateTo(
+      0,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+    );
+  }
+
+  /// What shows in the space a swiped message leaves behind.
+  Widget _swipeIcon(GestureAction a, Color color) => switch (a.kind) {
+    GestureActionKind.react => ReactionGlyph(
+      client: widget.event.room.client,
+      reactionKey: a.key,
+      size: 22,
+      alt: a.emojiLabel,
+    ),
+    GestureActionKind.reply => Icon(Icons.reply, color: color),
+    GestureActionKind.thread => Icon(Icons.forum_outlined, color: color),
+    GestureActionKind.edit => Icon(Icons.edit_outlined, color: color),
+    GestureActionKind.menu => Icon(Icons.more_horiz, color: color),
+    GestureActionKind.off => const SizedBox.shrink(),
+  };
+
+  /// Lets [child] be swiped sideways on touch screens when either swipe
+  /// does something for this message.
+  Widget _swipeable(Widget child, DampColors c) {
+    final gestures = _gestures;
+    final right = gestures[MessageGesture.swipeRight];
+    final left = gestures[MessageGesture.swipeLeft];
+    if (!_canRun(right) && !_canRun(left)) return child;
+    final dx = _swipe?.value ?? 0;
+    final progress = (dx.abs() / _swipeTrigger).clamp(0.0, 1.0);
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    return RawGestureDetector(
+      gestures: {
+        _SwipeRecognizer:
+            GestureRecognizerFactoryWithHandlers<_SwipeRecognizer>(
+              () => _SwipeRecognizer(),
+              (r) => r
+                ..screenWidth = screenWidth
+                ..onStart = _onSwipeStart
+                ..onUpdate = _onSwipeUpdate
+                ..onEnd = _onSwipeEnd
+                ..onCancel = _onSwipeCancel,
+            ),
+      },
+      child: Stack(
+        children: [
+          if (dx != 0)
+            Positioned.fill(
+              child: Align(
+                alignment: dx > 0
+                    ? Alignment.centerLeft
+                    : Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: Opacity(
+                    opacity: progress,
+                    child: Transform.scale(
+                      scale: 0.6 + 0.4 * progress,
+                      child: _swipeIcon(dx > 0 ? right : left, c.muted),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Transform.translate(offset: Offset(dx, 0), child: child),
+        ],
+      ),
     );
   }
 
@@ -728,56 +909,59 @@ class _MessageRowState extends State<MessageRow> {
       });
     }
 
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: Listener(
-        // Right-click opens the same actions as a long press.
-        onPointerDown: (e) {
-          if (e.kind == PointerDeviceKind.mouse &&
-              e.buttons == kSecondaryMouseButton) {
-            _openActions();
-            return;
-          }
-          _tapDown = (e.position, e.timeStamp);
-        },
-        onPointerUp: _onPointerUp,
-        child: GestureDetector(
-          onLongPress: _openActions,
-          child: OverlayPortal(
-            controller: _toolbarPortal,
-            overlayChildBuilder: (_) =>
-                _toolbarOverlay(startsGroup, card: card, own: own),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              color: background,
-              padding: padding,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Faded until the server has it.
-                  Opacity(
-                    opacity: event.status.isSent ? 1 : 0.5,
-                    // Cards place the toolbar's anchor on the card itself.
-                    child: card
-                        ? content
-                        : CompositedTransformTarget(
-                            link: _toolbarLink,
-                            child: content,
-                          ),
-                  ),
-                  // Why it failed, with Retry and Delete, not faded.
-                  if (event.status.isError)
-                    Padding(
-                      padding: EdgeInsets.only(left: card ? 0 : 56),
-                      child: SendFailureBar(event: event, alignEnd: own),
+    return _swipeable(
+      MouseRegion(
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: Listener(
+          // Right-click opens the same actions as a long press.
+          onPointerDown: (e) {
+            if (e.kind == PointerDeviceKind.mouse &&
+                e.buttons == kSecondaryMouseButton) {
+              _openActions();
+              return;
+            }
+            _taps.down(e.position, e.timeStamp);
+          },
+          onPointerUp: _onPointerUp,
+          child: GestureDetector(
+            onLongPress: _openActions,
+            child: OverlayPortal(
+              controller: _toolbarPortal,
+              overlayChildBuilder: (_) =>
+                  _toolbarOverlay(startsGroup, card: card, own: own),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                color: background,
+                padding: padding,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Faded until the server has it.
+                    Opacity(
+                      opacity: event.status.isSent ? 1 : 0.5,
+                      // Cards place the toolbar's anchor on the card itself.
+                      child: card
+                          ? content
+                          : CompositedTransformTarget(
+                              link: _toolbarLink,
+                              child: content,
+                            ),
                     ),
-                ],
+                    // Why it failed, with Retry and Delete, not faded.
+                    if (event.status.isError)
+                      Padding(
+                        padding: EdgeInsets.only(left: card ? 0 : 56),
+                        child: SendFailureBar(event: event, alignEnd: own),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
+      c,
     );
   }
 }
@@ -1215,5 +1399,28 @@ class UndecryptableBody extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// A sideways drag on a message, from a finger or stylus only (a mouse
+/// drag selects text instead). Drags starting at the screen's edges are
+/// left to system and back-swipe gestures.
+class _SwipeRecognizer extends HorizontalDragGestureRecognizer {
+  _SwipeRecognizer()
+    : super(
+        supportedDevices: {PointerDeviceKind.touch, PointerDeviceKind.stylus},
+      );
+
+  double screenWidth = 0;
+
+  static const _edge = 24.0;
+
+  @override
+  bool isPointerAllowed(PointerEvent event) {
+    final x = event.position.dx;
+    if (x < _edge || (screenWidth > 0 && x > screenWidth - _edge)) {
+      return false;
+    }
+    return super.isPointerAllowed(event);
   }
 }

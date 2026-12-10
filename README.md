@@ -190,6 +190,13 @@ rooms.
   the platform's secure storage on that device only.
 - **Reactions** with an emoji picker and recent emoji, **replies**,
   **pinned messages**, and **threads** (create, reply and view).
+- **Message gestures** (Settings > Gestures): choose what double tap,
+  triple tap, swipe right and swipe left do to a message: react with any
+  emoji (Unicode or custom), reply, reply in a thread, edit your own
+  message, open the message menu, or nothing. By default double tap reacts
+  with 👍 and swipe right replies. Swipes are for touch screens; with a
+  mouse, dragging selects text. Saved in account data, so every device
+  agrees.
 - **Polls**: create one from the attach menu (2 to 20 answers, single or
   multiple choice, results shown live or only when it ends), vote and
   change your vote, and end your own poll. Polls from Element and other
@@ -208,7 +215,7 @@ rooms.
   Enter or Tab on a keyboard; Esc hides the row). A complete `:shortcode:` (custom or Unicode,
   like `:thumbsup:`) turns amber in the composer to show it will be sent as
   an emoji; Unicode ones are sent as the emoji character. Double-tap a message to react with your chosen
-  reaction. Emoji uploaded as GIFs play on repeat in messages, reaction chips
+  reaction (see Message gestures). Emoji uploaded as GIFs play on repeat in messages, reaction chips
   and the picker (Settings > Media > Play animated emoji turns that off).
 - **Big emoji**: a message of only emoji (up to 10, Unicode or custom) shows
   them large, like a sticker, with no card around them.
