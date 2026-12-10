@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../messages/mark_unread.dart';
 import '../moderation/report.dart';
 import '../rooms/invite_dialog.dart';
 import '../rooms/room_settings_page.dart';
@@ -96,6 +97,7 @@ class _RoomActionsSheetState extends State<_RoomActionsSheet> {
   Future<void> _markRead() async {
     final last = room.lastEvent;
     if (room.markedUnread) await room.markUnread(false);
+    await clearUnreadFrom(room);
     if (last != null) {
       await room.setReadMarker(
         last.eventId,

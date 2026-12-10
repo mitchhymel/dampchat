@@ -69,6 +69,10 @@ class MessageListScope {
   /// hides "Edit".
   final ValueChanged<Event>? onEdit;
 
+  /// Makes a message the first unread one in the room. Null hides "Mark
+  /// as unread" (threads, archived rooms).
+  final ValueChanged<Event>? onMarkUnread;
+
   const MessageListScope({
     required this.timeline,
     required this.onReply,
@@ -77,6 +81,7 @@ class MessageListScope {
     this.onMention,
     this.onOpenRoom,
     this.onEdit,
+    this.onMarkUnread,
   });
 
   /// Whether "Edit" is offered for [event].
