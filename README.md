@@ -204,7 +204,8 @@ rooms.
   it, with GIFs and Emoji tabs; phones keep the bottom sheets. Results show
   in columns at each GIF's own shape. On Windows the picker shows still
   previews and plays only the GIF under the mouse, because many GIFs
-  animating at once crashed the NVIDIA graphics driver. The GIPHY key is kept in
+  animating at once crashed the NVIDIA graphics driver; Settings > Media >
+  Play all GIFs in the picker turns that off at the user's own risk. The GIPHY key is kept in
   the platform's secure storage on that device only.
 - **Reactions** with an emoji picker and recent emoji, **replies**,
   **pinned messages**, and **threads** (create, reply and view).

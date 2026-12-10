@@ -461,7 +461,11 @@ class _GifProviderSettingsState extends State<GifProviderSettings> {
     return FutureBuilder<void>(
       future: _loaded,
       builder: (context, snap) => ListenableBuilder(
-        listenable: Listenable.merge([_prefs.provider, _prefs.giphyKey]),
+        listenable: Listenable.merge([
+          _prefs.provider,
+          _prefs.giphyKey,
+          _prefs.playAllInPicker,
+        ]),
         builder: (context, _) {
           final provider = _prefs.provider.value;
           final hasKey = _prefs.giphyKey.value.isNotEmpty;
@@ -521,6 +525,28 @@ class _GifProviderSettingsState extends State<GifProviderSettings> {
                   ],
                 ),
               ),
+              if (gifPickerRiskyPlatform)
+                SettingAnchor(
+                  id: 'media.gif-picker-play-all',
+                  child: SwitchListTile(
+                    secondary: const Icon(Icons.gif_box_outlined),
+                    title: const Text('Play all GIFs in the picker'),
+                    subtitle: const Text(
+                      'Off: the picker shows still previews and plays the '
+                      'GIF under the mouse. Playing them all at once can '
+                      'crash dampchat on some graphics cards (seen with '
+                      'NVIDIA drivers).',
+                    ),
+                    value: _prefs.playAllInPicker.value,
+                    onChanged: (on) async {
+                      try {
+                        await _prefs.setPlayAllInPicker(on);
+                      } catch (e) {
+                        _error('save the setting', e);
+                      }
+                    },
+                  ),
+                ),
               SettingAnchor(
                 id: 'media.giphy-key',
                 child: ListTile(

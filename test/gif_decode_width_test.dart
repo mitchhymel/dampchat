@@ -1,6 +1,8 @@
 import 'package:dampchat/media/gif_picker.dart';
 import 'package:dampchat/media/gif_search.dart';
+import 'package:dampchat/settings/gif_provider_prefs.dart';
 import 'package:dampchat/theme/dampchat_theme.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -69,5 +71,22 @@ void main() {
     expect(url(), contains('a.webp'));
     await t.pumpWidget(cell(false));
     expect(url(), contains('a.webp'));
+  });
+
+  test('hover-only on Windows unless Play all GIFs is on', () {
+    final prefs = GifProviderPrefs.instance;
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      prefs.playAllInPicker.value = false;
+      expect(gifPickerAnimatesOnHoverOnly, isTrue);
+      prefs.playAllInPicker.value = true;
+      expect(gifPickerAnimatesOnHoverOnly, isFalse);
+      prefs.playAllInPicker.value = false;
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      expect(gifPickerAnimatesOnHoverOnly, isFalse);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      prefs.playAllInPicker.value = false;
+    }
   });
 }

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -365,6 +364,14 @@ class _GifPickerState extends State<GifPicker> {
       }
       return _Message(c, 'No GIFs found');
     }
+    return ListenableBuilder(
+      // Settings › Media › Play all GIFs in the picker (Windows).
+      listenable: _prefs.playAllInPicker,
+      builder: (context, _) => _grid(c),
+    );
+  }
+
+  Widget _grid(DampColors c) {
     return ValueListenableBuilder<MediaPrefs>(
       valueListenable: MediaPrefs.listenable(widget.client),
       builder: (context, prefs, _) => GifGrid(
@@ -646,14 +653,11 @@ int? gifDecodeWidth(GifFile file, Size cell) {
   return math.max(1, (file.width * scale).ceil());
 }
 
-/// Whether picker cells animate only while pointed at (or focused).
-///
-/// On Windows, a grid of GIFs all animating at once crashes or hangs the
-/// NVIDIA Direct3D driver (reproduced on driver 32.0.16.2147, with Impeller
-/// and Skia, WebP and GIF, Image and GifPlayer). Still frames never did, so
-/// there the picker shows stills and plays the one under the mouse.
+/// Whether picker cells animate only while pointed at (or focused): on
+/// Windows, unless the user turned on Settings › Media › Play all GIFs in
+/// the picker (see [gifPickerRiskyPlatform]).
 bool get gifPickerAnimatesOnHoverOnly =>
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+    gifPickerRiskyPlatform && !GifProviderPrefs.instance.playAllInPicker.value;
 
 /// One GIF in the picker grid.
 class GifGridCell extends StatefulWidget {
