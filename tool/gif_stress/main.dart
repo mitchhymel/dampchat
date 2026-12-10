@@ -1,0 +1,130 @@
+// Stress test for the GIF picker grid (debug harness, not shipped).
+//
+// Run on Windows:
+//   flutter run -d windows --release -t tool/gif_stress/main.dart \
+//     --dart-define=KLIPY_API_KEY=<key>
+//
+// Loads KLIPY trending/search pages into the same grid the picker uses and
+// scrolls it up and down fast, printing memory as it goes.
+import 'dart:async';
+import 'dart:io';
+
+import 'package:dampchat/media/gif_picker.dart';
+import 'package:dampchat/media/gif_search.dart';
+import 'package:dampchat/theme/dampchat_theme.dart';
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() => runApp(const _App());
+
+class _App extends StatelessWidget {
+  const _App();
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    theme: ThemeData.dark().copyWith(extensions: const [DampColors.dark]),
+    home: const Scaffold(body: _Stress()),
+  );
+}
+
+class _Stress extends StatefulWidget {
+  const _Stress();
+
+  @override
+  State<_Stress> createState() => _StressState();
+}
+
+class _StressState extends State<_Stress> {
+  final _api = KlipyClient();
+  final _scroll = ScrollController();
+  final _gifs = <PickerGif>[];
+  final _queries = ['', 'cat', 'dance', 'happy', 'wow', 'lol', 'dog', 'yes'];
+  int _round = 0;
+  String _status = '';
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_run());
+  }
+
+  void _log(String s) {
+    final rss = (ProcessInfo.currentRss / (1 << 20)).round();
+    final cache = PaintingBinding.instance.imageCache;
+    final line =
+        '[gif_stress] $s rss=${rss}MB cache=${cache.currentSize}/'
+        '${(cache.currentSizeBytes / (1 << 20)).round()}MB live=${cache.liveImageCount}';
+    debugPrint(line);
+    stderr.writeln(line);
+    if (mounted) setState(() => _status = line);
+  }
+
+  Future<void> _run() async {
+    await Future<void>.delayed(const Duration(seconds: 1));
+    while (mounted) {
+      final q = _queries[_round % _queries.length];
+      _round++;
+      setState(_gifs.clear);
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      for (var page = 1; page <= 6 && mounted; page++) {
+        try {
+          final p = q.isEmpty
+              ? await _api.trending(page: page)
+              : await _api.search(q, page: page);
+          setState(() => _gifs.addAll(p.gifs));
+        } catch (e) {
+          _log('load failed: $e');
+          await Future<void>.delayed(const Duration(seconds: 5));
+          continue;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        if (!_scroll.hasClients) continue;
+        await _scroll.animateTo(
+          _scroll.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 1500),
+          curve: Curves.linear,
+        );
+        await _scroll.animateTo(
+          0,
+          duration: const Duration(milliseconds: 700),
+          curve: Curves.linear,
+        );
+        await _scroll.animateTo(
+          _scroll.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 700),
+          curve: Curves.linear,
+        );
+        _log('round=$_round q="$q" page=$page gifs=${_gifs.length}');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(_status, style: const TextStyle(fontSize: 11)),
+      Expanded(
+        child: Center(
+          child: SizedBox(
+            width: 480,
+            child: GridView.builder(
+              controller: _scroll,
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 150,
+                mainAxisSpacing: 4,
+                crossAxisSpacing: 4,
+              ),
+              itemCount: _gifs.length,
+              itemBuilder: (context, i) => GifGridCell(
+                gif: _gifs[i],
+                animate: true,
+                onTap: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}

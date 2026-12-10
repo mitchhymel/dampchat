@@ -399,7 +399,7 @@ class _GifPickerState extends State<GifPicker> {
             );
           }
           final gif = _gifs[i];
-          return _GifCell(
+          return GifGridCell(
             gif: gif,
             animate: prefs.autoplayGifs,
             onTap: () => _pick(gif),
@@ -487,12 +487,13 @@ extension on _GifPickerState {
   );
 }
 
-class _GifCell extends StatelessWidget {
+/// One GIF in the picker grid.
+class GifGridCell extends StatelessWidget {
   final PickerGif gif;
   final bool animate;
   final VoidCallback onTap;
 
-  const _GifCell({
+  const GifGridCell({
     required this.gif,
     required this.animate,
     required this.onTap,
