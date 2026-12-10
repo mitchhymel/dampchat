@@ -6,6 +6,7 @@ import 'package:matrix/matrix.dart';
 import '../media/copy_image.dart';
 import '../moderation/report.dart';
 import '../theme/dampchat_theme.dart';
+import 'message_editing.dart';
 import 'message_row.dart';
 import 'message_source.dart';
 import 'message_text.dart';
@@ -13,12 +14,14 @@ import 'pinned_messages.dart';
 import 'message_gestures.dart';
 import 'quick_reaction.dart';
 import 'reactions.dart';
+import 'select_text.dart';
 import 'recent_emoji.dart';
 import '../widgets/hover_ink.dart';
 
 /// The sheet a long press (or right-click) on a message opens: who sent it
 /// and exactly when, the user's most used emoji to react with, then reply,
-/// edit, reply in thread, copy text, copy image, pin, view source and remove.
+/// edit, reply in thread, copy text, select text (phones), copy image, pin,
+/// view source and remove.
 Future<void> showMessageActions(
   BuildContext context,
   Event event,
@@ -199,7 +202,7 @@ class _MessageActionsSheet extends StatelessWidget {
             if (scope.canEdit(event))
               tile(
                 Icons.edit_outlined,
-                'Edit',
+                editLabel(event, scope.timeline),
                 () => _closeThen(context, (_) => scope.onEdit!(event)),
               ),
             if (canSend && scope.onOpenThread != null && canStartThread(event))
@@ -213,6 +216,16 @@ class _MessageActionsSheet extends StatelessWidget {
                 Icons.copy,
                 'Copy text',
                 () => _closeThen(context, (_) => _copy()),
+              ),
+            if (touchFirst &&
+                canSelectText(event.getDisplayEvent(scope.timeline)))
+              tile(
+                Icons.text_fields,
+                'Select text',
+                () => _closeThen(
+                  context,
+                  (host) => showSelectText(host, event, scope),
+                ),
               ),
             if (image != null)
               tile(

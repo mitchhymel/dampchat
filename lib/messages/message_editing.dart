@@ -2,11 +2,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../formatting/send_formatted.dart';
+import '../media/media_info.dart';
 import '../theme/dampchat_theme.dart';
 import 'message_text.dart';
 
 /// Whether the user can edit [event]: one of their own text messages
-/// (plain, /me or notice) that has reached the server and wasn't removed.
+/// (plain, /me or notice), or the caption of one of their own images,
+/// videos, audio messages or files, that has reached the server and wasn't
+/// removed.
 bool canEditMessage(Event event) =>
     event.senderId == event.room.client.userID &&
     event.type == EventTypes.Message &&
@@ -17,8 +20,39 @@ bool canEditMessage(Event event) =>
       MessageTypes.Text,
       MessageTypes.Emote,
       MessageTypes.Notice,
+      ...captionTypes,
     }.contains(event.messageType) &&
     event.room.canSendDefaultMessages;
+
+/// Message types whose edits change the caption, not the text.
+const captionTypes = {
+  MessageTypes.Image,
+  MessageTypes.Video,
+  MessageTypes.Audio,
+  MessageTypes.File,
+};
+
+/// Whether editing [event] edits a media caption.
+bool isCaptionEdit(Event event) =>
+    event.type == EventTypes.Message &&
+    captionTypes.contains(event.messageType);
+
+/// "Edit" for a text message, "Edit caption" or "Add caption" for media.
+String editLabel(Event event, Timeline timeline) {
+  if (!isCaptionEdit(event)) return 'Edit';
+  return event.getDisplayEvent(timeline).mediaCaption == null
+      ? 'Add caption'
+      : 'Edit caption';
+}
+
+/// The composer's hint while editing [event].
+String editHint(Event event) =>
+    isCaptionEdit(event) ? 'Add a caption' : 'Edit message';
+
+/// The text the composer starts with when editing [display] (a message as
+/// last edited): its text, or a media message's caption.
+String editableText(Event display) =>
+    isCaptionEdit(display) ? (display.mediaCaption ?? '') : display.body;
 
 /// The latest valid edit of [event] (one by its sender), or null when it
 /// was never edited.
@@ -66,7 +100,7 @@ class ComposerEdit {
   void start(Event original, Timeline timeline) {
     if (event == null) _draft = input.value;
     event = original;
-    final text = original.getDisplayEvent(timeline).body;
+    final text = editableText(original.getDisplayEvent(timeline));
     input.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
@@ -81,13 +115,22 @@ class ComposerEdit {
   }
 
   /// Sends the composer's [text] as an edit (unless it's unchanged) and
-  /// leaves edit mode. Empty text does nothing: removing is its own action.
+  /// leaves edit mode. Empty text does nothing for a text message (removing
+  /// is its own action); for media it removes the caption.
   bool save(String text, Timeline timeline) {
     final original = event;
-    if (original == null || text.trim().isEmpty) return false;
+    if (original == null) return false;
     final previous = original.getDisplayEvent(timeline);
-    if (text != previous.body) {
-      sendMarkdownEdit(original.room, original, text, previous: previous);
+    if (isCaptionEdit(original)) {
+      if (text.trim().isEmpty) text = '';
+      if (text != (previous.mediaCaption ?? '')) {
+        sendCaptionEdit(original.room, original, text, previous: previous);
+      }
+    } else {
+      if (text.trim().isEmpty) return false;
+      if (text != previous.body) {
+        sendMarkdownEdit(original.room, original, text, previous: previous);
+      }
     }
     end();
     return true;
@@ -125,7 +168,9 @@ class EditBar extends StatelessWidget {
               TextSpan(
                 children: [
                   TextSpan(
-                    text: 'Editing message',
+                    text: isCaptionEdit(event)
+                        ? 'Editing caption'
+                        : 'Editing message',
                     style: TextStyle(
                       color: c.accent,
                       fontWeight: FontWeight.w600,

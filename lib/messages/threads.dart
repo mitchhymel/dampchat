@@ -836,7 +836,7 @@ class _ThreadPageState extends State<ThreadPage> {
                 focusNode: _focus,
                 room: room,
                 onSend: _send,
-                hint: editing != null ? 'Edit message' : 'Reply in thread',
+                hint: editing != null ? editHint(editing) : 'Reply in thread',
                 editing: editing != null,
                 onEditLast: () {
                   final last = lastEditable([...replies, root]);

@@ -761,6 +761,20 @@ final List<SettingEntry> settingEntries = [
     keywords: ['reddit', 'post', 'comment', 'embed'],
   ),
   const SettingEntry(
+    id: 'media.instagram-previews',
+    section: 'media',
+    title: 'Instagram post previews',
+    description: 'Show posts and reels linked from Instagram',
+    keywords: ['instagram', 'ig', 'insta', 'reel', 'post', 'embed', 'video'],
+  ),
+  const SettingEntry(
+    id: 'media.instagram-captions',
+    section: 'media',
+    title: 'Show Instagram captions',
+    description: 'Include the caption in Instagram previews',
+    keywords: ['instagram', 'caption', 'text', 'embed'],
+  ),
+  const SettingEntry(
     id: 'media.link-previews',
     section: 'media',
     title: 'Website link previews',

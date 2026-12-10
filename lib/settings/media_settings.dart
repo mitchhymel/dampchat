@@ -16,7 +16,9 @@ import 'setting_anchor.dart';
 /// follows the user to their other devices.
 /// Content: `{"inline_gifs": true, "autoplay_gifs": true,
 /// "music_previews": true, "youtube_previews": true,
-/// "tweet_previews": true, "reddit_previews": true, "link_previews": true, "link_previews_encrypted": true,
+/// "tweet_previews": true, "reddit_previews": true,
+/// "instagram_previews": true, "instagram_captions": false,
+/// "link_previews": true, "link_previews_encrypted": true,
 /// "animate_emotes": true}`.
 const mediaPrefsType = 'com.dampchat.media';
 
@@ -45,6 +47,13 @@ class MediaPrefs {
   /// webview.
   final bool redditPreviews;
 
+  /// Show Instagram post and reel links as Instagram's own embed, in a
+  /// webview.
+  final bool instagramPreviews;
+
+  /// Include the post's caption in Instagram embeds (makes them taller).
+  final bool instagramCaptions;
+
   /// Show a card with the site, title, description and picture under
   /// other website links, fetched by the homeserver.
   final bool linkPreviews;
@@ -65,6 +74,8 @@ class MediaPrefs {
     this.youtubePreviews = true,
     this.tweetPreviews = true,
     this.redditPreviews = true,
+    this.instagramPreviews = true,
+    this.instagramCaptions = false,
     this.linkPreviews = true,
     this.linkPreviewsEncrypted = true,
     this.animateEmotes = true,
@@ -80,6 +91,8 @@ class MediaPrefs {
       youtubePreviews: content.tryGet<bool>('youtube_previews') ?? true,
       tweetPreviews: content.tryGet<bool>('tweet_previews') ?? true,
       redditPreviews: content.tryGet<bool>('reddit_previews') ?? true,
+      instagramPreviews: content.tryGet<bool>('instagram_previews') ?? true,
+      instagramCaptions: content.tryGet<bool>('instagram_captions') ?? false,
       linkPreviews: content.tryGet<bool>('link_previews') ?? true,
       linkPreviewsEncrypted:
           content.tryGet<bool>('link_previews_encrypted') ?? true,
@@ -113,6 +126,8 @@ class MediaPrefs {
     bool? youtubePreviews,
     bool? tweetPreviews,
     bool? redditPreviews,
+    bool? instagramPreviews,
+    bool? instagramCaptions,
     bool? linkPreviews,
     bool? linkPreviewsEncrypted,
     bool? animateEmotes,
@@ -123,6 +138,8 @@ class MediaPrefs {
     youtubePreviews: youtubePreviews ?? this.youtubePreviews,
     tweetPreviews: tweetPreviews ?? this.tweetPreviews,
     redditPreviews: redditPreviews ?? this.redditPreviews,
+    instagramPreviews: instagramPreviews ?? this.instagramPreviews,
+    instagramCaptions: instagramCaptions ?? this.instagramCaptions,
     linkPreviews: linkPreviews ?? this.linkPreviews,
     linkPreviewsEncrypted: linkPreviewsEncrypted ?? this.linkPreviewsEncrypted,
     animateEmotes: animateEmotes ?? this.animateEmotes,
@@ -145,6 +162,8 @@ class MediaPrefs {
         'youtube_previews': youtubePreviews,
         'tweet_previews': tweetPreviews,
         'reddit_previews': redditPreviews,
+        'instagram_previews': instagramPreviews,
+        'instagram_captions': instagramCaptions,
         'link_previews': linkPreviews,
         'link_previews_encrypted': linkPreviewsEncrypted,
         'animate_emotes': animateEmotes,
@@ -164,6 +183,8 @@ class MediaPrefs {
       other.youtubePreviews == youtubePreviews &&
       other.tweetPreviews == tweetPreviews &&
       other.redditPreviews == redditPreviews &&
+      other.instagramPreviews == instagramPreviews &&
+      other.instagramCaptions == instagramCaptions &&
       other.linkPreviews == linkPreviews &&
       other.linkPreviewsEncrypted == linkPreviewsEncrypted &&
       other.animateEmotes == animateEmotes;
@@ -176,6 +197,8 @@ class MediaPrefs {
     youtubePreviews,
     tweetPreviews,
     redditPreviews,
+    instagramPreviews,
+    instagramCaptions,
     linkPreviews,
     linkPreviewsEncrypted,
     animateEmotes,
@@ -306,6 +329,35 @@ class MediaSettings extends StatelessWidget {
                   'Under Reddit post and comment links, show the post the way '
                   'Reddit shows it on other websites. If it can\'t load, you '
                   'get a website preview instead.',
+                ),
+              ),
+            ),
+            SettingAnchor(
+              id: 'media.instagram-previews',
+              child: SwitchListTile(
+                value: p.instagramPreviews,
+                onChanged: (v) =>
+                    _save(context, p.copyWith(instagramPreviews: v)),
+                title: const Text('Instagram post previews'),
+                subtitle: const Text(
+                  'Under Instagram post and reel links, show the post the way '
+                  'Instagram shows it on other websites, with reels playable '
+                  'in the chat. If it can\'t load, you get a website preview '
+                  'instead.',
+                ),
+              ),
+            ),
+            SettingAnchor(
+              id: 'media.instagram-captions',
+              child: SwitchListTile(
+                value: p.instagramCaptions,
+                onChanged: p.instagramPreviews
+                    ? (v) => _save(context, p.copyWith(instagramCaptions: v))
+                    : null,
+                title: const Text('Show Instagram captions'),
+                subtitle: const Text(
+                  'Include the post\'s caption under the picture or video. '
+                  'Long captions make the preview much taller.',
                 ),
               ),
             ),
