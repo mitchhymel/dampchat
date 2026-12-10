@@ -109,8 +109,7 @@ class ReactionPreviews extends ChangeNotifier {
           status: EventStatus.synced,
         );
         if (event.type == EventTypes.Encrypted) {
-          event =
-              await client.encryption?.decryptRoomEvent(event) ?? event;
+          event = await client.encryption?.decryptRoomEvent(event) ?? event;
         }
         if (event.type == EventTypes.Reaction && event.redacted) continue;
         // Something newer arrived while we looked.

@@ -19,9 +19,7 @@ Future<void> handlePushNotification(
   LocalNotifier notifier,
   PushNotification notification,
 ) {
-  final next = _queue.then(
-    (_) => _handleOne(client, notifier, notification),
-  );
+  final next = _queue.then((_) => _handleOne(client, notifier, notification));
   _queue = next.catchError((_) {});
   return next;
 }

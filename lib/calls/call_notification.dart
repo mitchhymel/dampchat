@@ -92,9 +92,8 @@ class CallNotification {
     if (reason == null || CallRouteObserver.instance.callShowing.value) return;
     final context = _navigator?.currentState?.overlay?.context;
     if (context == null || !context.mounted) return;
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(reason)));
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(reason)));
   }
 
   Future<void> _invoke(String method, [Object? args]) async {

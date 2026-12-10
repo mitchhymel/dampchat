@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../media/copy_image.dart';
+import '../inbox/saved_messages.dart';
 import '../moderation/report.dart';
 import '../theme/dampchat_theme.dart';
 import 'message_editing.dart';
@@ -20,8 +21,8 @@ import '../widgets/hover_ink.dart';
 
 /// The sheet a long press (or right-click) on a message opens: who sent it
 /// and exactly when, the user's most used emoji to react with, then reply,
-/// edit, reply in thread, copy text, select text (phones), copy image, pin,
-/// view source and remove.
+/// edit, reply in thread, copy text, select text (phones), mark as unread,
+/// copy image, pin, view source and remove.
 Future<void> showMessageActions(
   BuildContext context,
   Event event,
@@ -227,6 +228,14 @@ class _MessageActionsSheet extends StatelessWidget {
                   (host) => showSelectText(host, event, scope),
                 ),
               ),
+            if (scope.onMarkUnread != null &&
+                event.status.isSynced &&
+                room.membership == Membership.join)
+              tile(
+                Icons.mark_chat_unread_outlined,
+                'Mark as unread',
+                () => _closeThen(context, (_) => scope.onMarkUnread!(event)),
+              ),
             if (image != null)
               tile(
                 Icons.image_outlined,
@@ -236,6 +245,24 @@ class _MessageActionsSheet extends StatelessWidget {
                   (host) => copyImageToClipboard(host, image),
                 ),
               ),
+            if (canSaveForLater(event))
+              SavedMessages.of(room.client).isSaved(event.eventId)
+                  ? tile(
+                      Icons.bookmark,
+                      'Remove from saved',
+                      () => _closeThen(
+                        context,
+                        (host) => toggleSavedForLater(host, event),
+                      ),
+                    )
+                  : tile(
+                      Icons.bookmark_border,
+                      'Save for later',
+                      () => _closeThen(
+                        context,
+                        (host) => toggleSavedForLater(host, event),
+                      ),
+                    ),
             if (room.canChangeStateEvent(EventTypes.RoomPinnedEvents))
               tile(
                 pinned ? Icons.push_pin : Icons.push_pin_outlined,

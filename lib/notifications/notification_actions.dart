@@ -6,6 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:matrix/matrix.dart';
 
 import '../matrix/client_setup.dart';
+import '../messages/mark_unread.dart';
 import '../settings/privacy_settings.dart';
 import 'notification_history.dart';
 
@@ -88,6 +89,7 @@ Future<void> markRoomRead(Client client, String roomId, String? eventId) async {
   final public = PrivacyPrefs.of(client).readReceipts;
   if (room != null) {
     if (room.markedUnread) await room.markUnread(false);
+    await clearUnreadFrom(room);
     await room.setReadMarker(id, mRead: id, public: public);
   } else {
     await client.setReadMarker(

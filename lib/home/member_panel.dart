@@ -218,8 +218,7 @@ class _MemberTile extends StatelessWidget {
     final c = DampColors.of(context);
     final canKick = canKickUser(room, user.id, user.membership);
     final invited = user.membership == Membership.invite;
-    final overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     final choice = await showMenu<String>(
       context: context,
       position: RelativeRect.fromRect(

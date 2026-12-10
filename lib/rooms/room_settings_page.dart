@@ -1049,9 +1049,7 @@ class _RoomSettingsPageState extends State<RoomSettingsPage> {
     // Banned people and people who left keep their power levels entry
     // until someone removes it.
     final former = [
-      ...users.entries.where(
-        (e) => !owners.contains(e.key) && isFormer(e.key),
-      ),
+      ...users.entries.where((e) => !owners.contains(e.key) && isFormer(e.key)),
     ]..sort((a, b) => b.value.compareTo(a.value));
 
     final permissions = <(String, List<String>, int)>[

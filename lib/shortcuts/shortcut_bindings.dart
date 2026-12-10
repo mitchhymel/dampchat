@@ -225,6 +225,11 @@ enum ShortcutAction {
   searchRoom(ShortcutGroup.navigation, 'Search this room'),
   searchAll(ShortcutGroup.navigation, 'Search all chats'),
   inbox(ShortcutGroup.navigation, 'Open your inbox', 'Mentions and replies'),
+  savedMessages(
+    ShortcutGroup.navigation,
+    'Open your saved messages',
+    'Messages you saved for later',
+  ),
   settings(ShortcutGroup.navigation, 'Open settings'),
   settingsSearch(
     ShortcutGroup.navigation,
@@ -243,6 +248,11 @@ enum ShortcutAction {
     ShortcutGroup.reading,
     'Mark every room in this space read',
     'Or every room in Home',
+  ),
+  saveMessage(
+    ShortcutGroup.reading,
+    'Save a message for later',
+    'The one under the mouse pointer; again to unsave it',
   ),
   editLast(
     ShortcutGroup.writing,
@@ -315,12 +325,14 @@ enum ShortcutAction {
     searchRoom => [_p(LogicalKeyboardKey.keyF)],
     searchAll => [_p(LogicalKeyboardKey.keyF, shift: true)],
     inbox => [_p(LogicalKeyboardKey.keyI, shift: true)],
+    savedMessages => [_p(LogicalKeyboardKey.keyL, shift: true)],
     settings => [_p(LogicalKeyboardKey.comma)],
     settingsSearch => [_p(LogicalKeyboardKey.keyF)],
     toggleSidebar => [_p(LogicalKeyboardKey.keyD, shift: true)],
     help => [_p(LogicalKeyboardKey.slash)],
     markRead => [const KeyCombo(LogicalKeyboardKey.escape)],
     markAllRead => [const KeyCombo(LogicalKeyboardKey.escape, shift: true)],
+    saveMessage => [const KeyCombo(LogicalKeyboardKey.keyS, alt: true)],
     editLast => [const KeyCombo(LogicalKeyboardKey.arrowUp)],
     uploadFile => [_p(LogicalKeyboardKey.keyU, shift: true)],
     bold => [_p(LogicalKeyboardKey.keyB)],
