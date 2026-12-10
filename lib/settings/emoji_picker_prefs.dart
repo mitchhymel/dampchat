@@ -35,11 +35,13 @@ class EmojiPickerPrefs {
   static const _customKey = 'emoji_picker.columns_custom';
   static const _systemKey = 'emoji_picker.columns_system';
   static const _sortKey = 'emoji_picker.custom_sort';
+  static const _wordKey = 'composer.emoji_without_colon';
 
   static final _store = SharedPreferencesAsync();
   static ValueNotifier<int>? _custom;
   static ValueNotifier<int>? _system;
   static ValueNotifier<EmoteSort>? _sort;
+  static ValueNotifier<bool>? _word;
 
   static ValueNotifier<int> _load(String key, int fallback) {
     final n = ValueNotifier(fallback);
@@ -77,6 +79,26 @@ class EmojiPickerPrefs {
     }();
     return n;
   }();
+
+  /// Whether the composer suggests emoji for a plain word being typed,
+  /// without a leading `:` ("pizz" offers 🍕). Kept on this device.
+  static ValueListenable<bool> get suggestWithoutColon => _word ??= () {
+    final n = ValueNotifier(true);
+    () async {
+      try {
+        n.value = await _store.getBool(_wordKey) ?? n.value;
+      } catch (_) {
+        // Keep the default.
+      }
+    }();
+    return n;
+  }();
+
+  static Future<void> setSuggestWithoutColon(bool value) async {
+    suggestWithoutColon;
+    _word!.value = value;
+    await _store.setBool(_wordKey, value);
+  }
 
   static Future<void> setCustomSort(EmoteSort value) async {
     customSort;
@@ -128,6 +150,30 @@ class EmoteSortSetting extends StatelessWidget {
             if (s != null) EmojiPickerPrefs.setCustomSort(s);
           },
         ),
+      ),
+    );
+  }
+}
+
+/// Settings › Reactions: suggest emoji while typing a plain word.
+class WordEmojiSetting extends StatelessWidget {
+  const WordEmojiSetting({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: EmojiPickerPrefs.suggestWithoutColon,
+      builder: (context, on, _) => SwitchListTile(
+        title: const Text('Suggest emoji without typing ":"'),
+        subtitle: const Text(
+          'When you pause on a word of 3 or more letters that starts an '
+          'emoji name, show matching emoji above the text box. Tap one, or '
+          'press Tab to use the highlighted one. Enter still sends and the '
+          'arrow keys still move the cursor. Typing ":name" always '
+          'suggests emoji.',
+        ),
+        value: on,
+        onChanged: EmojiPickerPrefs.setSuggestWithoutColon,
       ),
     );
   }
