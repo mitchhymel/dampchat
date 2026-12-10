@@ -62,7 +62,9 @@ rooms.
   space, and open a space's settings.
 - **Room list** sorted by latest activity, with invites and favourites on
   top, unread counts, a "New" line at the first unread message, and an
-  optional list of a space's **threads** alongside its rooms.
+  optional list of a space's **threads** alongside its rooms. Each row
+  previews the latest message, or the latest reaction ("Sam reacted 👍 to
+  "see you there"", custom emoji shown as their image).
 - **Resizable, collapsible sidebar** on desktop and tablets: drag the edge
   between the room list and the chat to resize it (double-click resets),
   or collapse it to a rail of room avatars with unread badges and name
@@ -207,6 +209,10 @@ rooms.
 - **Edit your sent messages** (in rooms and threads) from the hover toolbar,
   the long-press menu, or Up arrow in an empty composer on desktop. Edits
   follow the spec's `m.replace` and show "(edited)" to everyone.
+- **Edit captions on files you sent** (images, videos, audio and files):
+  add a caption where there was none, change it, or clear the composer to
+  remove it. The edit carries the whole file, so Element and other clients
+  show the new caption too.
 - **Drafts**: an unsent message stays in a room's (or thread's) composer
   when you switch away, with its reply and attached files, and comes back
   when you return. The room list shows "Draft:" and the text for rooms with
@@ -253,9 +259,10 @@ rooms.
   the device's webview supports Spotify's protected audio), Apple Music,
   and YouTube Music songs (the YouTube player);
   our own music card where there's no webview (e.g. Linux) and for
-  YouTube Music playlists; YouTube videos inline or in a full window, and X (Twitter)
-  and Reddit posts shown with the site's own embed in a webview (a
-  website preview where that can't load). Other
+  YouTube Music playlists; YouTube videos inline or in a full window, and X (Twitter),
+  Reddit and Instagram posts and reels shown with the site's own embed in a
+  webview (a website preview where that can't load; Instagram captions are
+  optional). Other
   website links get a card with the site, title, description and picture,
   fetched by your homeserver so the site never sees your IP. Each kind can
   be turned off in Settings > Media, and website previews separately for
@@ -266,6 +273,9 @@ rooms.
   people's on the left, yours on the right with the name next to your avatar.
 - **Remove** your own messages (or others', as a moderator), copy text, and
   jump to the latest message.
+- **Select text** on phones: long-press a message and pick Select text to
+  open it with the whole text selected, then drag the handles to copy just
+  part of it (captions too). On desktop and web, select with the mouse.
 
 ### Themes and appearance
 
@@ -550,7 +560,7 @@ lib/
   pages/                login and room pages
   messages/             timeline, reactions, replies, pins, threads, receipts
   formatting/           Markdown to Matrix HTML and back
-  media/                attachments, viewers, GIFs, music, YouTube, X/Reddit cards
+  media/                attachments, viewers, GIFs, music, YouTube, X/Reddit/Instagram embeds
   emotes/               MSC2545 image packs
   search/               message search and filters
   inbox/                mentions and replies inbox

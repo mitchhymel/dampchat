@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../formatting/links.dart';
 
 /// Which site a [PostEmbed] is from.
-enum PostSite { x, reddit }
+enum PostSite { x, reddit, instagram }
 
 /// A link to one post on a site whose own embed (the box the site gives
 /// other websites to show its posts) the app shows under the message, in
@@ -38,6 +38,7 @@ class PostEmbed {
   String get siteName => switch (site) {
     PostSite.x => 'X',
     PostSite.reddit => 'Reddit',
+    PostSite.instagram => 'Instagram',
   };
 
   @override
@@ -144,26 +145,99 @@ PostEmbed? redditPostFor(String url) {
 
 final _redditId = RegExp(r'^[a-z0-9]{3,12}$');
 
+// ---- Instagram ------------------------------------------------------------
+
+const _instagramHosts = {
+  'instagram.com',
+  'm.instagram.com',
+  'instagr.am',
+  // Fixer domains people paste so other apps show the video.
+  'ddinstagram.com',
+  'd.ddinstagram.com',
+  'g.ddinstagram.com',
+  'kkinstagram.com',
+  'instagramez.com',
+};
+
+final _instagramCode = RegExp(r'^[A-Za-z0-9_-]{5,64}$');
+
+/// The Instagram post, reel or IGTV video [url] links to, or null:
+/// `instagram.com/p/<code>/`, `/reel/<code>/`, `/reels/<code>/`,
+/// `/tv/<code>/`, also after a user name (`/<user>/p/<code>/`), on m.,
+/// instagr.am and the ddinstagram-style fixer domains. Share links
+/// (`/share/<code>`) don't say which post they are, so they get a website
+/// preview instead.
+///
+/// The embed is Instagram's own (what its "Embed" button gives websites),
+/// with the caption when [captioned] is true. Instagram has no dark
+/// version: it's always a white card.
+PostEmbed? instagramPostFor(String url, {bool captioned = false}) {
+  final uri = _httpUri(url);
+  if (uri == null || !_instagramHosts.contains(_host(uri))) return null;
+  final segs = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+  for (var i = 0; i + 1 < segs.length && i < 2; i++) {
+    final kind = switch (segs[i].toLowerCase()) {
+      'p' => 'p',
+      'reel' || 'reels' => 'reel',
+      'tv' => 'tv',
+      _ => null,
+    };
+    if (kind == null) continue;
+    final code = segs[i + 1];
+    if (!_instagramCode.hasMatch(code)) return null;
+    final page = '/$kind/$code/embed/';
+    return PostEmbed._(
+      site: PostSite.instagram,
+      url: url,
+      id: code,
+      embedUri: ({required dark}) => Uri.https(
+        'www.instagram.com',
+        captioned ? '${page}captioned/' : page,
+      ),
+      embedPrefix: 'https://www.instagram.com$page',
+    );
+  }
+  return null;
+}
+
 // ---- Finding them in a message --------------------------------------------
 
 /// The post [url] links to on a site that's turned on, or null.
-PostEmbed? postEmbedFor(String url, {bool x = true, bool reddit = true}) =>
-    (x ? xPostFor(url) : null) ?? (reddit ? redditPostFor(url) : null);
+/// [instagramCaptions] picks Instagram's embed with the caption.
+PostEmbed? postEmbedFor(
+  String url, {
+  bool x = true,
+  bool reddit = true,
+  bool instagram = true,
+  bool instagramCaptions = false,
+}) =>
+    (x ? xPostFor(url) : null) ??
+    (reddit ? redditPostFor(url) : null) ??
+    (instagram ? instagramPostFor(url, captioned: instagramCaptions) : null);
 
-/// Links in [text] to X and Reddit posts (each kind only when on), at most
-/// [max], in the order they appear. The same post linked twice shows once.
+/// Links in [text] to X, Reddit and Instagram posts (each kind only when
+/// on), at most [max], in the order they appear. The same post linked
+/// twice shows once.
 List<PostEmbed> postEmbedsIn(
   String text, {
   bool x = true,
   bool reddit = true,
+  bool instagram = true,
+  bool instagramCaptions = false,
   int max = 2,
 }) {
   final out = <PostEmbed>[];
-  if (!x && !reddit) return out;
+  if (!x && !reddit && !instagram) return out;
   for (final m in bareUrlPattern.allMatches(text)) {
     var url = m.group(0)!;
     if (url.toLowerCase().startsWith('www.')) url = 'https://$url';
-    final post = postEmbedFor(url, x: x, reddit: reddit);
+    final post = postEmbedFor(
+      url,
+      x: x,
+      reddit: reddit,
+      instagram: instagram,
+      instagramCaptions: instagramCaptions,
+    );
     if (post != null && !out.contains(post)) out.add(post);
     if (out.length >= max) break;
   }
@@ -187,8 +261,9 @@ String _host(Uri uri) {
 
 /// The height in a message an embed page posts to the page around it:
 /// X's `{"twttr.embed": {"method": "twttr.private.resize", "params":
-/// [{"height": h}]}}` or Reddit's `{"type": "resize.embed", "data": h}`,
-/// either as an object or a JSON string. Null for other messages.
+/// [{"height": h}]}}`, Reddit's `{"type": "resize.embed", "data": h}` or
+/// Instagram's `{"type": "MEASURE", "details": {"height": h}}`, either as
+/// an object or a JSON string. Null for other messages.
 double? embedHeightFromMessage(Object? data) {
   Object? msg = data;
   if (msg is String) {
@@ -215,6 +290,14 @@ double? embedHeightFromMessage(Object? data) {
       final String s => num.tryParse(s),
       _ => null,
     };
+  } else if (msg['type'] == 'MEASURE') {
+    final details = msg['details'];
+    if (details is Map) {
+      h = switch (details['height']) {
+        final num n => n,
+        _ => null,
+      };
+    }
   }
   return h == null || h <= 0 ? null : h.toDouble();
 }
@@ -243,6 +326,7 @@ String embedMeasureScript(String? channel) {
     try { if (typeof d === 'string') d = JSON.parse(d); } catch (_) { return; }
     if (!d) return;
     if (d.type === 'resize.embed') h = Number(d.data);
+    if (d.type === 'MEASURE' && d.details) h = Number(d.details.height);
     var t = d['twttr.embed'];
     if (t && t.method === 'twttr.private.resize' && t.params && t.params[0]) h = Number(t.params[0].height);
     if (h > 0) { told = 1; report(h); }

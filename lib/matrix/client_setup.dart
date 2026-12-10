@@ -63,6 +63,10 @@ Future<Client> createMatrixClient() async {
       callMemberType,
       memberColorsType,
     },
+    // Reactions count as a room's latest event too (on top of the SDK's
+    // messages, stickers and calls), so the room list can say
+    // "Sam reacted 👍 to "see you there"" (lib/home/reaction_preview.dart).
+    roomPreviewLastEvents: {EventTypes.Reaction},
   );
 }
 
