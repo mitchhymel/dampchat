@@ -584,7 +584,7 @@ class _RoomTileState extends State<RoomTile> {
                       children: [
                         Row(
                           children: [
-                            Flexible(
+                            Expanded(
                               child: Text(
                                 name,
                                 maxLines: 1,
@@ -598,7 +598,6 @@ class _RoomTileState extends State<RoomTile> {
                                 ),
                               ),
                             ),
-                            const Spacer(),
                             if (hasEvent && !invite) ...[
                               const SizedBox(width: 8),
                               Text(
