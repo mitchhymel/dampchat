@@ -60,6 +60,21 @@ class ReactionSettings extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
             child: Text(
+              'Emoji suggestions',
+              style: TextStyle(
+                color: c.accent,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SettingAnchor(
+            id: 'reactions.emoji-without-colon',
+            child: WordEmojiSetting(),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            child: Text(
               'Emoji picker',
               style: TextStyle(
                 color: c.accent,
@@ -79,7 +94,8 @@ class ReactionSettings extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
-              'Emoji picker sizes and sorting are saved on this device only.',
+              'Emoji suggestions, picker sizes and sorting are saved on this '
+              'device only.',
               style: TextStyle(color: c.muted, fontSize: 13),
             ),
           ),

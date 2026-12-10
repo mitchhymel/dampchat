@@ -232,6 +232,11 @@ rooms.
   an emoji; Unicode ones are sent as the emoji character. Double-tap a message to react with your chosen
   reaction (see Message gestures). Emoji uploaded as GIFs play on repeat in messages, reaction chips
   and the picker (Settings > Media > Play animated emoji turns that off).
+- **Emoji suggestions without a colon**: pause on a word of 3+ letters
+  that starts an emoji name ("pizz", "thumb", a custom emoji's name) and the
+  same suggestion row shows; tap one or press Tab. Enter still sends and the
+  arrow keys still move the cursor, and everyday words like "the" or "for"
+  stay quiet. Turn it off in Settings > Reactions > Emoji suggestions.
 - **Big emoji**: a message of only emoji (up to 10, Unicode or custom) shows
   them large, like a sticker, with no card around them.
 - **Emoji picker size**: Settings > Reactions sets how many custom emoji and
