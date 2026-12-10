@@ -6,6 +6,7 @@ import 'package:matrix/matrix.dart';
 import '../media/copy_image.dart';
 import '../moderation/report.dart';
 import '../theme/dampchat_theme.dart';
+import 'message_editing.dart';
 import 'message_row.dart';
 import 'message_source.dart';
 import 'message_text.dart';
@@ -199,7 +200,7 @@ class _MessageActionsSheet extends StatelessWidget {
             if (scope.canEdit(event))
               tile(
                 Icons.edit_outlined,
-                'Edit',
+                editLabel(event, scope.timeline),
                 () => _closeThen(context, (_) => scope.onEdit!(event)),
               ),
             if (canSend && scope.onOpenThread != null && canStartThread(event))
