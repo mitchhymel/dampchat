@@ -13,9 +13,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('FlutterWebRTC.Method'),
-      (call) async => call.method == 'getSources'
-          ? {'sources': <Object>[]}
-          : null,
+      (call) async =>
+          call.method == 'getSources' ? {'sources': <Object>[]} : null,
     );
     await tester.binding.setSurfaceSize(const Size(900, 900));
     await tester.pumpWidget(

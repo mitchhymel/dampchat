@@ -27,6 +27,8 @@ import '../widgets/new_chat_dialog.dart';
 import '../widgets/fold.dart';
 import '../widgets/side_panel.dart';
 import 'member_panel.dart';
+import '../settings/appearance_settings.dart';
+import 'room_list_filter.dart';
 import 'room_list_panel.dart';
 import 'sidebar_prefs.dart';
 import 'sidebar_resize_handle.dart';
@@ -771,6 +773,11 @@ class _HomePageState extends State<HomePage> {
   String? _spaceFor(String roomId) {
     bool listed(Room? space) =>
         RoomListPanel.roomsFor(client, space).any((r) => r.id == roomId);
+    if (AppearancePrefs.allChats.value) {
+      // One list for everything: widen the filter if it hides the room.
+      if (!listed(null)) RoomListFilters.set(RoomListFilter.all);
+      return _spaceId;
+    }
     final shown = _spaceId == null ? null : client.getRoomById(_spaceId!);
     if (listed(shown)) return _spaceId;
     if (listed(null)) return null;
@@ -792,7 +799,11 @@ class _HomePageState extends State<HomePage> {
       _snack('Everything here is already read');
       return;
     }
-    final where = space == null ? 'Home' : space.getLocalizedDisplayname();
+    final where = AppearancePrefs.allChats.value
+        ? RoomListFilters.filter.value.label(client)
+        : space == null
+        ? 'Home'
+        : space.getLocalizedDisplayname();
     _snack(
       'Marked ${unread.length} ${unread.length == 1 ? 'room' : 'rooms'} '
       'in $where as read',

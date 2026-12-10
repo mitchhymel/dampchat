@@ -65,6 +65,13 @@ rooms.
   optional list of a space's **threads** alongside its rooms. Each row
   previews the latest message, or the latest reaction ("Sam reacted 👍 to
   "see you there"", custom emoji shown as their image).
+- **All chats in one list** (Settings > Appearance > Room list): every room
+  and direct message from every space in one list, with filter pills under
+  the header for All, Unread (with a count), Favourites, DMs, or a single
+  space (also pickable from the header's switcher). The filter is
+  remembered on the device. Rooms in a space show the space's picture
+  peeking out behind the room's picture (hover it for the space's name),
+  which can be turned off in the same place.
 - **Avatars show instantly** after the app starts: small room and people
   avatar thumbnails are saved on the device (capped at 16 MB, least
   recently shown dropped first, deleted on sign-out; not on web, where the
