@@ -61,9 +61,13 @@ class _PlayerCell extends StatelessWidget {
 /// --dart-define=GIF_STRESS_HOVER=N: cells animate only when "hovered", and
 /// every Nth cell counts as hovered (N=0: none, as the picker on Windows
 /// with the mouse outside it). Unset: every cell animates (the old picker).
+/// --dart-define=GIF_STRESS_CELL=240: widest cell (150 = the picker today);
+/// 240 gives 2 columns, about 4-6 GIFs on screen like Discord's picker.
+const _cell = int.fromEnvironment('GIF_STRESS_CELL', defaultValue: 150);
+
 const _hoverEvery = int.fromEnvironment('GIF_STRESS_HOVER', defaultValue: -1);
 
-Widget _cell(PickerGif g, int i) => _preview == 'player'
+Widget _cellFor(PickerGif g, int i) => _preview == 'player'
     ? _PlayerCell(g)
     : GifGridCell(
         gif: g,
@@ -171,19 +175,19 @@ class _StressState extends State<_Stress> {
             child: _oldGrid
                 ? GridView.builder(
                     controller: _scroll,
-                    gridDelegate:
-                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 150,
-                          mainAxisSpacing: 4,
-                          crossAxisSpacing: 4,
-                        ),
+                    gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: _cell.toDouble(),
+                      mainAxisSpacing: 4,
+                      crossAxisSpacing: 4,
+                    ),
                     itemCount: _gifs.length,
-                    itemBuilder: (context, i) => _cell(_gifs[i], i),
+                    itemBuilder: (context, i) => _cellFor(_gifs[i], i),
                   )
                 : GifGrid(
                     controller: _scroll,
+                    maxCellExtent: _cell.toDouble(),
                     itemCount: _gifs.length,
-                    itemBuilder: (context, i) => _cell(_gifs[i], i),
+                    itemBuilder: (context, i) => _cellFor(_gifs[i], i),
                   ),
           ),
         ),

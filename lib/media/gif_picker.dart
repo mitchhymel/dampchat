@@ -496,10 +496,14 @@ class GifGrid extends StatefulWidget {
   final int itemCount;
   final IndexedWidgetBuilder itemBuilder;
 
+  /// Widest a cell gets; bigger cells mean fewer GIFs on screen.
+  final double maxCellExtent;
+
   const GifGrid({
     required this.itemCount,
     required this.itemBuilder,
     this.controller,
+    this.maxCellExtent = 150,
     super.key,
   });
 
@@ -545,8 +549,8 @@ class _GifGridState extends State<GifGrid> {
           // Only the cells in view are built, so only they animate.
           scrollCacheExtent: const ScrollCacheExtent.pixels(0),
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 150,
+          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: widget.maxCellExtent,
             mainAxisSpacing: 4,
             crossAxisSpacing: 4,
           ),
