@@ -122,11 +122,9 @@ void main() {
   test('every option in the @ list resolves back to its member', () {
     for (final option in matchMentions(room, '')) {
       if (option.everyone) continue;
-      expect(
-        userIds(formattedContent(room, '${option.insert} hi')),
-        [option.subtitle],
-        reason: option.insert,
-      );
+      expect(userIds(formattedContent(room, '${option.insert} hi')), [
+        option.subtitle,
+      ], reason: option.insert);
     }
   });
 
