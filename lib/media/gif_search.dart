@@ -41,6 +41,9 @@ class PickerGif {
   /// First frame only, for the grid when autoplay is off.
   final GifFile? still;
 
+  /// The preview as a .gif (when [preview] is another format, like WebP).
+  final GifFile? previewGif;
+
   /// The GIF that gets sent.
   final GifFile gif;
 
@@ -53,6 +56,7 @@ class PickerGif {
     required this.preview,
     required this.gif,
     this.still,
+    this.previewGif,
     this.onSent,
   });
 
@@ -83,6 +87,7 @@ class PickerGif {
       title: json['title']?.toString() ?? '',
       preview: preview,
       still: _pick(file, ['sm', 'xs', 'md'], 'jpg'),
+      previewGif: _pick(file, ['sm', 'xs', 'md'], 'gif'),
       gif: gif,
     );
   }
@@ -372,6 +377,7 @@ PickerGif? giphyGifFromJson(Object? json) {
     title: json['title']?.toString() ?? '',
     preview: preview,
     still: _giphyFile(images['fixed_width_still']),
+    previewGif: _giphyFile(images['fixed_width']),
     // GIPHY's media links carry tracking parameters; the GIF loads without
     // them, so messages get the plain link.
     gif: GifFile(
