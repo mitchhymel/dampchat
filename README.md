@@ -188,6 +188,12 @@ rooms.
   time it was sent (and edited). **View source** shows the event JSON, with
   the decrypted and the original encrypted event in separate tabs for
   encrypted messages, each with a Copy button.
+- **Mark as unread** from the message menu (right-click or long press)
+  makes that message the first unread one: the room shows as unread (also
+  in Element and other clients that support `m.marked_unread`) and the red
+  "New" line sits above that message when you come back. It stays unread
+  while you remain in the room, until you send a message, press Escape or
+  open it again.
 - **GIF search** in the composer through KLIPY (built in) or GIPHY with
   your own API key, chosen in Settings > Media. On wide windows the GIF and
   emoji buttons open one popover just above the composer, right-aligned to

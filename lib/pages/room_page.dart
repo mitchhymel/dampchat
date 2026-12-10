@@ -15,6 +15,7 @@ import '../media/gif_picker.dart';
 import '../media/pending_attachments.dart';
 import '../media/room_media_page.dart';
 import '../messages/drafts.dart';
+import '../messages/mark_unread.dart';
 import '../messages/message_editing.dart';
 import '../messages/message_list.dart';
 import '../messages/message_row.dart';
@@ -202,6 +203,14 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
   /// so this keeps the "New" line in place until the room is closed.
   String? _unreadMarker;
 
+  /// The message "Mark as unread" made the first unread one: the "New"
+  /// line goes right above it (instead of after [_unreadMarker]).
+  String? _unreadFrom;
+
+  /// Set after "Mark as unread" on a message here, so the room doesn't
+  /// mark itself read again while it stays open.
+  bool _keepUnread = false;
+
   /// The newest message we've sent a read receipt for.
   String? _lastRead;
   Timer? _readTimer;
@@ -220,6 +229,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     final newMessages =
         room.hasNewMessages && room.lastEvent?.type != EventTypes.Reaction;
     if (room.isUnread || newMessages) _unreadMarker = room.fullyRead;
+    _unreadFrom = unreadFromEventId(room);
     if (room.membership != Membership.invite) _openTimeline();
     widget.keys?._attach(this);
     _restoreDraft();
@@ -233,11 +243,41 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     }
   }
 
+  /// "Mark as unread" on [event]: it becomes the first unread message, the
+  /// "New" line moves above it and the room stays unread until it's
+  /// opened again (or Escape marks it read).
+  Future<void> _markUnreadFrom(Event event) async {
+    final t = _timeline;
+    if (t == null) return;
+    _readTimer?.cancel();
+    setState(() {
+      _unreadFrom = event.eventId;
+      _keepUnread = true;
+    });
+    try {
+      await markUnreadFrom(room, event, t);
+    } catch (e) {
+      Logs().w('Could not mark as unread', e);
+      if (!mounted) return;
+      setState(() {
+        _unreadFrom = null;
+        _keepUnread = false;
+      });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text("Couldn't mark as unread: $e")));
+    }
+  }
+
   /// Escape with nothing to cancel: mark the room read, jump to the
   /// newest message and drop the "New" line.
   void _escapeKey() {
     if (_showJumpToLatest || _isFragment) _jumpToLatest();
-    setState(() => _unreadMarker = null);
+    setState(() {
+      _unreadMarker = null;
+      _unreadFrom = null;
+      _keepUnread = false;
+    });
     markRoomRead(
       room.client,
       room.id,
@@ -396,12 +436,22 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
   void _markRead() {
     final t = _timeline;
     if (t == null || !mounted || _showJumpToLatest || _isFragment) return;
+    if (_keepUnread) return;
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
     if (ModalRoute.of(context)?.isCurrent == false) return;
     final newest = t.events.where((e) => e.status.isSynced).firstOrNull;
     if (newest == null || newest.eventId == _lastRead) return;
     _lastRead = newest.eventId;
+    // Reading the room clears "Mark as unread" (room or message).
+    if (room.markedUnread) {
+      room.markUnread(false).catchError((Object e) {
+        Logs().v('Could not clear the unread flag', e);
+      });
+    }
+    clearUnreadFrom(room).catchError((Object e) {
+      Logs().v('Could not clear the unread message', e);
+    });
     t
         .setReadMarker(
           eventId: newest.eventId,
@@ -696,6 +746,8 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(why)));
       return;
     }
+    // Sending counts as reading the room, as in most chat apps.
+    _keepUnread = false;
     if (_pending.isNotEmpty) {
       // Files go first-file-captioned with the text, like one message
       // with attachments.
@@ -769,8 +821,12 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     final receipts = timeline == null
         ? const <String, List<Receipt>>{}
         : readReceiptsByEvent(timeline, events);
+    final unreadFrom = _unreadFrom;
     final firstUnread = timeline == null
         ? null
+        : unreadFrom != null
+        // Only once it's loaded (scrolling back loads it).
+        ? (events.any((e) => e.eventId == unreadFrom) ? unreadFrom : null)
         : firstUnreadEventId(timeline, events, _unreadMarker);
     final hasThreads =
         _serverHasThreads ||
@@ -789,6 +845,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
             onMention: _mention,
             onOpenRoom: widget.onOpenRoom,
             onEdit: _startEdit,
+            onMarkUnread: _markUnreadFrom,
           );
     final editing = _edit.event;
 
