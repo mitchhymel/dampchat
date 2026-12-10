@@ -204,8 +204,8 @@ rooms.
 - **Message gestures** (Settings > Gestures): choose what double tap,
   triple tap, swipe right and swipe left do to a message: react with any
   emoji (Unicode or custom), reply, reply in a thread, edit your own
-  message, open the message menu, or nothing. By default double tap reacts
-  with 👍 and swipe right replies. Swipes are for touch screens; with a
+  message, open the message menu, save it for later, or nothing. By
+  default double tap reacts with 👍 and swipe right replies. Swipes are for touch screens; with a
   mouse, dragging selects text. Saved in account data, so every device
   agrees.
 - **Polls**: create one from the attach menu (2 to 20 answers, single or
@@ -344,6 +344,21 @@ All in Settings > Appearance, saved on the device unless noted:
 - Tapping an item opens its room at that message, or its thread. On wide
   windows the inbox opens as a panel beside the chat and stays open.
 
+### Saved for later
+
+- **Save for later** a message you can't get to right now: from its menu
+  (long press / right-click), the bookmark on the hover toolbar, a gesture
+  (Settings > Gestures) or **Alt+S** over a message. Saved messages show a
+  small bookmark.
+- They wait in the inbox's **Saved** tab, newest saved first, until you
+  tick **Done** (with Undo). It's a to-do list, not favourites: opening one
+  jumps to it (or its thread) but keeps it in the list.
+- The inbox button shows a bookmark badge with how many are left.
+  **Ctrl+Shift+L** opens the Saved tab.
+- The list syncs to your other devices through account data
+  (`com.dampchat.saved_messages`), which holds only room and event ids,
+  never message text.
+
 ### Keyboard shortcuts (desktop and web)
 
 - **Ctrl+K** (⌘K on Mac) opens a quick switcher to jump to any room,
@@ -353,7 +368,8 @@ All in Settings > Appearance, saved on the device unless noted:
 - **Esc** marks the room read and jumps to the newest message;
   **Shift+Esc** marks every room in the space read.
 - **Ctrl+F** searches the room, **Ctrl+Shift+F** all chats,
-  **Ctrl+Shift+I** opens the inbox, **Ctrl+,**
+  **Ctrl+Shift+I** opens the inbox, **Ctrl+Shift+L** your saved
+  messages, **Alt+S** saves the message under the mouse, **Ctrl+,**
   opens Settings, **Ctrl+Shift+U** uploads a file, **Ctrl+Shift+D**
   collapses or expands the room list, **Ctrl+plus/minus/0** (or
   Ctrl+scroll) zooms the text size, and typing anywhere starts a message.
@@ -569,7 +585,7 @@ lib/
   media/                attachments, viewers, GIFs, music, YouTube, X/Reddit/Instagram embeds
   emotes/               MSC2545 image packs
   search/               message search and filters
-  inbox/                mentions and replies inbox
+  inbox/                mentions/replies inbox, saved for later
   profile/              your own profile page (name, picture, time zone, fields)
   rooms/                room and space settings, roles
   notifications/        local notifications and push
