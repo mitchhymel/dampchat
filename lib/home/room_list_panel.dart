@@ -293,6 +293,7 @@ class RoomListPanel extends StatelessWidget {
                             key: ValueKey(room.id),
                             room: room,
                             spaceTag: spaceTags[room.id],
+                            alignForSpaces: spaceTags.isNotEmpty,
                             compact: density == RoomListDensity.compact,
                             selected: room.id == selectedRoomId,
                             onTap: () => onOpen(room),
@@ -436,9 +437,13 @@ class _EmptyHint extends StatelessWidget {
 class RoomTile extends StatefulWidget {
   final Room room;
 
-  /// The space the room is in, shown as a small tag beside its name (the
+  /// The space the room is in, shown behind the room's picture (the
   /// all-chats list).
   final Room? spaceTag;
+
+  /// Leaves room for a space behind the picture even when this room has
+  /// none, so names line up down the list.
+  final bool alignForSpaces;
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
@@ -450,6 +455,7 @@ class RoomTile extends StatefulWidget {
   const RoomTile({
     required this.room,
     this.spaceTag,
+    this.alignForSpaces = false,
     this.compact = false,
     required this.selected,
     required this.onTap,
@@ -520,19 +526,53 @@ class _RoomTileState extends State<RoomTile> {
                 children: [
                   Builder(
                     builder: (context) {
-                      final avatar = MxcAvatar(
+                      final full = compact ? 48.0 : 52.0;
+                      final space = widget.spaceTag;
+                      // With a space, the room's picture shrinks to the
+                      // bottom-right and the space's peeks out behind it.
+                      final size = space == null
+                          ? full
+                          : (full * _roomInStack).roundToDouble();
+                      Widget avatar = MxcAvatar(
                         client: room.client,
                         mxc: room.avatar,
                         name: name,
-                        size: compact ? 48 : 52,
-                        radius: room.isDirectChat ? null : 14,
+                        size: size,
+                        radius: room.isDirectChat ? null : 14 * size / full,
                       );
                       final other = room.directChatMatrixID;
-                      if (!room.isDirectChat || other == null) return avatar;
-                      return AvatarWithPresence(
-                        client: room.client,
-                        userId: other,
-                        size: compact ? 48 : 52,
+                      if (room.isDirectChat && other != null) {
+                        avatar = AvatarWithPresence(
+                          client: room.client,
+                          userId: other,
+                          size: size,
+                          child: avatar,
+                        );
+                      }
+                      final slot = full + (widget.alignForSpaces ? 8 : 0);
+                      if (space == null) {
+                        return SizedBox(
+                          width: slot,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: avatar,
+                          ),
+                        );
+                      }
+                      final rowColor = widget.selected
+                          ? c.selected
+                          : _hover
+                          ? c.hover
+                          : Colors.transparent;
+                      return SpaceStackedAvatar(
+                        space: space,
+                        width: slot,
+                        height: full,
+                        ring: Color.alphaBlend(rowColor, c.sidebar),
+                        // Follows the picture's shape: round for people.
+                        ringRadius: room.isDirectChat
+                            ? null
+                            : 14 * size / full + 2,
                         child: avatar,
                       );
                     },
@@ -558,10 +598,6 @@ class _RoomTileState extends State<RoomTile> {
                                 ),
                               ),
                             ),
-                            if (widget.spaceTag case final space?) ...[
-                              const SizedBox(width: 6),
-                              SpaceTag(space: space),
-                            ],
                             const Spacer(),
                             if (hasEvent && !invite) ...[
                               const SizedBox(width: 8),
@@ -1064,52 +1100,76 @@ class _RoomRailTileState extends State<RoomRailTile> {
   }
 }
 
-/// A room's space in the all-chats list: the space's picture and name in a
-/// small muted pill.
-class SpaceTag extends StatelessWidget {
-  final Room space;
+/// How big the room's picture is when its space sits behind it, as a share
+/// of the usual size.
+const _roomInStack = 0.78;
 
-  const SpaceTag({required this.space, super.key});
+/// A room's picture with its space's picture peeking out behind it, up and
+/// to the left (the all-chats list). A ring in the row's colour keeps the
+/// two apart.
+class SpaceStackedAvatar extends StatelessWidget {
+  final Room space;
+  final double width;
+  final double height;
+  final Color ring;
+
+  /// The ring's corner radius; null makes it a circle.
+  final double? ringRadius;
+  final Widget child;
+
+  const SpaceStackedAvatar({
+    this.ringRadius,
+    required this.space,
+    required this.width,
+    required this.height,
+    required this.ring,
+    required this.child,
+    super.key,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final c = DampColors.of(context);
     final name = space.getLocalizedDisplayname();
-    return Tooltip(
-      message: 'In $name',
-      waitDuration: const Duration(milliseconds: 500),
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 120),
-        padding: const EdgeInsets.fromLTRB(2, 2, 7, 2),
-        decoration: BoxDecoration(
-          color: c.hover,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            MxcAvatar(
-              client: space.client,
-              mxc: space.avatar,
-              name: name,
-              size: 15,
-              radius: 4,
-            ),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: c.muted,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                ),
+    final spaceSize = (height * 0.66).roundToDouble();
+    return SizedBox(
+      width: width,
+      height: height,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: 0,
+            top: 0,
+            child: Tooltip(
+              message: 'In $name',
+              waitDuration: const Duration(milliseconds: 500),
+              child: MxcAvatar(
+                client: space.client,
+                mxc: space.avatar,
+                name: name,
+                size: spaceSize,
+                radius: spaceSize * 0.28,
               ),
             ),
-          ],
-        ),
+          ),
+          Positioned(
+            right: -2,
+            bottom: -2,
+            child: Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: ring,
+                shape: ringRadius == null
+                    ? BoxShape.circle
+                    : BoxShape.rectangle,
+                borderRadius: ringRadius == null
+                    ? null
+                    : BorderRadius.circular(ringRadius!),
+              ),
+              child: child,
+            ),
+          ),
+        ],
       ),
     );
   }

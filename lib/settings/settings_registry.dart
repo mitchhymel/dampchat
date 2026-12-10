@@ -496,7 +496,7 @@ final List<SettingEntry> settingEntries = [
     section: 'appearance',
     group: 'Room list',
     title: 'Show which space each room is in',
-    description: 'Space tag beside rooms in the all-chats list',
+    description: 'Space picture behind rooms in the all-chats list',
     keywords: [
       'space',
       'indicator',

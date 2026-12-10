@@ -324,8 +324,8 @@ class AppearanceSettings extends StatelessWidget {
                     : null,
                 title: const Text('Show which space each room is in'),
                 subtitle: const Text(
-                  'In the all-chats list, a small tag with the space’s '
-                  'picture and name beside each room that belongs to one.',
+                  'In the all-chats list, the space’s picture peeks out '
+                  'behind the picture of each room that belongs to one.',
                 ),
               ),
             ),

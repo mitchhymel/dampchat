@@ -168,7 +168,7 @@ void main() {
         expect(find.text(label), findsOneWidget, reason: label);
       }
       // Only the room in the space is tagged.
-      expect(find.byType(SpaceTag), findsOneWidget);
+      expect(find.byType(SpaceStackedAvatar), findsOneWidget);
 
       await t.tap(find.text('Unread'));
       await t.pump();
@@ -178,7 +178,7 @@ void main() {
       await t.runAsync(() => AppearancePrefs.setShowSpaceTags(false));
       await t.tap(find.text('All'));
       await t.pump();
-      expect(find.byType(SpaceTag), findsNothing);
+      expect(find.byType(SpaceStackedAvatar), findsNothing);
 
       // Picking the space narrows the list and the header names it.
       await t.tap(find.text('Spaces'));

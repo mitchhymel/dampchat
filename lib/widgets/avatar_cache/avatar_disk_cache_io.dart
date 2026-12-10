@@ -78,8 +78,7 @@ class AvatarDiskCache {
     return _loading = _open(dir);
   }
 
-  static String _name(String key) =>
-      sha1.convert(utf8.encode(key)).toString();
+  static String _name(String key) => sha1.convert(utf8.encode(key)).toString();
 
   static File? _file(String name) {
     final dir = _dir;

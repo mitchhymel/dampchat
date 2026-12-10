@@ -51,16 +51,14 @@ void main() {
   test('measures loss, jitter and bitrate between readings', () {
     final meter = StatsMeter();
     expect(
-      meter
-          .measureReceived([
-            _r('in1', 'inbound-rtp', 1000, {
-              'packetsLost': 10,
-              'packetsReceived': 1000,
-              'bytesReceived': 100000,
-              'jitter': 0.01,
-            }),
-          ])
-          .loss,
+      meter.measureReceived([
+        _r('in1', 'inbound-rtp', 1000, {
+          'packetsLost': 10,
+          'packetsReceived': 1000,
+          'bytesReceived': 100000,
+          'jitter': 0.01,
+        }),
+      ]).loss,
       isNull,
     );
     final second = meter.measureReceived([
