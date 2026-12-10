@@ -65,6 +65,10 @@ rooms.
   optional list of a space's **threads** alongside its rooms. Each row
   previews the latest message, or the latest reaction ("Sam reacted 👍 to
   "see you there"", custom emoji shown as their image).
+- **Avatars show instantly** after the app starts: small room and people
+  avatar thumbnails are saved on the device (capped at 16 MB, least
+  recently shown dropped first, deleted on sign-out; not on web, where the
+  browser caches them).
 - **Resizable, collapsible sidebar** on desktop and tablets: drag the edge
   between the room list and the chat to resize it (double-click resets),
   or collapse it to a rail of room avatars with unread badges and name
