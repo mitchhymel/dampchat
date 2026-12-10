@@ -31,14 +31,11 @@ const _preview = String.fromEnvironment('GIF_STRESS_PREVIEW');
 
 PickerGif _variant(PickerGif g) {
   if (_preview.isEmpty) return g;
-  final u = g.preview.url.toString();
-  final gifUrl = Uri.parse(
-    u.endsWith('.webp') ? '${u.substring(0, u.length - 5)}.gif' : u,
-  );
+  final gifFile = g.previewGif ?? g.preview;
   return PickerGif(
     slug: g.slug,
     title: g.title,
-    preview: GifFile(gifUrl, g.preview.width, g.preview.height, 0),
+    preview: gifFile,
     still: g.still,
     gif: g.gif,
   );
