@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -539,20 +538,23 @@ class _GifGridState extends State<GifGrid> {
   @override
   Widget build(BuildContext context) => NotificationListener<ScrollNotification>(
     onNotification: _onScroll,
-    child: TickerMode(
-      // Image keeps showing its current frame while paused.
-      enabled: !_scrolling,
-      child: GridView.builder(
-        controller: widget.controller,
-        cacheExtent: 0,
-        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 150,
-          mainAxisSpacing: 4,
-          crossAxisSpacing: 4,
-        ),
-        itemCount: widget.itemCount,
-        itemBuilder: widget.itemBuilder,
+    child: GridView.builder(
+      controller: widget.controller,
+      // Only the cells in view are built, so only they animate.
+      scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 150,
+        mainAxisSpacing: 4,
+        crossAxisSpacing: 4,
+      ),
+      itemCount: widget.itemCount,
+      // Per cell, not around the grid: a TickerMode around the grid would
+      // also stop the grid's own scroll animation.
+      itemBuilder: (context, i) => TickerMode(
+        // Image keeps showing its current frame while paused.
+        enabled: !_scrolling,
+        child: widget.itemBuilder(context, i),
       ),
     ),
   );

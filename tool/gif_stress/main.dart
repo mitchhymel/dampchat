@@ -10,9 +10,11 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dampchat/media/gif_picker.dart';
+import 'package:dampchat/media/gif_player.dart';
 import 'package:dampchat/media/gif_search.dart';
 import 'package:dampchat/theme/dampchat_theme.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
 /// --dart-define=GIF_STRESS_STILL=true shows still frames instead.
@@ -21,6 +23,48 @@ const _still = bool.fromEnvironment('GIF_STRESS_STILL');
 /// --dart-define=GIF_STRESS_OLD_GRID=true uses a plain GridView (no pause
 /// while scrolling, default cache extent) for comparison.
 const _oldGrid = bool.fromEnvironment('GIF_STRESS_OLD_GRID');
+
+/// --dart-define=GIF_STRESS_PREVIEW=gif loads the .gif rendition of each
+/// preview instead of the animated .webp; =player plays the .gif with
+/// dampchat's own GifPlayer (as message GIFs are) instead of Image.
+const _preview = String.fromEnvironment('GIF_STRESS_PREVIEW');
+
+PickerGif _variant(PickerGif g) {
+  if (_preview.isEmpty) return g;
+  final u = g.preview.url.toString();
+  final gifUrl = Uri.parse(
+    u.endsWith('.webp') ? '${u.substring(0, u.length - 5)}.gif' : u,
+  );
+  return PickerGif(
+    slug: g.slug,
+    title: g.title,
+    preview: GifFile(gifUrl, g.preview.width, g.preview.height, 0),
+    still: g.still,
+    gif: g.gif,
+  );
+}
+
+final _bytes = <String, Future<Uint8List>>{};
+
+class _PlayerCell extends StatelessWidget {
+  final PickerGif gif;
+  const _PlayerCell(this.gif);
+
+  @override
+  Widget build(BuildContext context) {
+    final url = gif.preview.url.toString();
+    return FutureBuilder<Uint8List>(
+      future: _bytes[url] ??= http.readBytes(Uri.parse(url)),
+      builder: (context, snap) => snap.hasData
+          ? GifPlayer(bytes: snap.data!)
+          : const SizedBox.expand(),
+    );
+  }
+}
+
+Widget _cell(PickerGif g) => _preview == 'player'
+    ? _PlayerCell(g)
+    : GifGridCell(gif: g, animate: !_still, onTap: () {});
 
 void main() => runApp(const _App());
 
@@ -78,7 +122,7 @@ class _StressState extends State<_Stress> {
           final p = q.isEmpty
               ? await _api.trending(page: page)
               : await _api.search(q, page: page);
-          setState(() => _gifs.addAll(p.gifs));
+          setState(() => _gifs.addAll(p.gifs.map(_variant)));
         } catch (e) {
           _log('load failed: $e');
           await Future<void>.delayed(const Duration(seconds: 5));
@@ -127,20 +171,12 @@ class _StressState extends State<_Stress> {
                           crossAxisSpacing: 4,
                         ),
                     itemCount: _gifs.length,
-                    itemBuilder: (context, i) => GifGridCell(
-                      gif: _gifs[i],
-                      animate: !_still,
-                      onTap: () {},
-                    ),
+                    itemBuilder: (context, i) => _cell(_gifs[i]),
                   )
                 : GifGrid(
               controller: _scroll,
               itemCount: _gifs.length,
-              itemBuilder: (context, i) => GifGridCell(
-                gif: _gifs[i],
-                animate: !_still,
-                onTap: () {},
-              ),
+              itemBuilder: (context, i) => _cell(_gifs[i]),
             ),
           ),
         ),
