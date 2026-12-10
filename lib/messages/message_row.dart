@@ -104,7 +104,7 @@ bool sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 
 /// Phones and tablets: long press opens the actions sheet and text isn't
-/// selectable (Copy text is in the sheet instead).
+/// selectable (Copy text and Select text are in the sheet instead).
 bool get touchFirst =>
     defaultTargetPlatform == TargetPlatform.android ||
     defaultTargetPlatform == TargetPlatform.iOS;
