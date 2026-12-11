@@ -24,6 +24,7 @@ import '../shortcuts/shortcut_bindings.dart';
 import '../shortcuts/shortcuts_help.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/new_chat_dialog.dart';
+import '../widgets/edge_swipe_back.dart';
 import '../widgets/fold.dart';
 import '../widgets/side_panel.dart';
 import 'member_panel.dart';
@@ -1211,28 +1212,44 @@ class _HomePageState extends State<HomePage> {
         }
         setState(() => _roomId = null);
       },
-      child: Scaffold(
-        key: _scaffoldKey,
-        endDrawerEnableOpenDragGesture: false,
-        endDrawer: Drawer(
-          width: 260,
-          child: MemberPanel(room: room, onOpenRoom: _openRoomById),
+      child: ValueListenableBuilder<bool>(
+        valueListenable: EdgeSwipeBackPrefs.enabled,
+        builder: (context, edgeSwipe, child) => EdgeSwipeBack(
+          // iPhone has no system back gesture: swiping in from either
+          // screen edge returns to the room list, like Android's.
+          enabled: EdgeSwipeBackPrefs.supported && edgeSwipe,
+          behind: Scaffold(body: _roomList()),
+          canStart: () {
+            final scaffold = _scaffoldKey.currentState;
+            return scaffold == null ||
+                !(scaffold.isDrawerOpen || scaffold.isEndDrawerOpen);
+          },
+          onBack: () => setState(() => _roomId = null),
+          child: child!,
         ),
-        body: _withRoomShortcutTarget(
-          RoomView(
-            key: ValueKey(room.id),
-            room: room,
-            keys: _roomKeys,
-            onLeft: _closeRoom,
-            onOpenRoom: _openRoomById,
-            onSearch: () => _openSearch(room: room),
-            jumpTo: _jumpFor(room),
-            leading: IconButton(
-              tooltip: 'Back to rooms',
-              icon: const Icon(Icons.arrow_back),
-              onPressed: () => setState(() => _roomId = null),
+        child: Scaffold(
+          key: _scaffoldKey,
+          endDrawerEnableOpenDragGesture: false,
+          endDrawer: Drawer(
+            width: 260,
+            child: MemberPanel(room: room, onOpenRoom: _openRoomById),
+          ),
+          body: _withRoomShortcutTarget(
+            RoomView(
+              key: ValueKey(room.id),
+              room: room,
+              keys: _roomKeys,
+              onLeft: _closeRoom,
+              onOpenRoom: _openRoomById,
+              onSearch: () => _openSearch(room: room),
+              jumpTo: _jumpFor(room),
+              leading: IconButton(
+                tooltip: 'Back to rooms',
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => setState(() => _roomId = null),
+              ),
+              onToggleMembers: () => _scaffoldKey.currentState?.openEndDrawer(),
             ),
-            onToggleMembers: () => _scaffoldKey.currentState?.openEndDrawer(),
           ),
         ),
       ),
