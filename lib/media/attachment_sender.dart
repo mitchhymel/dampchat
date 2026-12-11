@@ -90,6 +90,9 @@ Future<void> sendAttachments(
         onShown: () => shown = true,
       );
       pendingCaption = null;
+    } on UploadCancelled {
+      // The caption moves on to the next file, or goes as text.
+      continue;
     } catch (e, s) {
       if (shown) {
         // The caption went with this file and stays with it to retry.
@@ -167,8 +170,16 @@ Future<void> sendAttachmentBytes(
       () => room.sendFileEvent(file, txid: id, extraContent: extraContent),
     );
   } catch (e) {
+    if (UploadProgress.takeCancelled(id)) {
+      await _takeOut(room, id);
+      throw const UploadCancelled();
+    }
     SendFailures.failed(id, e, client: room.client);
     rethrow;
+  }
+  if (UploadProgress.takeCancelled(id) && eventId == null) {
+    await _takeOut(room, id);
+    throw const UploadCancelled();
   }
   if (eventId == null) {
     // Uploaded, but the message itself wasn't accepted; the SDK doesn't
@@ -177,6 +188,21 @@ Future<void> sendAttachmentBytes(
     throw Exception('The message was not sent');
   }
   SendFailures.sent(id);
+}
+
+/// Removes the cancelled upload [txid]'s message from the timeline and
+/// forgets its file.
+Future<void> _takeOut(Room room, String txid) async {
+  try {
+    final event = await room.client.database.getEventById(txid, room);
+    if (event != null && !event.status.isSent) {
+      await SendFailures.delete(event);
+      return;
+    }
+  } catch (e, s) {
+    Logs().w('Could not remove the cancelled upload', e, s);
+  }
+  SendFailures.sent(txid);
 }
 
 /// Sends an image from the keyboard or clipboard, telling the user if it
@@ -200,7 +226,7 @@ Future<void> sendInsertedImage(
     );
   } catch (e, s) {
     // A failure in the timeline shows its reason, Retry and Delete there.
-    if (shown) return;
+    if (shown || e is UploadCancelled) return;
     Logs().w('Sending $name failed', e, s);
     messenger.showSnackBar(
       SnackBar(

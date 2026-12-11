@@ -124,6 +124,7 @@ class UploadProgressBar extends StatelessWidget {
   });
 
   String _label(UploadState s) {
+    if (s.cancelling) return 'Cancelling…';
     if (!s.started) {
       return switch (event.fileSendingStatus) {
         FileSendingStatus.encrypting => 'Encrypting…',
@@ -157,8 +158,33 @@ class UploadProgressBar extends StatelessWidget {
                   backgroundColor: c.input,
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(_label(s), style: TextStyle(color: c.muted, fontSize: 12)),
+              const SizedBox(height: 2),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _label(s),
+                      style: TextStyle(color: c.muted, fontSize: 12),
+                    ),
+                  ),
+                  // Too late once the file is up: only the message is left.
+                  if (!s.cancelling && !s.uploaded)
+                    TextButton.icon(
+                      key: const ValueKey('cancel-upload'),
+                      onPressed: () => UploadProgress.cancel(event.eventId),
+                      icon: const Icon(Icons.close, size: 16),
+                      label: const Text('Cancel'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: c.muted,
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        minimumSize: const Size(0, 28),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        textStyle: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                ],
+              ),
             ],
           ),
         ),

@@ -24,9 +24,10 @@ class PastedGifLink extends PastedImage {
 }
 
 /// Reads images from the system clipboard. Flutter's own clipboard only
-/// does text, so this talks to a small channel in the iOS and Windows
-/// runners (`dampchat/clipboard`), which prefer GIF data so animations
-/// survive. Android doesn't need it: keyboards insert GIFs directly.
+/// does text, so this talks to a small channel in the iOS, Windows and
+/// Linux runners (`dampchat/clipboard`), which prefer GIF data so
+/// animations survive (Linux gives PNG only). Android doesn't need it:
+/// keyboards insert GIFs directly, and copied images paste as files.
 class ClipboardImages {
   ClipboardImages._();
 
@@ -35,7 +36,8 @@ class ClipboardImages {
   static bool get supported =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.iOS ||
-          defaultTargetPlatform == TargetPlatform.windows);
+          defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.linux);
 
   /// Whether the clipboard holds an image. Doesn't read it, so iOS doesn't
   /// ask the user for permission.

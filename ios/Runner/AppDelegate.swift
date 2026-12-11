@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import UniformTypeIdentifiers
 import UserNotifications
 // For setPluginRegistrantCallback: notification buttons run Dart in their own isolate.
 import flutter_local_notifications
@@ -74,6 +75,9 @@ import flutter_local_notifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatClipboard") {
       ClipboardChannel.register(messenger: registrar.messenger())
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatDrop") {
+      DropChannel.register(messenger: registrar.messenger())
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatPush") {
       PushChannel.register(messenger: registrar.messenger())
     }
@@ -86,7 +90,8 @@ import flutter_local_notifications
 /// dampchat/clipboard: reads images from the pasteboard, GIF data first so
 /// GIFs copied from a keyboard (Gboard, the iOS GIF search) stay animated,
 /// and copies images to it ("Copy image"). Flutter's own clipboard API only
-/// does text.
+/// does text. hasFiles / readFiles: files copied in the Files app (or
+/// several photos at once) paste into the composer as attachments.
 enum ClipboardChannel {
   private static var channel: FlutterMethodChannel?
 
@@ -113,6 +118,17 @@ enum ClipboardChannel {
           out["hasText"] = pasteboard.hasStrings
         }
         result(out.isEmpty ? nil : out)
+      case "hasFiles":
+        // Types only, so iOS doesn't show its paste prompt.
+        result(PastedFiles.fileItems(types: pasteboard.types(forItemSet: nil) ?? []) != nil)
+      case "readFiles":
+        guard let indexes = PastedFiles.fileItems(types: pasteboard.types(forItemSet: nil) ?? []) else {
+          result([String]())
+          return
+        }
+        let providers = pasteboard.itemProviders
+        let picked = indexes.compactMap { $0 < providers.count ? providers[$0] : nil }
+        PastedFiles.copy(providers: picked, folder: "pasted") { paths in result(paths) }
       case "writeImage":
         // PNG for everyone, plus the GIF itself so apps that take GIFs
         // (Messages, Discord) paste it animated.
@@ -133,6 +149,170 @@ enum ClipboardChannel {
       }
     }
     self.channel = channel
+  }
+}
+
+/// Turns pasteboard and drag items into files Dart can read.
+enum PastedFiles {
+  private static func isText(_ id: String) -> Bool {
+    guard let type = UTType(id) else { return false }
+    return type.conforms(to: .text) || type.conforms(to: .url)
+  }
+
+  /// The best type to load an item as: its first that is file data rather
+  /// than text, a link, or a private type of the app it came from.
+  static func fileType(_ ids: [String]) -> String? {
+    if ids.contains(where: isText) { return nil }
+    return ids.first { id in
+      guard let type = UTType(id), !type.isDynamic else { return false }
+      return type.conforms(to: .data) || type.conforms(to: .content)
+    }
+  }
+
+  /// Indexes of the pasteboard items to paste as files, or nil to leave
+  /// the paste to text or the single-image path (which keeps GIFs
+  /// animated). Items that come with text (Notes, Office) count as text.
+  static func fileItems(types: [[String]]) -> [Int]? {
+    let files = types.indices.filter { fileType(types[$0]) != nil }
+    if files.isEmpty { return nil }
+    if files.count == 1 {
+      let ids = types[files[0]]
+      let isImage = ids.contains { UTType($0)?.conforms(to: .image) ?? false }
+      if isImage { return nil }
+    }
+    return files
+  }
+
+  /// Copies each item's file into tmp/[folder] (a provider's own copy is
+  /// deleted once its callback returns), answering on the main thread with
+  /// the paths, in order, of those that loaded.
+  static func copy(
+    providers: [NSItemProvider],
+    folder: String,
+    completion: @escaping ([String]) -> Void
+  ) {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(folder, isDirectory: true)
+    // Files waiting in the composer are read when sent: only clear old ones.
+    if let old = try? fm.contentsOfDirectory(
+      at: root, includingPropertiesForKeys: [.contentModificationDateKey]) {
+      let dayAgo = Date().addingTimeInterval(-24 * 60 * 60)
+      for url in old {
+        let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
+          .contentModificationDate ?? .distantPast
+        if date < dayAgo { try? fm.removeItem(at: url) }
+      }
+    }
+    var paths = [String?](repeating: nil, count: providers.count)
+    let group = DispatchGroup()
+    let lock = NSLock()
+    let stamp = Int(Date().timeIntervalSince1970 * 1000)
+    for (index, provider) in providers.enumerated() {
+      guard let typeId = fileType(provider.registeredTypeIdentifiers) else { continue }
+      group.enter()
+      provider.loadFileRepresentation(forTypeIdentifier: typeId) { url, error in
+        defer { group.leave() }
+        guard let url = url else {
+          NSLog("dampchat: couldn't load a pasted or dropped item: \(String(describing: error))")
+          return
+        }
+        var name = provider.suggestedName ?? url.lastPathComponent
+        if name.isEmpty { name = "file-\(stamp)-\(index)" }
+        if (name as NSString).pathExtension.isEmpty,
+           let ext = UTType(typeId)?.preferredFilenameExtension {
+          name += ".\(ext)"
+        }
+        name = name.replacingOccurrences(of: "/", with: "-")
+        let dir = root.appendingPathComponent("\(stamp)-\(index)", isDirectory: true)
+        let target = dir.appendingPathComponent(name)
+        do {
+          try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+          try fm.copyItem(at: url, to: target)
+          lock.lock()
+          paths[index] = target.path
+          lock.unlock()
+        } catch {
+          NSLog("dampchat: couldn't copy \(name): \(error)")
+        }
+      }
+    }
+    group.notify(queue: .main) { completion(paths.compactMap { $0 }) }
+  }
+}
+
+/// dampchat/drop: files dragged in from another app (Files, Photos, Safari;
+/// iPad split view and iPhone both) and dropped on a room or thread. Dart
+/// says with "setEnabled" whether a drop target is showing; this sends back
+/// "over" (x, y in the view's points, which are Flutter's logical pixels),
+/// "exit", and "drop" (x, y, paths) once the files are copied.
+enum DropChannel {
+  private static var channel: FlutterMethodChannel?
+  private static let delegate = DropDelegate()
+  private static weak var view: UIView?
+  static var enabled = false
+
+  static func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "dampchat/drop", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "setEnabled":
+        enabled = call.arguments as? Bool ?? false
+        if enabled { attach() }
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    self.channel = channel
+  }
+
+  /// Adds the drop interaction to the Flutter view, once.
+  private static func attach() {
+    if view != nil { return }
+    let root = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .flatMap { $0.windows }
+      .first { $0.rootViewController is FlutterViewController }?
+      .rootViewController
+    guard let target = root?.view else { return }
+    target.addInteraction(UIDropInteraction(delegate: delegate))
+    view = target
+  }
+
+  static func send(_ method: String, _ args: Any?) {
+    channel?.invokeMethod(method, arguments: args)
+  }
+
+  final class DropDelegate: NSObject, UIDropInteractionDelegate {
+    func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
+      DropChannel.enabled && session.localDragSession == nil && session.items.contains {
+        PastedFiles.fileType($0.itemProvider.registeredTypeIdentifiers) != nil
+      }
+    }
+
+    func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: UIDropSession) -> UIDropProposal {
+      guard let view = interaction.view else { return UIDropProposal(operation: .cancel) }
+      let p = session.location(in: view)
+      DropChannel.send("over", ["x": Double(p.x), "y": Double(p.y)])
+      return UIDropProposal(operation: .copy)
+    }
+
+    func dropInteraction(_ interaction: UIDropInteraction, sessionDidExit session: UIDropSession) {
+      DropChannel.send("exit", nil)
+    }
+
+    func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnd session: UIDropSession) {
+      DropChannel.send("exit", nil)
+    }
+
+    func dropInteraction(_ interaction: UIDropInteraction, performDrop session: UIDropSession) {
+      guard let view = interaction.view else { return }
+      let p = session.location(in: view)
+      let providers = session.items.map { $0.itemProvider }
+      PastedFiles.copy(providers: providers, folder: "dropped") { paths in
+        DropChannel.send("drop", ["x": Double(p.x), "y": Double(p.y), "paths": paths])
+      }
+    }
   }
 }
 
