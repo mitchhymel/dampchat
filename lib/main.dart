@@ -5,6 +5,7 @@ import 'package:matrix/matrix.dart';
 
 import 'app.dart';
 import 'desktop/close_to_tray.dart';
+import 'desktop/desktop_prefs_store.dart';
 import 'diagnostics/app_log.dart';
 import 'matrix/client_setup.dart';
 import 'notifications/notification_service.dart';
@@ -20,6 +21,9 @@ Future<void> main(List<String> args) => AppLog.runGuarded(() => _main(args));
 
 Future<void> _main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Windows/Linux: one settings store for both shared_preferences APIs, so
+  // saving one setting can't wipe another (lib/desktop/desktop_prefs_store.dart).
+  DesktopPrefsFile.register();
 
   // Android starts the app headless with this flag to deliver a UnifiedPush
   // message while dampchat is closed: fetch, decrypt and notify, no UI.
