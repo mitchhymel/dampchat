@@ -160,15 +160,18 @@ rooms.
   them too, even without picking from the list. Tap a mention pill in a
   message to open that person's profile card.
 - **Media**: send photos, videos and files from the attach button, by
-  dragging files onto a room or thread (Windows, web, Android), or by
-  pasting them (an image, or files copied in Explorer on Windows; any file
-  or screenshot on web). Like Discord, attached files wait above the
+  dragging files onto a room or thread (Windows, Linux, web, Android, and
+  iPad or iPhone from Files, Photos or another app), or by pasting them (an
+  image or screenshot, or files copied in Explorer, a Linux file manager,
+  the iOS Files app or an Android file manager or keyboard clipboard; any
+  file or screenshot on web). Like Discord, attached files wait above the
   composer as thumbnails (image, video first frame, or file name and size)
   with an X to remove each and a + to add more; the composer works as
   usual (formatting, mentions, emoji), and Send sends the files with your
   text as the first file's caption. In Cards style a caption shows in a
   card above its media.
-  Attachments show an upload progress bar while they're sent. Images, GIFs and videos show inline, with a zoomable image
+  Attachments show an upload progress bar while they're sent, with
+  **Cancel** to stop the upload and take the message out. Images, GIFs and videos show inline, with a zoomable image
   viewer (click or tap the black around the image to close it) and a video
   player. GIF links show as GIFs, with tap to play or
   pause.
@@ -608,8 +611,6 @@ user decides whether to copy or save it and who to send it to.
   yet, so on it dampchat uses its normal wide layout (full screen, no
   letterbox when built with the iOS 27.1 SDK) without splitting at the
   fold.
-- Pasting copied files (not images) on iOS, Android and Linux, and dropping
-  files on iOS. Uploads can't be cancelled yet.
 
 ## Layout
 

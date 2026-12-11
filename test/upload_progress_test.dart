@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dampchat/media/upload_progress.dart';
@@ -74,4 +76,91 @@ void main() {
     });
     expect(calls, 2);
   });
+
+  group('cancel', () {
+    test(
+      'aborts the upload in flight and answers with a Matrix error',
+      () async {
+        final started = Completer<void>();
+        var aborted = false;
+        final client = ProgressHttpClient(
+          _HangingClient(
+            onStart: started.complete,
+            onAbort: () => aborted = true,
+          ),
+        );
+        await UploadProgress.track('c1', () async {
+          final pending = client.send(
+            http.Request('POST', uploadUrl)..bodyBytes = Uint8List(1000),
+          );
+          await started.future;
+          UploadProgress.cancel('c1');
+          expect(UploadProgress.of('c1')!.value.cancelling, isTrue);
+          final response = await pending;
+          expect(response.statusCode, 400);
+          final json = jsonDecode(await response.stream.bytesToString());
+          expect(json['errcode'], cancelledUploadErrcode);
+        });
+        expect(aborted, isTrue);
+        expect(UploadProgress.takeCancelled('c1'), isTrue);
+        expect(UploadProgress.takeCancelled('c1'), isFalse);
+      },
+    );
+
+    test(
+      'refuses later uploads (retries, thumbnail) without sending them',
+      () async {
+        var calls = 0;
+        final client = ProgressHttpClient(
+          MockClient((request) async {
+            calls++;
+            return http.Response('{}', 200);
+          }),
+        );
+        await UploadProgress.track('c2', () async {
+          UploadProgress.cancel('c2');
+          final response = await client.send(
+            http.Request('POST', uploadUrl)..bodyBytes = Uint8List(10),
+          );
+          expect(response.statusCode, 400);
+        });
+        expect(calls, 0);
+        expect(UploadProgress.takeCancelled('c2'), isTrue);
+      },
+    );
+
+    test('does nothing once the file is up', () async {
+      final client = ProgressHttpClient(
+        MockClient((request) async => http.Response('{}', 200)),
+      );
+      await UploadProgress.track('c3', () async {
+        await client.send(
+          http.Request('POST', uploadUrl)..bodyBytes = Uint8List(10),
+        );
+        expect(UploadProgress.of('c3')!.value.uploaded, isTrue);
+        UploadProgress.cancel('c3');
+        expect(UploadProgress.of('c3')!.value.cancelling, isFalse);
+      });
+      expect(UploadProgress.takeCancelled('c3'), isFalse);
+    });
+  });
+}
+
+/// Starts reading the upload, then waits until the request is aborted.
+class _HangingClient extends http.BaseClient {
+  final void Function() onStart;
+  final void Function() onAbort;
+
+  _HangingClient({required this.onStart, required this.onAbort});
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final trigger = request is http.Abortable ? request.abortTrigger : null;
+    request.finalize().listen((_) {});
+    onStart();
+    if (trigger == null) throw StateError('Not abortable');
+    await trigger;
+    onAbort();
+    throw http.RequestAbortedException(request.url);
+  }
 }

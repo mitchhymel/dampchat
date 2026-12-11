@@ -12,8 +12,9 @@ Future<http.StreamedResponse> sendWithProgress(
   http.Client inner,
   http.BaseRequest request,
   Uint8List body,
-  void Function(int sent) onProgress,
-) {
+  void Function(int sent) onProgress, {
+  Future<void>? abortTrigger,
+}) {
   final completer = Completer<http.StreamedResponse>();
   final xhr = web.XMLHttpRequest()
     ..open(request.method, request.url.toString())
@@ -53,6 +54,9 @@ Future<http.StreamedResponse> sendWithProgress(
     ..addEventListener('error', fail.toJS)
     ..addEventListener('abort', fail.toJS)
     ..send(body.toJS);
+  abortTrigger?.whenComplete(() {
+    if (!completer.isCompleted) xhr.abort();
+  });
   return completer.future;
 }
 

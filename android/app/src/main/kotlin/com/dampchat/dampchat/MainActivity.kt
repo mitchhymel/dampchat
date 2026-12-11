@@ -10,6 +10,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -43,12 +45,99 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
+    /**
+     * Whether the clipboard holds something other than text (a copied file
+     * or image). Reads only the description, so Android doesn't show its
+     * "pasted from your clipboard" notice.
+     */
+    private fun clipboardHasFiles(): Boolean {
+        val description = getSystemService(ClipboardManager::class.java)
+            .primaryClipDescription ?: return false
+        for (i in 0 until description.mimeTypeCount) {
+            val type = description.getMimeType(i)
+            if (!type.startsWith("text/") &&
+                type != ClipDescription.MIMETYPE_TEXT_INTENT
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * Copies each content URI on the clipboard into cache/pasted so Dart
+     * can read it as a file, answering with the paths. Runs off the main
+     * thread: a file can be large or come from the network.
+     */
+    private fun readClipboardFiles(result: MethodChannel.Result) {
+        val clip = getSystemService(ClipboardManager::class.java).primaryClip
+        if (clip == null) {
+            result.success(emptyList<String>())
+            return
+        }
+        val uris = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+        val clipType = if (clip.description.mimeTypeCount > 0) {
+            clip.description.getMimeType(0)
+        } else {
+            null
+        }
+        Thread {
+            val dir = File(cacheDir, "pasted")
+            // Pastes waiting in the composer read their copies when sent,
+            // so only clear out old ones.
+            val dayAgo = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+            dir.listFiles()?.forEach { if (it.lastModified() < dayAgo) it.deleteRecursively() }
+            val paths = mutableListOf<String>()
+            for ((index, uri) in uris.withIndex()) {
+                try {
+                    val name = displayName(uri, clipType, index)
+                    val target = File(File(dir, "${System.nanoTime()}-$index"), name)
+                    target.parentFile?.mkdirs()
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        target.outputStream().use { input.copyTo(it) }
+                    } ?: continue
+                    paths.add(target.path)
+                } catch (e: Exception) {
+                    android.util.Log.w("dampchat", "Could not read pasted $uri", e)
+                }
+            }
+            runOnUiThread { result.success(paths) }
+        }.start()
+    }
+
+    /** The file name of [uri], or one made up from its type. */
+    private fun displayName(uri: Uri, clipType: String?, index: Int): String {
+        try {
+            contentResolver.query(
+                uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val name = cursor.getString(0)
+                    if (!name.isNullOrBlank()) return File(name).name
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.v("dampchat", "No name for pasted $uri", e)
+        }
+        uri.lastPathSegment?.let { last ->
+            val name = File(last).name
+            if (name.contains('.')) return name
+        }
+        val type = contentResolver.getType(uri) ?: clipType
+        val ext = type?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
+        val stem = if (type?.startsWith("image/") == true) "image" else "file"
+        val stamp = System.currentTimeMillis()
+        return if (ext == null) "$stem-$stamp-$index" else "$stem-$stamp-$index.$ext"
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // dampchat/clipboard: "Copy image". Images go on the clipboard as a
         // content URI to a file in cache/clipboard (see clipboard_paths.xml), so
-        // apps paste the original file and GIFs stay animated. Reading
-        // images isn't needed here: keyboards insert GIFs directly.
+        // apps paste the original file and GIFs stay animated.
+        // hasFiles / readFiles: files and images copied as content URIs (a
+        // file manager's Copy, Gboard's clipboard, Photos), pasted into the
+        // composer as attachments. Keyboards insert GIFs directly.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dampchat/clipboard")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -68,6 +157,8 @@ class MainActivity : FlutterActivity() {
                     } catch (e: Exception) {
                         result.error("copy_failed", e.message, null)
                     }
+                    "hasFiles" -> result.success(clipboardHasFiles())
+                    "readFiles" -> readClipboardFiles(result)
                     else -> result.notImplemented()
                 }
             }

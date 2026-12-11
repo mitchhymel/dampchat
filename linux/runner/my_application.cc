@@ -186,11 +186,156 @@ static FlMethodResponse* write_clipboard_image(FlValue* args) {
   return FL_METHOD_RESPONSE(fl_method_success_response_new(result));
 }
 
+// Answers [method_call] with [value] (taking ownership of it).
+static void respond_value(FlMethodCall* method_call, FlValue* value) {
+  g_autoptr(FlValue) result = value;
+  g_autoptr(FlMethodResponse) response =
+      FL_METHOD_RESPONSE(fl_method_success_response_new(result));
+  fl_method_call_respond(method_call, response, nullptr);
+}
+
+// Whether a list of targets holds copied files: a file manager's Copy
+// (text/uri-list, or Nautilus's x-special/gnome-copied-files).
+static gboolean targets_include_files(GdkAtom* targets, gint n) {
+  if (targets == nullptr) return FALSE;
+  if (gtk_targets_include_uri(targets, n)) return TRUE;
+  GdkAtom gnome = gdk_atom_intern_static_string("x-special/gnome-copied-files");
+  for (gint i = 0; i < n; i++) {
+    if (targets[i] == gnome) return TRUE;
+  }
+  return FALSE;
+}
+
+// dampchat/clipboard "hasFiles" / "hasImage": checks the targets the
+// clipboard offers without fetching any data. user_data is the method call
+// (a reference); the method's name says which check.
+static void has_targets_cb(GtkClipboard* clipboard, GdkAtom* targets,
+                           gint n, gpointer user_data) {
+  g_autoptr(FlMethodCall) method_call = FL_METHOD_CALL(user_data);
+  const gchar* name = fl_method_call_get_name(method_call);
+  gboolean has = FALSE;
+  if (targets != nullptr) {
+    has = strcmp(name, "hasFiles") == 0
+              ? targets_include_files(targets, n)
+              : gtk_targets_include_image(targets, n, FALSE);
+  }
+  respond_value(method_call, fl_value_new_bool(has));
+}
+
+// Adds the local path of each file:// URI in [uris] to [list].
+static void add_file_paths(FlValue* list, gchar** uris) {
+  for (gchar** uri = uris; uri != nullptr && *uri != nullptr; uri++) {
+    if (**uri == '\0') continue;
+    g_autofree gchar* path = g_filename_from_uri(*uri, nullptr, nullptr);
+    if (path != nullptr) fl_value_append_take(list, fl_value_new_string(path));
+  }
+}
+
+// Nautilus's own format: "copy" or "cut", then one URI per line.
+static void gnome_files_cb(GtkClipboard* clipboard,
+                           GtkSelectionData* data, gpointer user_data) {
+  g_autoptr(FlMethodCall) method_call = FL_METHOD_CALL(user_data);
+  FlValue* list = fl_value_new_list();
+  gint length = 0;
+  const guchar* bytes =
+      data == nullptr ? nullptr : gtk_selection_data_get_data_with_length(data, &length);
+  if (bytes != nullptr && length > 0) {
+    g_autofree gchar* text =
+        g_strndup(reinterpret_cast<const gchar*>(bytes), length);
+    g_auto(GStrv) lines = g_strsplit(text, "\n", -1);
+    // The first line is the action.
+    if (lines[0] != nullptr) add_file_paths(list, lines + 1);
+  }
+  respond_value(method_call, list);
+}
+
+// dampchat/clipboard "readFiles": the local paths of copied files.
+static void read_uris_cb(GtkClipboard* clipboard, gchar** uris,
+                         gpointer user_data) {
+  FlMethodCall* method_call = FL_METHOD_CALL(user_data);
+  if (uris == nullptr) {
+    // No text/uri-list: try Nautilus's format (passes the reference on).
+    gtk_clipboard_request_contents(
+        clipboard,
+        gdk_atom_intern_static_string("x-special/gnome-copied-files"),
+        gnome_files_cb, method_call);
+    return;
+  }
+  FlValue* list = fl_value_new_list();
+  add_file_paths(list, uris);
+  respond_value(method_call, list);
+  g_object_unref(method_call);
+}
+
+// What "readImage" found out about the text before asking for the image.
+typedef struct {
+  FlMethodCall* method_call;
+  gboolean has_text;
+} ReadImageRequest;
+
+static void read_image_cb(GtkClipboard* clipboard, GdkPixbuf* pixbuf,
+                          gpointer user_data) {
+  ReadImageRequest* request = static_cast<ReadImageRequest*>(user_data);
+  g_autoptr(FlMethodCall) method_call = request->method_call;
+  gboolean has_text = request->has_text;
+  g_free(request);
+  gchar* buffer = nullptr;
+  gsize size = 0;
+  if (pixbuf == nullptr ||
+      !gdk_pixbuf_save_to_buffer(pixbuf, &buffer, &size, "png", nullptr,
+                                 nullptr)) {
+    respond_value(method_call, fl_value_new_null());
+    return;
+  }
+  FlValue* map = fl_value_new_map();
+  fl_value_set_string_take(
+      map, "png",
+      fl_value_new_uint8_list(reinterpret_cast<const uint8_t*>(buffer), size));
+  fl_value_set_string_take(map, "hasText", fl_value_new_bool(has_text));
+  g_free(buffer);
+  respond_value(method_call, map);
+}
+
+// dampchat/clipboard "readImage": the clipboard's picture as PNG (a
+// screenshot, an image copied from a browser), and whether text came with
+// it (Office and web pages add pictures of copied text).
+static void read_image_targets_cb(GtkClipboard* clipboard, GdkAtom* targets,
+                                  gint n, gpointer user_data) {
+  FlMethodCall* method_call = FL_METHOD_CALL(user_data);
+  if (targets == nullptr || !gtk_targets_include_image(targets, n, FALSE)) {
+    respond_value(method_call, fl_value_new_null());
+    g_object_unref(method_call);
+    return;
+  }
+  ReadImageRequest* request = g_new0(ReadImageRequest, 1);
+  request->method_call = method_call;
+  request->has_text = gtk_targets_include_text(targets, n);
+  gtk_clipboard_request_image(clipboard, read_image_cb, request);
+}
+
 static void clipboard_method_cb(FlMethodChannel* channel,
                                 FlMethodCall* method_call,
                                 gpointer user_data) {
+  const gchar* name = fl_method_call_get_name(method_call);
+  GtkClipboard* clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+  // These answer later, from GTK's callbacks, which hold a reference.
+  if (strcmp(name, "hasFiles") == 0 || strcmp(name, "hasImage") == 0) {
+    gtk_clipboard_request_targets(clipboard, has_targets_cb,
+                                  g_object_ref(method_call));
+    return;
+  }
+  if (strcmp(name, "readFiles") == 0) {
+    gtk_clipboard_request_uris(clipboard, read_uris_cb,
+                               g_object_ref(method_call));
+    return;
+  }
+  if (strcmp(name, "readImage") == 0) {
+    gtk_clipboard_request_targets(clipboard, read_image_targets_cb,
+                                  g_object_ref(method_call));
+    return;
+  }
   g_autoptr(FlMethodResponse) response = nullptr;
-  if (strcmp(fl_method_call_get_name(method_call), "writeImage") == 0) {
+  if (strcmp(name, "writeImage") == 0) {
     response = write_clipboard_image(fl_method_call_get_args(method_call));
   } else {
     response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
