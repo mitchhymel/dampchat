@@ -30,7 +30,6 @@ import '../messages/unread_divider.dart';
 import '../notifications/notification_actions.dart';
 import '../rooms/room_background.dart';
 import '../rooms/room_settings_page.dart';
-import '../settings/appearance_settings.dart';
 import '../settings/notification_settings.dart';
 import '../settings/privacy_settings.dart';
 import '../theme/dampchat_theme.dart';
@@ -1317,26 +1316,6 @@ class _RoomHeader extends StatelessWidget {
                             label: membersShown ? 'Hide members' : 'Members',
                             onTap: onToggleMembers!,
                           ),
-                        AppearancePrefs.messageListStyle.value ==
-                                MessageListStyle.cards
-                            ? _menuItem(
-                                context,
-                                icon: Icons.view_agenda_outlined,
-                                label: 'Show flat messages',
-                                onTap: () =>
-                                    AppearancePrefs.setMessageListStyle(
-                                      MessageListStyle.flat,
-                                    ),
-                              )
-                            : _menuItem(
-                                context,
-                                icon: Icons.chat_bubble_outline,
-                                label: 'Show messages as cards',
-                                onTap: () =>
-                                    AppearancePrefs.setMessageListStyle(
-                                      MessageListStyle.cards,
-                                    ),
-                              ),
                         if (!room.encrypted &&
                             room.canChangeStateEvent(EventTypes.Encryption))
                           _menuItem(

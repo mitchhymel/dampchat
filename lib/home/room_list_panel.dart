@@ -238,9 +238,6 @@ class RoomListPanel extends StatelessWidget {
               spaceId: space?.id,
               onSelect: _selectSpace,
               subtitle: space == null ? null : '${rooms.length} rooms',
-              threadsShown: showThreads,
-              onToggleThreads: () =>
-                  AppearancePrefs.setShowSpaceThreads(!showThreads),
               onNewChat: onNewChat,
               onOpenRoom: onOpen,
               onSearch: onSearch,
@@ -260,11 +257,13 @@ class RoomListPanel extends StatelessWidget {
                 // or a thread arrives.
                 : ListenableBuilder(
                     listenable: Listenable.merge([
-                      AppearancePrefs.roomListDensity,
+                      AppearancePrefs.roomListSpacing,
                       threads,
                     ]),
                     builder: (context, _) {
-                      final density = AppearancePrefs.roomListDensity.value;
+                      final spacing = RoomListSpacing(
+                        AppearancePrefs.roomListSpacing.value,
+                      );
                       final entries = <Object>[
                         ...rooms,
                         if (space != null && showThreads)
@@ -285,7 +284,7 @@ class RoomListPanel extends StatelessWidget {
                             return ThreadTile(
                               key: ValueKey('thread:${entry.root.eventId}'),
                               thread: entry,
-                              compact: density == RoomListDensity.compact,
+                              spacing: spacing,
                               onTap: () => onOpenThread(entry.room, entry.root),
                             );
                           }
@@ -295,7 +294,7 @@ class RoomListPanel extends StatelessWidget {
                             room: room,
                             spaceTag: spaceTags[room.id],
                             alignForSpaces: spaceTags.isNotEmpty,
-                            compact: density == RoomListDensity.compact,
+                            spacing: spacing,
                             selected: room.id == selectedRoomId,
                             onTap: () => onOpen(room),
                             onLongPress: () => showRoomActionsSheet(
@@ -341,9 +340,6 @@ class RoomListPanel extends StatelessWidget {
               client: client,
               spaceId: space?.id,
               onSelect: _selectSpace,
-              threadsShown: showThreads,
-              onToggleThreads: () =>
-                  AppearancePrefs.setShowSpaceThreads(!showThreads),
               onNewChat: onNewChat,
               onOpenRoom: onOpen,
               onSearch: onSearch,
@@ -449,15 +445,15 @@ class RoomTile extends StatefulWidget {
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
-  /// The original tighter layout; otherwise rows get more padding
-  /// (Settings › Appearance).
-  final bool compact;
+  /// Row padding and sizes from the room list spacing setting
+  /// (Settings › Appearance); Comfortable when not given.
+  final RoomListSpacing? spacing;
 
   const RoomTile({
     required this.room,
     this.spaceTag,
     this.alignForSpaces = false,
-    this.compact = false,
+    this.spacing,
     required this.selected,
     required this.onTap,
     required this.onLongPress,
@@ -489,20 +485,18 @@ class _RoomTileState extends State<RoomTile> {
         ? c.selected
         : c.accent;
 
-    final compact = widget.compact;
+    final sp = widget.spacing ?? RoomListSpacing(RoomListSpacing.comfortable);
     final drafts = DraftStore.of(room.client);
     final previewStyle = TextStyle(
       color: unread ? c.text : c.muted,
-      fontSize: compact ? 13.5 : 14,
+      fontSize: sp.previewSize,
       fontStyle: room.lastEvent?.type == EventTypes.Encrypted
           ? FontStyle.italic
           : FontStyle.normal,
     );
 
     return Padding(
-      padding: compact
-          ? const EdgeInsets.symmetric(horizontal: 6, vertical: 1)
-          : const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      padding: sp.outer,
       child: Material(
         color: widget.selected
             ? c.selected
@@ -520,14 +514,12 @@ class _RoomTileState extends State<RoomTile> {
             onLongPress: widget.onLongPress,
             onHover: (h) => setState(() => _hover = h),
             child: Padding(
-              padding: compact
-                  ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8)
-                  : const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              padding: sp.inner,
               child: Row(
                 children: [
                   Builder(
                     builder: (context) {
-                      final full = compact ? 48.0 : 52.0;
+                      final full = sp.avatar;
                       final space = widget.spaceTag;
                       // With a space, the room's picture shrinks to the
                       // bottom-right and the space's peeks out behind it.
@@ -578,7 +570,7 @@ class _RoomTileState extends State<RoomTile> {
                       );
                     },
                   ),
-                  SizedBox(width: compact ? 12 : 16),
+                  SizedBox(width: sp.avatarGap),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -595,7 +587,7 @@ class _RoomTileState extends State<RoomTile> {
                                   fontWeight: unread
                                       ? FontWeight.w700
                                       : FontWeight.w600,
-                                  fontSize: compact ? 15.5 : 16,
+                                  fontSize: sp.nameSize,
                                 ),
                               ),
                             ),
@@ -617,7 +609,7 @@ class _RoomTileState extends State<RoomTile> {
                             ],
                           ],
                         ),
-                        SizedBox(height: compact ? 3 : 6),
+                        SizedBox(height: sp.lineGap),
                         Row(
                           children: [
                             Expanded(
@@ -664,7 +656,7 @@ class _RoomTileState extends State<RoomTile> {
                                               child: InlineMxcImage(
                                                 client: room.client,
                                                 mxc: Uri.parse(emote),
-                                                height: compact ? 18 : 20,
+                                                height: sp.emoteHeight,
                                                 alt: preview.emoteAlt ?? '',
                                               ),
                                             ),
