@@ -34,6 +34,7 @@ import '../settings/appearance_settings.dart';
 import '../settings/notification_settings.dart';
 import '../settings/privacy_settings.dart';
 import '../theme/dampchat_theme.dart';
+import '../widgets/motion.dart';
 import '../widgets/message_input.dart';
 import '../widgets/hover_ink.dart';
 import '../widgets/mxc_avatar.dart';
@@ -943,62 +944,66 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
                       onDeclined: widget.onLeft,
                     )
                   : timeline == null || scope == null
-                  ? const Center(child: CircularProgressIndicator())
-                  : Stack(
-                      children: [
-                        // The room's own background (or the default),
-                        // from account data: only this user sees it.
-                        Positioned.fill(child: RoomBackground(room: room)),
-                        MessageList(
-                          events: events,
-                          scope: scope,
-                          controller: _scroll,
-                          jumper: _jumper,
-                          highlightedId: _highlighted,
-                          firstUnreadId: firstUnread,
-                          receipts: receipts,
-                          top: Builder(
-                            builder: (context) {
-                              if (!timeline.canRequestHistory) {
-                                return _RoomStart(
-                                  room: room,
-                                  onOpenRoom: widget.onOpenRoom,
+                  ? const DelayedSpinner()
+                  // Messages fade in once loaded instead of popping in.
+                  : FadeSlideIn(
+                      duration: const Duration(milliseconds: 140),
+                      child: Stack(
+                        children: [
+                          // The room's own background (or the default),
+                          // from account data: only this user sees it.
+                          Positioned.fill(child: RoomBackground(room: room)),
+                          MessageList(
+                            events: events,
+                            scope: scope,
+                            controller: _scroll,
+                            jumper: _jumper,
+                            highlightedId: _highlighted,
+                            firstUnreadId: firstUnread,
+                            receipts: receipts,
+                            top: Builder(
+                              builder: (context) {
+                                if (!timeline.canRequestHistory) {
+                                  return _RoomStart(
+                                    room: room,
+                                    onOpenRoom: widget.onOpenRoom,
+                                  );
+                                }
+                                // The spinner is on screen, so the user has
+                                // reached the top (or the room is short).
+                                WidgetsBinding.instance.addPostFrameCallback(
+                                  (_) => _loadHistory(),
                                 );
-                              }
-                              // The spinner is on screen, so the user has
-                              // reached the top (or the room is short).
-                              WidgetsBinding.instance.addPostFrameCallback(
-                                (_) => _loadHistory(),
-                              );
-                              return const Padding(
-                                padding: EdgeInsets.all(16),
-                                child: Center(
-                                  child: CircularProgressIndicator(),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                        Positioned(
-                          top: 12,
-                          left: 0,
-                          right: 0,
-                          child: Center(
-                            child: JumpProgressPill(
-                              visible: _jumpLoading,
-                              onCancel: _cancelJump,
+                                return const Padding(
+                                  padding: EdgeInsets.all(16),
+                                  child: Center(
+                                    child: CircularProgressIndicator(),
+                                  ),
+                                );
+                              },
                             ),
                           ),
-                        ),
-                        Positioned(
-                          right: 16,
-                          bottom: 16,
-                          child: _JumpToLatestButton(
-                            visible: _showJumpToLatest || _isFragment,
-                            onPressed: _jumpToLatest,
+                          Positioned(
+                            top: 12,
+                            left: 0,
+                            right: 0,
+                            child: Center(
+                              child: JumpProgressPill(
+                                visible: _jumpLoading,
+                                onCancel: _cancelJump,
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
+                          Positioned(
+                            right: 16,
+                            bottom: 16,
+                            child: _JumpToLatestButton(
+                              visible: _showJumpToLatest || _isFragment,
+                              onPressed: _jumpToLatest,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
             ),
             if (room.membership != Membership.invite)

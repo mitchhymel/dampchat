@@ -544,6 +544,24 @@ final List<SettingEntry> settingEntries = [
     description: 'How much of the chat width each message card takes',
     keywords: ['cards', 'wide', 'narrow', 'percent', 'bubble', 'size'],
   ),
+  const SettingEntry(
+    id: 'appearance.reduce-motion',
+    section: 'appearance',
+    group: 'Motion',
+    title: 'Reduce motion',
+    description: 'Turn off sliding and fading animations',
+    keywords: [
+      'animation',
+      'animations',
+      'transitions',
+      'motion',
+      'accessibility',
+      'slide',
+      'fade',
+      'vestibular',
+      'speed',
+    ],
+  ),
 
   // ── Gestures ──
   const SettingEntry(

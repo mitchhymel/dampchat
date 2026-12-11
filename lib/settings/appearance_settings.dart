@@ -11,6 +11,7 @@ import '../theme/dampchat_theme.dart';
 import '../theme/theme_colors_page.dart';
 import '../theme/theme_prefs.dart';
 import 'setting_anchor.dart';
+import '../widgets/motion.dart';
 
 /// How much room each row of the room list gets.
 enum RoomListDensity {
@@ -390,6 +391,24 @@ class AppearanceSettings extends StatelessWidget {
               valueListenable: AppearancePrefs.messageListStyle,
               builder: (context, style, _) =>
                   _CardWidthSlider(enabled: style == MessageListStyle.cards),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _Heading('Motion'),
+          SettingAnchor(
+            id: 'appearance.reduce-motion',
+            child: ValueListenableBuilder<bool>(
+              valueListenable: MotionPrefs.reduceMotion,
+              builder: (context, on, _) => SwitchListTile(
+                value: on,
+                onChanged: MotionPrefs.setReduceMotion,
+                title: const Text('Reduce motion'),
+                subtitle: const Text(
+                  'Rooms, pictures, panels and new messages appear '
+                  'straight away instead of sliding or fading in. Also on '
+                  'when your device’s own reduce motion setting is.',
+                ),
+              ),
             ),
           ),
           Padding(

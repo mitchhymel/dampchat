@@ -12,6 +12,7 @@ import '../profile/profile_page.dart';
 import '../rooms/room_settings_page.dart';
 import '../settings/appearance_settings.dart';
 import '../theme/dampchat_theme.dart';
+import '../widgets/motion.dart';
 import '../widgets/hover_ink.dart';
 import '../widgets/mxc_avatar.dart';
 import 'reaction_preview.dart';
@@ -702,33 +703,59 @@ class _RoomTileState extends State<RoomTile> {
                               const SizedBox(width: 6),
                               Icon(Icons.star, size: 15, color: c.muted),
                             ],
-                            if (invite) ...[
-                              const SizedBox(width: 6),
-                              Icon(
-                                Icons.mail_outline,
-                                size: 17,
-                                color: c.accent,
-                              ),
-                            ] else if (count > 0) ...[
-                              const SizedBox(width: 6),
-                              CountBadge(
-                                count: count,
-                                color: badgeColor,
-                                textColor: badgeColor == c.accent
-                                    ? c.onAccent
-                                    : Colors.white,
-                              ),
-                            ] else if (unread) ...[
-                              const SizedBox(width: 6),
-                              Container(
-                                width: 9,
-                                height: 9,
-                                decoration: BoxDecoration(
-                                  color: muted ? c.muted : c.accent,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                            ],
+                            // Badges pop in and out as messages arrive
+                            // or get read, instead of blinking.
+                            AnimatedSwitcher(
+                              duration: Motion.of(context, Motion.quick),
+                              transitionBuilder: (child, animation) =>
+                                  ScaleTransition(
+                                    scale: animation,
+                                    child: FadeTransition(
+                                      opacity: animation,
+                                      child: child,
+                                    ),
+                                  ),
+                              child: invite
+                                  ? Padding(
+                                      key: const ValueKey('invite'),
+                                      padding: const EdgeInsets.only(left: 6),
+                                      child: Icon(
+                                        Icons.mail_outline,
+                                        size: 17,
+                                        color: c.accent,
+                                      ),
+                                    )
+                                  : count > 0
+                                  ? Padding(
+                                      // Same key as the count changes, so
+                                      // the number updates in place.
+                                      key: const ValueKey('count'),
+                                      padding: const EdgeInsets.only(left: 6),
+                                      child: CountBadge(
+                                        count: count,
+                                        color: badgeColor,
+                                        textColor: badgeColor == c.accent
+                                            ? c.onAccent
+                                            : Colors.white,
+                                      ),
+                                    )
+                                  : unread
+                                  ? Padding(
+                                      key: const ValueKey('dot'),
+                                      padding: const EdgeInsets.only(left: 6),
+                                      child: Container(
+                                        width: 9,
+                                        height: 9,
+                                        decoration: BoxDecoration(
+                                          color: muted ? c.muted : c.accent,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                    )
+                                  : const SizedBox.shrink(
+                                      key: ValueKey('none'),
+                                    ),
+                            ),
                           ],
                         ),
                       ],
