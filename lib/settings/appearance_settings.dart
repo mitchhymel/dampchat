@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
 
+import '../home/layout_prefs.dart';
 import '../rooms/room_background.dart';
 import '../shortcuts/key_labels.dart';
 import '../theme/dampchat_theme.dart';
@@ -450,6 +451,14 @@ class AppearanceSettings extends StatelessWidget {
             ),
           ),
           const MessageStylePreview(),
+          if (LayoutPrefs.showSetting) ...[
+            const SizedBox(height: 8),
+            _Heading('Layout'),
+            const SettingAnchor(
+              id: 'appearance.panels-width',
+              child: _PanelsWidthSlider(),
+            ),
+          ],
           const SizedBox(height: 8),
           _Heading('Motion'),
           SettingAnchor(
@@ -592,6 +601,100 @@ class _RoomListSpacingSlider extends StatelessWidget {
 
 /// Cards style: how much of the message list's width a card takes. The
 /// messages behind Settings follow the slider as it moves.
+/// How wide the window must be for side panels to open beside the chat,
+/// with this window's own width shown live so it's easy to pick a value
+/// just below it.
+class _PanelsWidthSlider extends StatelessWidget {
+  const _PanelsWidthSlider();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final window = MediaQuery.sizeOf(context).width;
+    return ValueListenableBuilder<double>(
+      valueListenable: LayoutPrefs.panelsMinWidth,
+      builder: (context, min, _) {
+        final label = '${min.round()} px';
+        final beside = window >= min;
+        final fitsWindow =
+            window >= LayoutPrefs.minPanelsWidth &&
+            window <= LayoutPrefs.maxPanelsWidth;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text('Show side panels beside the chat from'),
+                  ),
+                  Text(label, style: TextStyle(color: c.muted)),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Slider(
+                value: min,
+                min: LayoutPrefs.minPanelsWidth,
+                max: LayoutPrefs.maxPanelsWidth,
+                divisions:
+                    ((LayoutPrefs.maxPanelsWidth - LayoutPrefs.minPanelsWidth) /
+                            LayoutPrefs.step)
+                        .round(),
+                label: label,
+                onChanged: (v) => LayoutPrefs.setPanelsMinWidth(v, save: false),
+                onChangeEnd: LayoutPrefs.setPanelsMinWidth,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+              child: Row(
+                children: [
+                  Icon(
+                    beside ? Icons.view_sidebar_outlined : Icons.fullscreen,
+                    size: 18,
+                    color: beside ? c.accent : c.muted,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'This window is ${window.round()} px wide, so panels '
+                      '${beside ? 'open beside the chat' : 'open full window'}.',
+                      key: const ValueKey('panels-width-window'),
+                    ),
+                  ),
+                  if (fitsWindow && !beside)
+                    TextButton(
+                      onPressed: () => LayoutPrefs.setPanelsMinWidth(
+                        (window / LayoutPrefs.step).floorToDouble() *
+                            LayoutPrefs.step,
+                      ),
+                      child: const Text('Use this width'),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Text(
+                'Members, search, the inbox, threads, media, pins, room '
+                'settings and a docked call open as panels right of the chat '
+                'in windows at least this wide, and full window in narrower '
+                'ones. When a panel leaves the chat too little room, the '
+                'room list shrinks to pictures until it closes. Default '
+                '${LayoutPrefs.defaultPanelsWidth.round()} px.',
+                style: TextStyle(color: c.muted, fontSize: 13),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _CardWidthSlider extends StatelessWidget {
   final bool enabled;
 
