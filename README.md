@@ -133,8 +133,8 @@ rooms.
   members listed under Roles & permissions in room and space settings: send
   a message, mention, copy user ID, verify, ignore, and for moderators change
   role, remove from the room or space, ban or unban, and remove their recent
-  messages. Only actions your power level allows are shown. It also lists
-  **rooms in common** with you.
+  messages. Only actions your power level allows are shown. It also shows how many
+  **rooms in common** you have, in a collapsed section you can tap to open.
 - **Remove (kick) people** from a room or space, from their profile sheet or
   by right-clicking / long-pressing them in the member list. Confirm with an
   optional reason. Removing someone from a space also offers to remove them
