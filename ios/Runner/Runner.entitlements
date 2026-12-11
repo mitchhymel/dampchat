@@ -14,5 +14,11 @@
 		<string>$(AppIdentifierPrefix)com.dampchat.dampchat</string>
 		<string>$(AppIdentifierPrefix)com.dampchat.dampchat.shared</string>
 	</array>
+	<!-- Shared folder with the screen sharing broadcast extension
+	     (BroadcastExtension/), which sends the screen's frames through it. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.dampchat.dampchat</string>
+	</array>
 </dict>
 </plist>

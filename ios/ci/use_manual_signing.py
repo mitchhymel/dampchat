@@ -1,12 +1,13 @@
 """Switches the app targets to manual signing for a CI release build.
 
-Usage: python3 ios/ci/use_manual_signing.py <team id> <app profile name> [<extension profile name>]
+Usage: python3 ios/ci/use_manual_signing.py <team id> <app profile name> [<bundle id>=<profile name> ...]
 
 Edits ios/Runner.xcodeproj/project.pbxproj in place (on the CI runner only,
-never committed): only the Runner app target's build configurations (and the
-NotificationService extension's, when its profile is given) get the team,
-the "Apple Distribution" identity and the provisioning profile, so the
-Swift package targets of the plugins stay unsigned as before.
+never committed): only the Runner app target's build configurations (and
+each extension given as bundle id=profile, e.g. the NotificationService
+and BroadcastExtension targets) get the team, the "Apple Distribution"
+identity and the provisioning profile, so the Swift package targets of the
+plugins stay unsigned as before.
 """
 
 import re
@@ -14,7 +15,6 @@ import sys
 
 PROJECT = "ios/Runner.xcodeproj/project.pbxproj"
 APP_ID = "com.dampchat.dampchat"
-EXTENSION_ID = "com.dampchat.dampchat.NotificationService"
 
 
 def bundle_line(bundle_id: str) -> str:
@@ -50,11 +50,13 @@ def sign(text: str, bundle_id: str, team: str, profile: str) -> str:
 
 def main() -> None:
     team, profile = sys.argv[1], sys.argv[2]
-    extension_profile = sys.argv[3] if len(sys.argv) > 3 else None
     text = open(PROJECT, encoding="utf-8").read()
     text = sign(text, APP_ID, team, profile)
-    if extension_profile:
-        text = sign(text, EXTENSION_ID, team, extension_profile)
+    for arg in sys.argv[3:]:
+        bundle_id, _, extension_profile = arg.partition("=")
+        if not extension_profile:
+            sys.exit(f"Expected <bundle id>=<profile name>, got {arg}")
+        text = sign(text, bundle_id, team, extension_profile)
     open(PROJECT, "w", encoding="utf-8").write(text)
 
 

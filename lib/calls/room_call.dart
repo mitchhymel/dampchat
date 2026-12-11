@@ -4,6 +4,10 @@ import 'package:characters/characters.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
+// Not exported by livekit_client: tracks iOS's screen broadcast (started
+// and stopped by our broadcast extension) and shows the system picker.
+// ignore: implementation_imports
+import 'package:livekit_client/src/managers/broadcast_manager.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -224,6 +228,7 @@ class RoomCall extends ChangeNotifier {
   Future<void> _join(lk.LocalVideoTrack? preview) async {
     try {
       await CallPrefs.load();
+      await ScreenShareService.loadIosSupport();
       speakerOn = CallPrefs.speakerphone.value;
       await CallPrefs.applyOutput(speakerphoneOn: speakerOn);
       await _loadVolumes();
@@ -275,6 +280,7 @@ class RoomCall extends ChangeNotifier {
 
       _listen();
       _watchPrefs();
+      _watchBroadcast();
       _statsTimer = Timer.periodic(
         const Duration(seconds: 3),
         (_) => _measureConnection(),
@@ -312,6 +318,12 @@ class RoomCall extends ChangeNotifier {
           _applyVolume(e.participant, e.track as lk.RemoteAudioTrack);
         }
         _changed();
+      })
+      ..on<lk.LocalTrackPublishedEvent>((e) {
+        // iOS publishes the share later, once the broadcast starts.
+        if (e.publication.source == lk.TrackSource.screenShareVideo) {
+          _changed();
+        }
       })
       ..on<lk.LocalTrackUnpublishedEvent>((e) {
         // Also fires when the OS or browser ends the share ("Stop sharing").
@@ -766,8 +778,9 @@ class RoomCall extends ChangeNotifier {
   // Screen sharing
 
   /// Whether this device can share its screen: desktop apps, desktop
-  /// browsers and Android. iOS needs a broadcast extension we don't ship
-  /// yet; mobile browsers can't capture the screen at all.
+  /// browsers, Android, and iOS builds that carry the broadcast extension
+  /// (see [ScreenShareService.iosAvailable]). Mobile browsers can't capture
+  /// the screen at all.
   static bool get canShareScreen {
     if (kIsWeb) return !lk.lkPlatformIsWebMobile();
     return switch (defaultTargetPlatform) {
@@ -775,8 +788,66 @@ class RoomCall extends ChangeNotifier {
       TargetPlatform.windows ||
       TargetPlatform.linux ||
       TargetPlatform.macOS => true,
+      TargetPlatform.iOS => ScreenShareService.iosAvailable,
       _ => false,
     };
+  }
+
+  static bool get _iOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+  /// iOS: the screen is captured by our broadcast upload extension
+  /// (ios/BroadcastExtension), which runs beside the app once the person
+  /// starts it in the system picker. It sends frames over a socket in the
+  /// shared App Group; flutter_webrtc reads them when the screen share
+  /// track is created with [lk.ScreenShareCaptureOptions.useiOSBroadcastExtension].
+  static lk.ScreenShareCaptureOptions get _iosShareOptions =>
+      const lk.ScreenShareCaptureOptions(
+        useiOSBroadcastExtension: true,
+        maxFrameRate: 15,
+      );
+
+  bool _watchingBroadcast = false;
+
+  /// iOS: publishes the screen share when the broadcast starts and takes
+  /// it down when it ends. livekit_client would do this itself in every
+  /// LiveKit room we're connected to, including other members' SFUs that
+  /// we only receive from, so it's told not to ([shouldPublishTrack]).
+  void _watchBroadcast() {
+    if (!_iOS || _watchingBroadcast) return;
+    _watchingBroadcast = true;
+    BroadcastManager()
+      ..shouldPublishTrack = false
+      ..addListener(_onBroadcastChanged);
+  }
+
+  void _unwatchBroadcast() {
+    if (!_watchingBroadcast) return;
+    _watchingBroadcast = false;
+    BroadcastManager().removeListener(_onBroadcastChanged);
+  }
+
+  void _onBroadcastChanged() {
+    // livekit_client's own listener (one per room) queues a
+    // setScreenShareEnabled(false) right now, because we turned off its
+    // auto-publish. Run after it, or that would unpublish our track.
+    Future(() async {
+      final local = _home?.localParticipant;
+      if (local == null || phase == CallPhase.ended) return;
+      try {
+        if (BroadcastManager().isBroadcasting) {
+          await local.setScreenShareEnabled(
+            true,
+            screenShareCaptureOptions: _iosShareOptions,
+          );
+        } else {
+          await local.setScreenShareEnabled(false);
+        }
+      } catch (e, s) {
+        Logs().w('[Call] Could not publish the screen broadcast', e, s);
+        BroadcastManager().requestStop();
+      }
+      _changed();
+    });
   }
 
   bool get screenSharing =>
@@ -789,6 +860,22 @@ class RoomCall extends ChangeNotifier {
   Future<bool> startScreenShare({String? sourceId}) async {
     final local = _home?.localParticipant;
     if (local == null) return false;
+    if (_iOS) {
+      if (!BroadcastManager().isBroadcasting) {
+        // Shows iOS's "Screen Broadcast" sheet with our extension picked.
+        // Sharing starts when the person taps Start Broadcast (see
+        // _onBroadcastChanged); nothing happens if they close the sheet.
+        await BroadcastManager().requestActivation();
+        return false;
+      }
+      // Already broadcasting (started earlier, from Control Center).
+      await local.setScreenShareEnabled(
+        true,
+        screenShareCaptureOptions: _iosShareOptions,
+      );
+      _changed();
+      return screenSharing;
+    }
     final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     if (android) {
       // Android asks for consent, then needs a foreground service of type
@@ -818,6 +905,9 @@ class RoomCall extends ChangeNotifier {
 
   Future<void> stopScreenShare() async {
     await _home?.localParticipant?.setScreenShareEnabled(false);
+    // Unpublishing closes the extension's socket, which ends the broadcast
+    // too; asking directly ends it (and iOS's red indicator) sooner.
+    if (_iOS) BroadcastManager().requestStop();
     await _onScreenShareStopped();
   }
 
@@ -1227,6 +1317,10 @@ class RoomCall extends ChangeNotifier {
     _tick?.cancel();
     _statsTimer?.cancel();
     _unwatchPrefs();
+    _unwatchBroadcast();
+    if (_iOS && BroadcastManager().isBroadcasting) {
+      BroadcastManager().requestStop();
+    }
     _delayTimer?.cancel();
     _expiryTimer?.cancel();
     await _stateSub?.cancel();

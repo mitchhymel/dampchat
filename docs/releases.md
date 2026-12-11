@@ -244,6 +244,7 @@ for Windows). No Mac needed.
 | `IOS_CERTIFICATE_PASSWORD` | Secret | Password of that `.p12` |
 | `IOS_PROVISIONING_PROFILE_BASE64` | Secret | App Store provisioning profile for `com.dampchat.dampchat`, base64 |
 | `IOS_NSE_PROVISIONING_PROFILE_BASE64` | Secret | App Store provisioning profile for `com.dampchat.dampchat.NotificationService` (the notification extension), base64. Without it the extension is left out and iOS pushes only say "New message" |
+| `IOS_BROADCAST_PROVISIONING_PROFILE_BASE64` | Secret | App Store provisioning profile for `com.dampchat.dampchat.BroadcastExtension` (screen sharing in calls), base64; needs the App Group `group.com.dampchat.dampchat`, which the app's profile must have too. Without it the extension is left out and iOS can't share the screen ([4c](#4c-screen-sharing-app-group-extension-app-id-and-profile)) |
 | `APP_STORE_CONNECT_KEY_ID` | Secret | App Store Connect API key ID (for the TestFlight upload) |
 | `APP_STORE_CONNECT_ISSUER_ID` | Secret | Issuer ID shown above the API keys list |
 | `APP_STORE_CONNECT_KEY_BASE64` | Secret | That API key's `.p8` file, base64 |
@@ -332,6 +333,44 @@ base64 -w0 ~/Downloads/dampchat_NSE_App_Store.mobileprovision | clip
 
 Save it as `IOS_NSE_PROVISIONING_PROFILE_BASE64`. When you renew the
 distribution certificate, regenerate this profile too.
+
+### 4c. Screen sharing: App Group, extension App ID and profile
+
+iOS lets an app share the whole screen only through a broadcast upload
+extension (`ios/BroadcastExtension`), which needs its own App ID and
+profile, plus an App Group that both it and the app belong to (they pass
+the screen's frames through the group's shared folder). Without the secret
+below, builds leave the extension out and the Share screen button is hidden
+on iOS; everything else works.
+
+1. <https://developer.apple.com/account/resources/identifiers/list/applicationGroup>
+   > **+** > **App Groups**. Description `dampchat`, Identifier
+   `group.com.dampchat.dampchat` > **Continue** > **Register**.
+2. <https://developer.apple.com/account/resources/identifiers/list> > the
+   App ID `com.dampchat.dampchat` > tick **App Groups** > **Configure** >
+   tick `group.com.dampchat.dampchat` > **Continue** > **Save** (confirm the
+   warning about profiles).
+3. Same page > **+** > **App IDs** > **App**. Description
+   `dampchat screen sharing`, **Explicit** Bundle ID
+   `com.dampchat.dampchat.BroadcastExtension`, tick **App Groups** >
+   **Continue** > **Register**. Open it again > **App Groups** >
+   **Configure** > tick `group.com.dampchat.dampchat` > **Save**.
+4. <https://developer.apple.com/account/resources/profiles/list> > `dampchat
+   App Store` > **Edit** > **Save** > **Download** (step 2 made the old one
+   invalid). Save it again as `IOS_PROVISIONING_PROFILE_BASE64`, as in
+   step 4.
+5. Profiles > **+** > **App Store Connect** > App ID
+   `com.dampchat.dampchat.BroadcastExtension` > the same certificate as step
+   3 > name it `dampchat Broadcast App Store` > **Generate** > **Download**.
+   Then in Git Bash:
+
+```bash
+base64 -w0 ~/Downloads/dampchat_Broadcast_App_Store.mobileprovision | clip
+```
+
+Save it as `IOS_BROADCAST_PROVISIONING_PROFILE_BASE64`. The build stops
+with an error if either profile is missing the App Group. When you renew
+the distribution certificate, regenerate this profile too.
 
 ### 5. App in App Store Connect
 
