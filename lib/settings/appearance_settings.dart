@@ -10,18 +10,72 @@ import '../shortcuts/key_labels.dart';
 import '../theme/dampchat_theme.dart';
 import '../theme/theme_colors_page.dart';
 import '../theme/theme_prefs.dart';
+import 'appearance_preview.dart';
 import 'setting_anchor.dart';
 
-/// How much room each row of the room list gets.
-enum RoomListDensity {
-  /// More space around the avatar, name and preview. The default.
-  comfortable,
+/// Sizes and gaps of a room list row for a spacing setting.
+///
+/// The spacing is a single number from [min] (tightest) to [max] (roomiest).
+/// The two old presets are points on it: [compact] gives the original tight
+/// rows and [comfortable] (the default) the roomier ones; values outside
+/// them carry on in the same direction.
+class RoomListSpacing {
+  static const min = 0.0;
+  static const max = 1.0;
+  static const compact = 1 / 3;
+  static const comfortable = 2 / 3;
 
-  /// The original, tighter rows that fit more rooms on screen.
-  compact;
+  /// Slider steps, so [compact] and [comfortable] are exact stops.
+  static const divisions = 12;
 
-  static RoomListDensity parse(String? name) => RoomListDensity.values
-      .firstWhere((d) => d.name == name, orElse: () => comfortable);
+  /// 0 at [compact], 1 at [comfortable].
+  final double t;
+
+  RoomListSpacing(double spacing)
+    : t = (spacing.clamp(min, max) - compact) / (comfortable - compact);
+
+  double _at(double atCompact, double atComfortable) =>
+      atCompact + (atComfortable - atCompact) * t;
+
+  /// Gap around each row (outside its hover highlight).
+  EdgeInsets get outer => EdgeInsets.symmetric(
+    horizontal: _at(6, 8).clamp(4, 12),
+    vertical: _at(1, 2).clamp(0, 6),
+  );
+
+  /// Padding inside a room row's highlight.
+  EdgeInsets get inner => EdgeInsets.symmetric(
+    horizontal: _at(10, 12).clamp(8, 16),
+    vertical: _at(8, 12).clamp(3, 22),
+  );
+
+  /// Padding inside a thread row's highlight.
+  EdgeInsets get threadInner => EdgeInsets.symmetric(
+    horizontal: _at(10, 12).clamp(8, 16),
+    vertical: _at(8, 10).clamp(3, 18),
+  );
+
+  double get avatar => _at(48, 52).clamp(40, 58).roundToDouble();
+  double get avatarGap => _at(12, 16).clamp(8, 22);
+  double get nameSize => _at(15.5, 16).clamp(15, 17);
+  double get previewSize => _at(13.5, 14).clamp(13, 15);
+  double get lineGap => _at(3, 6).clamp(1, 10);
+  double get emoteHeight => _at(18, 20).clamp(16, 22);
+
+  /// Thread rows.
+  double get threadTitleSize => _at(14.5, 15).clamp(14, 16);
+  double get threadLineGap => _at(2, 3).clamp(1, 5);
+  double get threadIcon => _at(20, 22).clamp(18, 24);
+
+  /// Thread rows show the latest reply only when there's room for it.
+  bool get threadShowsLatest => t >= 0.5;
+
+  /// A short name for [spacing], for the slider label.
+  static String label(double spacing) {
+    if ((spacing - compact).abs() < 0.01) return 'Compact';
+    if ((spacing - comfortable).abs() < 0.01) return 'Comfortable';
+    return '${(spacing * 100).round()}%';
+  }
 }
 
 /// How messages in a room or thread are laid out.
@@ -40,34 +94,48 @@ enum MessageListStyle {
 /// Appearance choices kept on this device (a phone and a desktop often
 /// want different density), in shared preferences.
 class AppearancePrefs {
-  static const _densityKey = 'appearance.room_list_density';
   static final _store = SharedPreferencesAsync();
 
-  static ValueNotifier<RoomListDensity>? _density;
+  /// The old Comfortable/Compact choice, read once to seed [roomListSpacing].
+  static const _oldDensityKey = 'appearance.room_list_density';
+  static const _spacingKey = 'appearance.room_list_spacing';
+  static ValueNotifier<double>? _spacing;
 
-  /// The room list density, updated when it changes in Settings. Starts at
-  /// the default and switches to the saved choice once it's read.
-  static ValueListenable<RoomListDensity> get roomListDensity {
-    var n = _density;
+  /// How roomy room list rows are, from [RoomListSpacing.min] to
+  /// [RoomListSpacing.max]. Starts at Comfortable and switches to the saved
+  /// value once it's read.
+  static ValueListenable<double> get roomListSpacing {
+    var n = _spacing;
     if (n == null) {
-      final created = n = _density = ValueNotifier(RoomListDensity.comfortable);
-      _load(created);
+      final created = n = _spacing = ValueNotifier(RoomListSpacing.comfortable);
+      () async {
+        try {
+          final saved = await _store.getDouble(_spacingKey);
+          if (saved != null) {
+            created.value = saved.clamp(
+              RoomListSpacing.min,
+              RoomListSpacing.max,
+            );
+          } else if (await _store.getString(_oldDensityKey) == 'compact') {
+            created.value = RoomListSpacing.compact;
+          }
+        } catch (_) {
+          // Keep the default.
+        }
+      }();
     }
     return n;
   }
 
-  static Future<void> _load(ValueNotifier<RoomListDensity> into) async {
-    try {
-      into.value = RoomListDensity.parse(await _store.getString(_densityKey));
-    } catch (_) {
-      // Keep the default.
-    }
-  }
-
-  static Future<void> setRoomListDensity(RoomListDensity value) async {
-    roomListDensity;
-    _density!.value = value;
-    await _store.setString(_densityKey, value.name);
+  /// Shows [value] right away; saves it only when [save] is set (at the end
+  /// of a slider drag).
+  static Future<void> setRoomListSpacing(
+    double value, {
+    bool save = true,
+  }) async {
+    roomListSpacing;
+    _spacing!.value = value.clamp(RoomListSpacing.min, RoomListSpacing.max);
+    if (save) await _store.setDouble(_spacingKey, _spacing!.value);
   }
 
   static const _messageStyleKey = 'appearance.message_list_style';
@@ -164,8 +232,8 @@ class AppearancePrefs {
   static const _spaceThreadsKey = 'appearance.space_threads';
   static ValueNotifier<bool>? _spaceThreads;
 
-  /// Whether a space's room list also shows its rooms' threads. Toggled
-  /// from the space header; on by default.
+  /// Whether a space's room list also shows its rooms' threads
+  /// (Settings › Appearance); on by default.
   static ValueListenable<bool> get showSpaceThreads {
     var n = _spaceThreads;
     if (n == null) {
@@ -264,31 +332,19 @@ class AppearanceSettings extends StatelessWidget {
           _Heading('Room list'),
           SettingAnchor(
             id: 'appearance.room-list-density',
-            child: ValueListenableBuilder<RoomListDensity>(
-              valueListenable: AppearancePrefs.roomListDensity,
-              builder: (context, density, _) => RadioGroup<RoomListDensity>(
-                groupValue: density,
-                onChanged: (v) {
-                  if (v != null) AppearancePrefs.setRoomListDensity(v);
-                },
-                child: const Column(
-                  children: [
-                    RadioListTile<RoomListDensity>(
-                      value: RoomListDensity.comfortable,
-                      title: Text('Comfortable'),
-                      subtitle: Text(
-                        'More space around each room’s picture, name and '
-                        'latest message.',
-                      ),
-                    ),
-                    RadioListTile<RoomListDensity>(
-                      value: RoomListDensity.compact,
-                      title: Text('Compact'),
-                      subtitle: Text(
-                        'Tighter rows, so more rooms fit on screen.',
-                      ),
-                    ),
-                  ],
+            child: _RoomListSpacingSlider(client: client),
+          ),
+          SettingAnchor(
+            id: 'appearance.space-threads',
+            child: ValueListenableBuilder<bool>(
+              valueListenable: AppearancePrefs.showSpaceThreads,
+              builder: (context, on, _) => SwitchListTile(
+                value: on,
+                onChanged: AppearancePrefs.setShowSpaceThreads,
+                title: const Text('Show threads in the room list'),
+                subtitle: const Text(
+                  'In a space, its rooms’ threads are listed alongside the '
+                  'rooms, newest reply first.',
                 ),
               ),
             ),
@@ -392,6 +448,7 @@ class AppearanceSettings extends StatelessWidget {
                   _CardWidthSlider(enabled: style == MessageListStyle.cards),
             ),
           ),
+          const MessageStylePreview(),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Text(
@@ -402,6 +459,114 @@ class AppearanceSettings extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Room list spacing: a slider from tight to roomy, with Compact and
+/// Comfortable (the old two choices) as stops, and the user's own rooms
+/// below it drawn at that spacing.
+class _RoomListSpacingSlider extends StatelessWidget {
+  final Client? client;
+
+  const _RoomListSpacingSlider({this.client});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return ValueListenableBuilder<double>(
+      valueListenable: AppearancePrefs.roomListSpacing,
+      builder: (context, spacing, _) {
+        final label = RoomListSpacing.label(spacing);
+        void pick(double v) => AppearancePrefs.setRoomListSpacing(v);
+        Widget preset(String text, double value) {
+          final on = (spacing - value).abs() < 0.01;
+          return TextButton(
+            onPressed: on ? null : () => pick(value),
+            child: Text(
+              text,
+              style: TextStyle(color: on ? c.accent : c.muted, fontSize: 13),
+            ),
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Row(
+                children: [
+                  const Expanded(child: Text('Room list spacing')),
+                  Text(label, style: TextStyle(color: c.muted)),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Slider(
+                value: spacing,
+                min: RoomListSpacing.min,
+                max: RoomListSpacing.max,
+                divisions: RoomListSpacing.divisions,
+                label: label,
+                onChanged: (v) =>
+                    AppearancePrefs.setRoomListSpacing(v, save: false),
+                onChangeEnd: AppearancePrefs.setRoomListSpacing,
+              ),
+            ),
+            // Under the slider: its ends, and the two presets right under
+            // their stops (the track is inset 24px inside the slider).
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 28),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final w = constraints.maxWidth;
+                  const slot = 110.0;
+                  Widget at(double value, Widget child) => Positioned(
+                    left:
+                        (value - RoomListSpacing.min) /
+                            (RoomListSpacing.max - RoomListSpacing.min) *
+                            w -
+                        slot / 2,
+                    width: slot,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(child: child),
+                  );
+                  final ends = TextStyle(color: c.muted, fontSize: 12);
+                  return SizedBox(
+                    height: 36,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text('Tighter', style: ends),
+                        ),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Text('Roomier', style: ends),
+                        ),
+                        at(
+                          RoomListSpacing.compact,
+                          preset('Compact', RoomListSpacing.compact),
+                        ),
+                        at(
+                          RoomListSpacing.comfortable,
+                          preset('Comfortable', RoomListSpacing.comfortable),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+            if (client case final client?)
+              RoomListSpacingPreview(client: client),
+          ],
+        );
+      },
     );
   }
 }
@@ -833,6 +998,8 @@ class ThemeSettingsSection extends StatelessWidget {
                 ),
               ),
             ),
+            // Corners and avatar shape, as they'd look in a room.
+            const MessageStylePreview(),
             if (client != null) ...[
               const SizedBox(height: 8),
               _Heading('Chat background'),

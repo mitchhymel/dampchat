@@ -62,7 +62,8 @@ rooms.
   space, and open a space's settings.
 - **Room list** sorted by latest activity, with invites and favourites on
   top, unread counts, a "New" line at the first unread message, and an
-  optional list of a space's **threads** alongside its rooms. Each row
+  optional list of a space's **threads** alongside its rooms (on by
+  default, Settings > Appearance > Room list). Each row
   previews the latest message, or the latest reaction ("Sam reacted 👍 to
   "see you there"", custom emoji shown as their image).
 - **All chats in one list** (Settings > Appearance > Room list): every room
@@ -80,8 +81,7 @@ rooms.
   between the room list and the chat to resize it (double-click resets),
   or collapse it to a rail of room avatars with unread badges and name
   tooltips (button by Settings, Ctrl+Shift+D, or drag it closed); the
-  rail's space menu also holds search, the inbox, space settings and the threads
-  toggle. Width and
+  rail's space menu also holds search, the inbox and space settings. Width and
   collapsed state are remembered per device.
 - **Picks up where you left off**: the app reopens the space and room you
   had open when you closed it, on phones too (a phone that was on the room
@@ -299,10 +299,14 @@ rooms.
   fetched by your homeserver so the site never sees your IP. Each kind can
   be turned off in Settings > Media, and website previews separately for
   encrypted rooms.
-- **Message styles**: Flat or Cards, from Settings > Appearance or the room
-  menu, and a Comfortable or Compact room list. Cards take 80% of the width
-  by default (adjustable from 50% to 100% in Settings > Appearance): other
-  people's on the left, yours on the right with the name next to your avatar.
+- **Message styles**: Flat or Cards, from Settings > Appearance, with a
+  live preview there that also follows card width, card tint, corner
+  roundness and avatar shape as you change them. Cards take 80% of the width
+  by default (adjustable from 50% to 100%): other people's on the left,
+  yours on the right with the name next to your avatar.
+- **Room list spacing**: a slider in Settings > Appearance from tighter to
+  roomier rows (Compact and Comfortable are stops on it), previewed with
+  your own rooms as you drag.
 - **Remove** your own messages (or others', as a moderator), copy text, and
   jump to the latest message.
 - **Select text** on phones: long-press a message and pick Select text to

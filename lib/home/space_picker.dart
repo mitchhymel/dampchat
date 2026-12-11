@@ -21,7 +21,6 @@ const _archived = '+archived';
 const _search = '+search';
 const _inbox = '+inbox';
 const _spaceSettings = '+settings';
-const _threads = '+threads';
 const _invites = '+invites';
 const _invitePeople = '+invite-people';
 
@@ -50,11 +49,6 @@ class SpacePickerHeader extends StatelessWidget {
   /// Opens the inbox (mentions and replies).
   final VoidCallback onInbox;
 
-  /// Whether the room list below shows threads too, and how to switch it.
-  /// The button only shows in a space.
-  final bool threadsShown;
-  final VoidCallback? onToggleThreads;
-
   /// The collapsed sidebar's header: only the space's avatar, which opens
   /// the switcher.
   final bool collapsed;
@@ -74,8 +68,6 @@ class SpacePickerHeader extends StatelessWidget {
     required this.onOpenSpaceSettings,
     required this.onSearch,
     required this.onInbox,
-    this.threadsShown = false,
-    this.onToggleThreads,
     this.subtitle,
     super.key,
   });
@@ -142,8 +134,6 @@ class SpacePickerHeader extends StatelessWidget {
       case _spaceSettings:
         final space = spaceId == null ? null : client.getRoomById(spaceId!);
         if (space != null) onOpenSpaceSettings(space);
-      case _threads:
-        onToggleThreads?.call();
       case _invites:
         await showPendingInvites(
           context,
@@ -188,15 +178,6 @@ class SpacePickerHeader extends StatelessWidget {
         _action(context, _inbox, Icons.inbox_outlined, 'Inbox'),
         if (space != null)
           _action(context, _spaceSettings, Icons.settings, 'Space settings'),
-        if (space != null && onToggleThreads != null)
-          _action(
-            context,
-            _threads,
-            threadsShown ? Icons.forum : Icons.forum_outlined,
-            threadsShown
-                ? 'Hide threads in room list'
-                : 'Show threads in room list',
-          ),
         const PopupMenuDivider(),
       ],
       if (invites.isNotEmpty) ...[
@@ -442,16 +423,6 @@ class SpacePickerHeader extends StatelessWidget {
             onPressed: onSearch,
           ),
           InboxButton(client: client, onPressed: onInbox),
-          if (space != null && onToggleThreads != null)
-            IconButton(
-              tooltip: threadsShown
-                  ? 'Hide threads in room list'
-                  : 'Show threads in room list',
-              isSelected: threadsShown,
-              icon: Icon(Icons.forum_outlined, color: c.muted, size: 22),
-              selectedIcon: Icon(Icons.forum, color: c.accent, size: 22),
-              onPressed: onToggleThreads,
-            ),
         ],
       ),
     );

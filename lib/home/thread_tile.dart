@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../messages/message_text.dart';
+import '../settings/appearance_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
 import 'room_preview.dart';
@@ -13,13 +14,15 @@ import '../widgets/hover_ink.dart';
 /// thread's first message, and an accent line names the room it's in.
 class ThreadTile extends StatefulWidget {
   final ListedThread thread;
-  final bool compact;
+
+  /// Row padding and sizes from the room list spacing setting.
+  final RoomListSpacing spacing;
   final VoidCallback onTap;
 
   const ThreadTile({
     required this.thread,
     required this.onTap,
-    this.compact = false,
+    required this.spacing,
     super.key,
   });
 
@@ -33,7 +36,7 @@ class _ThreadTileState extends State<ThreadTile> {
   @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
-    final compact = widget.compact;
+    final sp = widget.spacing;
     final thread = widget.thread;
     final room = thread.room;
     final roomName = room.getLocalizedDisplayname();
@@ -45,12 +48,10 @@ class _ThreadTileState extends State<ThreadTile> {
         : latest.senderId == me
         ? 'You'
         : latest.senderFromMemoryOrFallback.calcDisplayname();
-    final size = compact ? 48.0 : 52.0;
+    final size = sp.avatar;
 
     return Padding(
-      padding: compact
-          ? const EdgeInsets.symmetric(horizontal: 6, vertical: 1)
-          : const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      padding: sp.outer,
       child: Material(
         color: _hover ? c.hover : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
@@ -60,9 +61,7 @@ class _ThreadTileState extends State<ThreadTile> {
           onTap: widget.onTap,
           onHover: (h) => setState(() => _hover = h),
           child: Padding(
-            padding: compact
-                ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8)
-                : const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: sp.threadInner,
             child: Row(
               children: [
                 SizedBox(
@@ -88,7 +87,7 @@ class _ThreadTileState extends State<ThreadTile> {
                           child: Icon(
                             Icons.forum_outlined,
                             color: c.accent,
-                            size: compact ? 20 : 22,
+                            size: sp.threadIcon,
                           ),
                         ),
                       ),
@@ -113,7 +112,7 @@ class _ThreadTileState extends State<ThreadTile> {
                     ],
                   ),
                 ),
-                SizedBox(width: compact ? 12 : 16),
+                SizedBox(width: sp.avatarGap),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -128,7 +127,7 @@ class _ThreadTileState extends State<ThreadTile> {
                               style: TextStyle(
                                 color: c.text,
                                 fontWeight: FontWeight.w600,
-                                fontSize: compact ? 14.5 : 15,
+                                fontSize: sp.threadTitleSize,
                               ),
                             ),
                           ),
@@ -139,7 +138,7 @@ class _ThreadTileState extends State<ThreadTile> {
                           ),
                         ],
                       ),
-                      SizedBox(height: compact ? 2 : 3),
+                      SizedBox(height: sp.threadLineGap),
                       // Which room the thread is in, and its size.
                       Row(
                         children: [
@@ -167,7 +166,7 @@ class _ThreadTileState extends State<ThreadTile> {
                           ),
                         ],
                       ),
-                      if (!compact && latest != null) ...[
+                      if (sp.threadShowsLatest && latest != null) ...[
                         const SizedBox(height: 3),
                         Text.rich(
                           TextSpan(
