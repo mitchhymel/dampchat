@@ -9,6 +9,8 @@ import '../rooms/mutual_rooms.dart';
 import '../rooms/assign_role_page.dart';
 import '../rooms/kick_dialog.dart';
 import '../theme/dampchat_theme.dart';
+import '../widgets/hover_ink.dart';
+import '../widgets/motion.dart';
 import '../widgets/mxc_avatar.dart';
 
 /// Opens a bottom sheet about [userId] as a member of [room]: their name,
@@ -75,6 +77,8 @@ class _UserSheetState extends State<_UserSheet> {
   late User _user;
   List<Room>? _mutual;
   bool _showAllMutual = false;
+  // Collapsed by default: only the count shows until it's tapped.
+  bool _mutualOpen = false;
 
   Room get room => widget.room;
   Client get client => room.client;
@@ -104,52 +108,90 @@ class _UserSheetState extends State<_UserSheet> {
     final rooms = _mutual;
     if (rooms == null || rooms.isEmpty) return const SizedBox.shrink();
     final shown = _showAllMutual ? rooms : rooms.take(5).toList();
+    // Instant when Settings › Appearance › Reduce motion (or the system's
+    // setting) is on.
+    final anim = Motion.of(context, Motion.quick);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 2),
-          child: Text(
-            'IN COMMON — ${rooms.length}',
-            style: TextStyle(
-              color: c.muted,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.4,
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+          child: HoverInk(
+            onTap: () => setState(() => _mutualOpen = !_mutualOpen),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      rooms.length == 1
+                          ? '1 room in common'
+                          : '${rooms.length} rooms in common',
+                      style: TextStyle(
+                        color: c.muted,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  AnimatedRotation(
+                    turns: _mutualOpen ? 0.5 : 0,
+                    duration: anim,
+                    child: Icon(Icons.expand_more, size: 20, color: c.muted),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-        for (final r in shown)
-          ListTile(
-            dense: true,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-            leading: MxcAvatar(
-              client: client,
-              mxc: r.avatar,
-              name: r.getLocalizedDisplayname(),
-              size: 28,
-              radius: r.isSpace ? 7 : null,
-            ),
-            title: Text(
-              r.getLocalizedDisplayname(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: c.text),
-            ),
-            subtitle: r.isSpace
-                ? Text('Space', style: TextStyle(color: c.muted))
-                : r.isDirectChat
-                ? Text('Direct message', style: TextStyle(color: c.muted))
-                : null,
-            onTap: widget.onOpenRoom == null || r.isSpace
-                ? null
-                : () => _openRoom(r),
-          ),
-        if (rooms.length > shown.length)
-          TextButton(
-            onPressed: () => setState(() => _showAllMutual = true),
-            child: Text('Show all ${rooms.length}'),
-          ),
+        AnimatedSize(
+          duration: anim,
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: !_mutualOpen
+              ? const SizedBox(width: double.infinity)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final r in shown)
+                      ListTile(
+                        dense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                        ),
+                        leading: MxcAvatar(
+                          client: client,
+                          mxc: r.avatar,
+                          name: r.getLocalizedDisplayname(),
+                          size: 28,
+                          radius: r.isSpace ? 7 : null,
+                        ),
+                        title: Text(
+                          r.getLocalizedDisplayname(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: c.text),
+                        ),
+                        subtitle: r.isSpace
+                            ? Text('Space', style: TextStyle(color: c.muted))
+                            : r.isDirectChat
+                            ? Text(
+                                'Direct message',
+                                style: TextStyle(color: c.muted),
+                              )
+                            : null,
+                        onTap: widget.onOpenRoom == null || r.isSpace
+                            ? null
+                            : () => _openRoom(r),
+                      ),
+                    if (rooms.length > shown.length)
+                      TextButton(
+                        onPressed: () => setState(() => _showAllMutual = true),
+                        child: Text('Show all ${rooms.length}'),
+                      ),
+                  ],
+                ),
+        ),
       ],
     );
   }
