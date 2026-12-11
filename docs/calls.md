@@ -135,7 +135,8 @@ process while the broadcast lasts:
   pick it up when turned back on), speakers via `CallPrefs.applyOutput`.
   Turning the mic or camera on for the first time creates the track from
   the current settings rather than the room's defaults.
-- **Docked call** (`lib/calls/call_dock.dart`): at >= 1100 px the call
+- **Docked call** (`lib/calls/call_dock.dart`): in windows at least `LayoutPrefs.panelsMinWidth` wide (default 900 px,
+  Settings › Appearance › Layout) the call
   screen's "Move to side panel" sets `CallDock.docked` and pops the call
   page; `HomePage` shows `CallDock` (380 px, `CallView(compact: true)`) as
   its own column right of any other panel. Opening the call page undocks.

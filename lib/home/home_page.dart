@@ -35,14 +35,12 @@ import 'room_list_panel.dart';
 import 'sidebar_prefs.dart';
 import 'sidebar_resize_handle.dart';
 import 'invites.dart';
+import 'layout_prefs.dart';
 import 'spaces.dart';
 import 'startup_prefs.dart';
 
 /// Below this width the rail and room list move into a drawer.
 const _narrowWidth = 700.0;
-
-/// From this width the member list sits inline instead of in a drawer.
-const _wideWidth = 1100.0;
 
 /// Width of room or space settings beside the chat.
 const settingsPanelWidth = 420.0;
@@ -113,6 +111,8 @@ class _HomePageState extends State<HomePage> {
     _openRoomSub = _notifications.openRoomRequests.listen(_openNotification);
     _restoreLastSpace();
     SidebarPrefs.load();
+    LayoutPrefs.load();
+    LayoutPrefs.panelsMinWidth.addListener(_onLayoutChanged);
     // Starts collecting mentions and replies for the inbox badge.
     Inbox.of(client);
     FocusManager.instance.addEarlyKeyEventHandler(_onKey);
@@ -126,10 +126,15 @@ class _HomePageState extends State<HomePage> {
     if (mounted) setState(() {});
   }
 
+  void _onLayoutChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
     RoomCall.active.removeListener(_onCallDockChanged);
     CallDock.docked.removeListener(_onCallDockChanged);
+    LayoutPrefs.panelsMinWidth.removeListener(_onLayoutChanged);
     FocusManager.instance.removeEarlyKeyEventHandler(_onKey);
     _openRoomSub?.cancel();
     _notifications.activeRoomId = null;
@@ -251,7 +256,7 @@ class _HomePageState extends State<HomePage> {
   /// home layout rather than as full pages: beside the chat on very wide
   /// windows, or in place of the room list across a fold.
   bool get _panelsInline =>
-      MediaQuery.sizeOf(context).width >= _wideWidth ||
+      LayoutPrefs.panelsBesideChat(MediaQuery.sizeOf(context).width) ||
       VerticalFold.of(context) != null;
 
   void _rememberSpace(String? spaceId) {
@@ -978,7 +983,11 @@ class _HomePageState extends State<HomePage> {
                 builder: (context, constraints) {
                   final width = constraints.maxWidth;
                   if (width < _narrowWidth) return _buildNarrow(room, width);
-                  return _buildWide(room, width >= _wideWidth, width);
+                  return _buildWide(
+                    room,
+                    LayoutPrefs.panelsBesideChat(width),
+                    width,
+                  );
                 },
               ),
             );
@@ -1129,6 +1138,28 @@ class _HomePageState extends State<HomePage> {
                   SidebarPrefs.collapsed,
                 ]),
                 builder: (context, _) {
+                  // A panel in a window too narrow for the full list as
+                  // well: the list shows as its rail until the panel
+                  // closes, so the chat keeps a readable width.
+                  final squeezed =
+                      reserved > 0 &&
+                      windowWidth - SidebarPrefs.minWidth - 1 - reserved <
+                          LayoutPrefs.minChatBesidePanel;
+                  if (squeezed && !SidebarPrefs.collapsed.value) {
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: SidebarPrefs.railWidth,
+                          child: _roomList(collapsed: true),
+                        ),
+                        VerticalDivider(
+                          width: 1,
+                          color: DampColors.of(context).divider,
+                        ),
+                      ],
+                    );
+                  }
                   final collapsed = SidebarPrefs.collapsed.value;
                   final maxWidth = SidebarPrefs.maxFor(
                     windowWidth,

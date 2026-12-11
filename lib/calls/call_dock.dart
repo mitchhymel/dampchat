@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../home/layout_prefs.dart';
 import '../widgets/hover_ink.dart';
 import 'call_page.dart';
 import 'room_call.dart';
@@ -16,8 +17,9 @@ class CallDock extends StatefulWidget {
   /// True while a docked call is on screen, so the floating window hides.
   static final showing = ValueNotifier<bool>(false);
 
-  /// Windows at least this wide can dock the call.
-  static const minWindowWidth = 1100.0;
+  /// Windows at least this wide can dock the call: the same width that
+  /// puts side panels beside the chat (Settings › Appearance).
+  static double get minWindowWidth => LayoutPrefs.panelsMinWidth.value;
 
   static const width = 380.0;
 

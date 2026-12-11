@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../calls/call_prefs.dart';
 import '../desktop/close_to_tray.dart';
+import '../home/layout_prefs.dart';
 import '../media/spotify_account.dart';
 import '../notifications/notification_service.dart';
 import '../notifications/push_rule_categories.dart';
@@ -561,6 +562,33 @@ final List<SettingEntry> settingEntries = [
     title: 'Card width',
     description: 'How much of the chat width each message card takes',
     keywords: ['cards', 'wide', 'narrow', 'percent', 'bubble', 'size'],
+  ),
+  SettingEntry(
+    id: 'appearance.panels-width',
+    section: 'appearance',
+    group: 'Layout',
+    title: 'Show side panels beside the chat from',
+    description:
+        'How wide the window must be for threads, members, search and the '
+        'inbox to open beside the chat',
+    keywords: const [
+      'wide',
+      'width',
+      'window',
+      'breakpoint',
+      'side panel',
+      'panels',
+      'threads',
+      'inbox',
+      'members',
+      'split screen',
+      'snap',
+      'half screen',
+      'full screen',
+      'layout',
+      'responsive',
+    ],
+    available: () => LayoutPrefs.showSetting,
   ),
   const SettingEntry(
     id: 'appearance.reduce-motion',
