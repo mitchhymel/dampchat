@@ -84,6 +84,9 @@ import flutter_local_notifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatCallNotification") {
       CallNotificationChannel.register(messenger: registrar.messenger())
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatScreenShare") {
+      ScreenShareChannel.register(messenger: registrar.messenger())
+    }
   }
 }
 
@@ -405,6 +408,38 @@ enum PushChannel {
       }
     }
     self.channel = channel
+  }
+}
+
+/// dampchat/screen_share: whether this build can share the screen in calls.
+/// That takes the broadcast upload extension (BroadcastExtension/) and the
+/// App Group it shares with the app. CI builds without the extension's
+/// provisioning profile, and sideloaded builds, leave them out, so the call
+/// screen hides its Share screen button there. (Android uses this channel
+/// for its foreground service.)
+enum ScreenShareChannel {
+  static func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "dampchat/screen_share", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "available":
+        result(available)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private static var available: Bool {
+    let info = Bundle.main.infoDictionary ?? [:]
+    guard let group = info["RTCAppGroupIdentifier"] as? String,
+          let extensionId = info["RTCScreenSharingExtension"] as? String,
+          FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) != nil,
+          let plugIns = Bundle.main.builtInPlugInsURL,
+          let contents = try? FileManager.default.contentsOfDirectory(
+            at: plugIns, includingPropertiesForKeys: nil)
+    else { return false }
+    return contents.contains { Bundle(url: $0)?.bundleIdentifier == extensionId }
   }
 }
 

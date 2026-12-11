@@ -63,8 +63,42 @@ call's server; starting one fails. A build can set a fallback with
 | Windows, Linux, macOS app | LiveKit's `ScreenSelectDialog` (screens and windows with thumbnails) |
 | Desktop browsers | The browser's own picker; tab or system sound can be shared too |
 | Android | The system consent dialog. A `mediaProjection` foreground service (`ScreenShareService.kt`) runs while sharing, as Android 14+ requires, and shows a "Sharing your screen" notification |
-| iOS | Not yet: needs a broadcast upload extension target, an App Group and its own provisioning profile |
+| iOS | iOS's own Screen Broadcast sheet, with dampchat's extension picked. See below |
 | Mobile browsers | Not possible (no screen capture API) |
+
+### iOS
+
+iOS only lets an app capture the whole screen (other apps too) through a
+ReplayKit **broadcast upload extension**, which iOS runs as its own
+process while the broadcast lasts:
+
+- `ios/BroadcastExtension` (bundle `com.dampchat.dampchat.BroadcastExtension`)
+  gets the screen's frames from ReplayKit and writes them as JPEGs to a
+  Unix socket `rtc_SSFD` in the App Group `group.com.dampchat.dampchat`'s
+  shared folder. It's LiveKit's Flutter example extension, plus stopping
+  when the app asks and giving up after ~10 s when no call is listening
+  (a broadcast started from Control Center outside a call).
+- `Runner/Info.plist` names the group (`RTCAppGroupIdentifier`) and the
+  extension (`RTCScreenSharingExtension`). flutter_webrtc's
+  `FlutterBroadcastScreenCapturer` listens on the socket when a screen
+  track is created with `useiOSBroadcastExtension: true` (device id
+  `broadcast-manual`, so it doesn't show its own picker).
+- Share screen calls livekit_client's `BroadcastManager.requestActivation`,
+  which shows `RPSystemBroadcastPickerView`. When the person taps Start
+  Broadcast, the extension posts the Darwin notification
+  `iOS_BroadcastStarted`, and `RoomCall._onBroadcastChanged` publishes the
+  track on our own SFU only (`shouldPublishTrack` is off, or livekit would
+  publish it in every SFU room we receive from). Stop sharing unpublishes
+  and posts `iOS_BroadcastRequestStop`; the extension ends the broadcast.
+  Stopping from the red status bar posts `iOS_BroadcastStopped`, which
+  unpublishes.
+- The call keeps running in the background through the `audio` background
+  mode, so sharing other apps works.
+- Builds without the extension (unsigned/sideloaded, or TestFlight builds
+  without `IOS_BROADCAST_PROVISIONING_PROFILE_BASE64`) hide the button:
+  `ScreenShareChannel` in `AppDelegate.swift` reports whether the extension
+  and the App Group are there (`ScreenShareService.iosAvailable`).
+- Signing: see [releases.md › 4c](releases.md#4c-screen-sharing-app-group-extension-app-id-and-profile).
 
 ## Around the call screen
 

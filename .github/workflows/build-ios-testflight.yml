@@ -77,6 +77,11 @@ jobs:
       # (com.dampchat.dampchat.NotificationService). Optional: without it
       # the extension is left out and pushes show a generic text.
       IOS_NSE_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_NSE_PROVISIONING_PROFILE_BASE64 }}
+      # Profile for the screen sharing broadcast extension
+      # (com.dampchat.dampchat.BroadcastExtension). Optional: without it the
+      # extension and the App Group are left out and iOS can't share the
+      # screen in calls.
+      IOS_BROADCAST_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_BROADCAST_PROVISIONING_PROFILE_BASE64 }}
       IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
       APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
       APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -179,32 +184,70 @@ jobs:
           done
           echo "Profile '$name' ($method), aps-environment=$aps"
 
-          # Notification service extension: its own App ID and profile.
-          nse_name=""
-          if [ -n "$IOS_NSE_PROVISIONING_PROFILE_BASE64" ]; then
-            nse_profile="$RUNNER_TEMP/nse.mobileprovision"
-            echo "$IOS_NSE_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$nse_profile"
-            security cms -D -i "$nse_profile" > "$RUNNER_TEMP/nse.plist"
-            nse_name=$(plutil -extract Name raw "$RUNNER_TEMP/nse.plist")
-            nse_uuid=$(plutil -extract UUID raw "$RUNNER_TEMP/nse.plist")
+          # Installs an extension's profile (base64 in $1) and prints its name.
+          install_profile() {
+            local file="$RUNNER_TEMP/$2.mobileprovision"
+            echo "$1" | base64 --decode > "$file"
+            security cms -D -i "$file" > "$RUNNER_TEMP/$2.plist"
+            local uuid
+            uuid=$(plutil -extract UUID raw "$RUNNER_TEMP/$2.plist")
             for dir in "$HOME/Library/MobileDevice/Provisioning Profiles" \
                        "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
-              cp "$nse_profile" "$dir/$nse_uuid.mobileprovision"
+              cp "$file" "$dir/$uuid.mobileprovision"
             done
-            echo "Extension profile '$nse_name'"
+            plutil -extract Name raw "$RUNNER_TEMP/$2.plist"
+          }
+          extensions=()
+          removed=()
+
+          # Notification service extension: its own App ID and profile.
+          if [ -n "$IOS_NSE_PROVISIONING_PROFILE_BASE64" ]; then
+            nse_name=$(install_profile "$IOS_NSE_PROVISIONING_PROFILE_BASE64" nse)
+            echo "Notification extension profile '$nse_name'"
+            extensions+=("com.dampchat.dampchat.NotificationService=$nse_name")
           else
             echo "::warning::IOS_NSE_PROVISIONING_PROFILE_BASE64 not set: iOS notifications will only say \"New message\" and may not show when the app is closed. See docs/releases.md#ios."
-            python3 ios/ci/remove_notification_extension.py
+            removed+=(NotificationService)
+          fi
+
+          # Screen sharing broadcast extension: its own App ID and profile,
+          # plus the App Group it shares with the app, which the app's own
+          # profile must have too.
+          if [ -n "$IOS_BROADCAST_PROVISIONING_PROFILE_BASE64" ]; then
+            group=group.com.dampchat.dampchat
+            has_group() {
+              /usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.security.application-groups" \
+                "$RUNNER_TEMP/$1.plist" 2>/dev/null | grep -qF "$group"
+            }
+            if ! has_group profile; then
+              echo "::error::Provisioning profile '$name' doesn't have the App Group $group. Turn on App Groups for the com.dampchat.dampchat App ID, tick $group, then regenerate the profile and update IOS_PROVISIONING_PROFILE_BASE64. See docs/releases.md#ios."
+              exit 1
+            fi
+            broadcast_name=$(install_profile "$IOS_BROADCAST_PROVISIONING_PROFILE_BASE64" broadcast)
+            if ! has_group broadcast; then
+              echo "::error::Provisioning profile '$broadcast_name' doesn't have the App Group $group. Turn on App Groups for the com.dampchat.dampchat.BroadcastExtension App ID, tick $group, then regenerate the profile. See docs/releases.md#ios."
+              exit 1
+            fi
+            echo "Broadcast extension profile '$broadcast_name'"
+            extensions+=("com.dampchat.dampchat.BroadcastExtension=$broadcast_name")
+          else
+            echo "::warning::IOS_BROADCAST_PROVISIONING_PROFILE_BASE64 not set: this build can't share the screen in calls. See docs/releases.md#ios."
+            removed+=(BroadcastExtension)
+          fi
+          if [ ${#removed[@]} -gt 0 ]; then
+            python3 ios/ci/remove_extension.py "${removed[@]}"
           fi
 
           # Distribution builds use the production APNs environment.
           plutil -replace aps-environment -string "$aps" ios/Runner/Runner.entitlements
-          python3 ios/ci/use_manual_signing.py "$IOS_TEAM_ID" "$name" ${nse_name:+"$nse_name"}
-          METHOD="$method" PROFILE="$name" NSE_PROFILE="$nse_name" python3 - <<'PY'
+          python3 ios/ci/use_manual_signing.py "$IOS_TEAM_ID" "$name" "${extensions[@]}"
+          METHOD="$method" PROFILE="$name" EXTENSIONS="$(printf '%s\n' "${extensions[@]}")" python3 - <<'PY'
           import os, plistlib
           profiles = {"com.dampchat.dampchat": os.environ["PROFILE"]}
-          if os.environ["NSE_PROFILE"]:
-              profiles["com.dampchat.dampchat.NotificationService"] = os.environ["NSE_PROFILE"]
+          for line in os.environ["EXTENSIONS"].splitlines():
+              if line:
+                  bundle_id, _, profile = line.partition("=")
+                  profiles[bundle_id] = profile
           options = {
               "method": os.environ["METHOD"],
               "teamID": os.environ["IOS_TEAM_ID"],
@@ -232,6 +275,8 @@ jobs:
           # Check the app really carries the push entitlement.
           unzip -q -o build/ios/ipa/*.ipa -d "$RUNNER_TEMP/ipa"
           codesign -d --entitlements - --xml "$RUNNER_TEMP"/ipa/Payload/*.app | plutil -p - | grep aps-environment
+          # Extensions that made it in (NotificationService, BroadcastExtension).
+          ls "$RUNNER_TEMP"/ipa/Payload/*.app/PlugIns 2>/dev/null || echo "No app extensions in this build"
       - name: Upload to TestFlight
         # altool normally finishes in about 1.5 minutes, but it can hang with
         # no output (run 48207131448 sat here for over an hour). Without a

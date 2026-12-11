@@ -76,6 +76,13 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<!-- Screen sharing in calls: flutter_webrtc and livekit_client read these
+	     to show the broadcast picker for our extension and to find the
+	     socket it sends frames to (BroadcastExtension/README.md). -->
+	<key>RTCAppGroupIdentifier</key>
+	<string>group.com.dampchat.dampchat</string>
+	<key>RTCScreenSharingExtension</key>
+	<string>com.dampchat.dampchat.BroadcastExtension</string>
 	<!-- Firebase/APNs push: wake the app to fetch and decrypt messages. -->
 	<key>UIBackgroundModes</key>
 	<array>

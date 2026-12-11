@@ -525,9 +525,10 @@ including the Sygnal push gateway in [deploy/sygnal](deploy/sygnal).
   with Element Call, Element Web and Element X, with media encrypted in
   encrypted rooms, call reactions, and "end call for everyone" for
   moderators. See [docs/calls.md](docs/calls.md).
-- **Screen sharing** in calls from Windows, Linux, desktop browsers and
-  Android, shown as its own tile; screens shared from Element Call show up
-  the same way.
+- **Screen sharing** in calls from Windows, Linux, desktop browsers,
+  Android and iOS (through iOS's Screen Broadcast picker; TestFlight builds
+  only, see [docs/releases.md](docs/releases.md#ios)), shown as its own
+  tile; screens shared from Element Call show up the same way.
 - **Floating call window**: leave the call screen and the call follows you
   in a small draggable window over every page, with mute and hang up
   buttons; tap it to go back.
@@ -601,8 +602,9 @@ user decides whether to copy or save it and who to send it to.
   running), and push for unsigned (sideloaded) iOS builds.
 - Code signing for the Windows installer (SmartScreen warns on the first
   install).
-- Screen sharing from iOS (it needs a broadcast upload extension) and from
-  mobile browsers (they can't capture the screen). iOS can still watch.
+- Screen sharing from mobile browsers (they can't capture the screen) and
+  from unsigned (sideloaded) iOS builds, which leave out the broadcast
+  extension.
 - Custom notification sounds for iOS pushes while the app is closed (needs
   a Notification Service Extension).
 - iPhone Duo fold awareness: Flutter doesn't report the iPhone Duo's hinge
