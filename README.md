@@ -338,6 +338,14 @@ All in Settings > Appearance, saved on the device unless noted:
   Images are uploaded to your homeserver unencrypted.
 - **Copy theme / Paste theme** shares a theme as JSON between devices or
   people; **Reset theme** goes back to the defaults.
+- **Motion**: on phones a room slides in over the room list and slides
+  back out on Back; a picture grows out of the chat into the image viewer
+  and shrinks back; new messages glide in at the bottom; the reply and edit
+  bar slides open; side panel pages and unread badges fade in; a room's
+  messages fade in once loaded, with a spinner only if loading takes a
+  moment. All short (under a quarter second). **Reduce motion** turns them
+  off, and they're also off when the device's own reduce motion /
+  remove animations setting is on.
 
 ### Search
 

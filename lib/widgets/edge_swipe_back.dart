@@ -3,6 +3,8 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'motion.dart';
+
 /// Whether swiping in from the left or right screen edge leaves a room, on
 /// iPhone (Android has the system back gesture). Kept on this device.
 class EdgeSwipeBackPrefs {
@@ -44,11 +46,22 @@ enum _Edge { left, right }
 ///
 /// Only touches that start within [edgeWidth] of an edge count, so swipes on
 /// messages (which ignore the same strip) keep working.
+///
+/// The same slide also runs without a finger: with [animateIn], [child]
+/// slides in from the right over [behind] when first shown, and
+/// [EdgeSwipeBackState.leave] (the back button) slides it back out before
+/// calling [onBack]. Both are skipped when motion is reduced.
 class EdgeSwipeBack extends StatefulWidget {
   final Widget child;
   final Widget? behind;
   final VoidCallback onBack;
+
+  /// Whether the edge swipe gesture is on. The slides in and out run
+  /// either way.
   final bool enabled;
+
+  /// Slide [child] in from the right when this is first built.
+  final bool animateIn;
 
   /// Checked when a swipe starts; false ignores it (say, a drawer is open).
   final bool Function()? canStart;
@@ -60,15 +73,16 @@ class EdgeSwipeBack extends StatefulWidget {
     required this.onBack,
     this.behind,
     this.enabled = true,
+    this.animateIn = false,
     this.canStart,
     super.key,
   });
 
   @override
-  State<EdgeSwipeBack> createState() => _EdgeSwipeBackState();
+  State<EdgeSwipeBack> createState() => EdgeSwipeBackState();
 }
 
-class _EdgeSwipeBackState extends State<EdgeSwipeBack>
+class EdgeSwipeBackState extends State<EdgeSwipeBack>
     with SingleTickerProviderStateMixin {
   /// 0 = in place, 1 = slid fully off screen.
   late final _progress = AnimationController(
@@ -78,6 +92,47 @@ class _EdgeSwipeBackState extends State<EdgeSwipeBack>
   final _slidingKey = GlobalKey();
   _Edge? _edge;
   bool _leaving = false;
+  bool _entered = false;
+
+  bool get _reduced => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_entered) return;
+    _entered = true;
+    if (!widget.animateIn || _reduced) return;
+    // Start off screen to the right (as if swiped away from the left
+    // edge) and slide into place.
+    _edge = _Edge.left;
+    _progress.value = 1;
+    _progress
+        .animateBack(0, duration: Motion.roomIn, curve: Curves.easeOutCubic)
+        .whenCompleteOrCancel(() {
+          if (mounted && !_leaving && _progress.value == 0) {
+            setState(() => _edge = null);
+          }
+        });
+  }
+
+  /// Slides [EdgeSwipeBack.child] out to the right, then calls
+  /// [EdgeSwipeBack.onBack]. Straight away when motion is reduced.
+  Future<void> leave() async {
+    if (_leaving) return;
+    _leaving = true;
+    if (_reduced) {
+      widget.onBack();
+      return;
+    }
+    _progress.stop();
+    setState(() => _edge ??= _Edge.left);
+    await _progress.animateTo(
+      1,
+      duration: Motion.roomOut,
+      curve: Curves.easeInCubic,
+    );
+    if (mounted) widget.onBack();
+  }
 
   @override
   void dispose() {
@@ -89,6 +144,7 @@ class _EdgeSwipeBackState extends State<EdgeSwipeBack>
 
   void _start(_Edge edge) {
     if (_leaving || widget.canStart?.call() == false) return;
+    // A swipe can begin while the room is still sliding in.
     _progress.stop();
     setState(() => _edge = edge);
   }
@@ -171,9 +227,25 @@ class _EdgeSwipeBackState extends State<EdgeSwipeBack>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (edge != null && widget.behind != null)
+          if (edge != null && widget.behind != null) ...[
             IgnorePointer(child: widget.behind!),
-          KeyedSubtree(key: _slidingKey, child: sliding),
+            // Dims what's behind while the room covers it.
+            IgnorePointer(
+              child: AnimatedBuilder(
+                animation: _progress,
+                builder: (context, _) => ColoredBox(
+                  color: Colors.black.withValues(
+                    alpha: 0.18 * (1 - _progress.value),
+                  ),
+                ),
+              ),
+            ),
+          ],
+          KeyedSubtree(
+            key: _slidingKey,
+            // No taps on a room that's on its way out.
+            child: IgnorePointer(ignoring: _leaving, child: sliding),
+          ),
         ],
       ),
     );

@@ -12,6 +12,7 @@ import '../theme/theme_colors_page.dart';
 import '../theme/theme_prefs.dart';
 import 'appearance_preview.dart';
 import 'setting_anchor.dart';
+import '../widgets/motion.dart';
 
 /// Sizes and gaps of a room list row for a spacing setting.
 ///
@@ -449,6 +450,24 @@ class AppearanceSettings extends StatelessWidget {
             ),
           ),
           const MessageStylePreview(),
+          const SizedBox(height: 8),
+          _Heading('Motion'),
+          SettingAnchor(
+            id: 'appearance.reduce-motion',
+            child: ValueListenableBuilder<bool>(
+              valueListenable: MotionPrefs.reduceMotion,
+              builder: (context, on, _) => SwitchListTile(
+                value: on,
+                onChanged: MotionPrefs.setReduceMotion,
+                title: const Text('Reduce motion'),
+                subtitle: const Text(
+                  'Rooms, pictures, panels and new messages appear '
+                  'straight away instead of sliding or fading in. Also on '
+                  'when your device’s own reduce motion setting is.',
+                ),
+              ),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Text(

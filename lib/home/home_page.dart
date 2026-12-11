@@ -25,6 +25,7 @@ import '../shortcuts/shortcuts_help.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/new_chat_dialog.dart';
 import '../widgets/edge_swipe_back.dart';
+import '../widgets/motion.dart';
 import '../widgets/fold.dart';
 import '../widgets/side_panel.dart';
 import 'member_panel.dart';
@@ -60,6 +61,8 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
+  final _narrowListKey = GlobalKey();
+  final _narrowSwipeKey = GlobalKey<EdgeSwipeBackState>();
 
   /// Null = Home.
   String? _spaceId;
@@ -1020,7 +1023,11 @@ class _HomePageState extends State<HomePage> {
         VerticalDivider(width: 1, color: c.divider),
         SizedBox(
           width: _panelWidth(panels.last),
-          child: _panelStack(panels, room),
+          // Each page a panel shows fades in rather than popping in.
+          child: FadeOnChange(
+            trigger: panels.last.id,
+            child: _panelStack(panels, room),
+          ),
         ),
       ],
     );
@@ -1195,10 +1202,26 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildNarrow(Room? room, double width) {
-    if (room == null) {
-      return Scaffold(key: _scaffoldKey, body: _roomList());
+  /// The phone room list, kept under one key so it moves (state and
+  /// all) between its own screen and the view behind a sliding room.
+  Widget _narrowRoomList() => KeyedSubtree(
+    key: _narrowListKey,
+    child: Scaffold(body: _roomList()),
+  );
+
+  /// Back from a room to the room list on a phone: the room slides away
+  /// first (see [EdgeSwipeBack]).
+  void _leaveNarrowRoom() {
+    final swipe = _narrowSwipeKey.currentState;
+    if (swipe != null) {
+      swipe.leave();
+    } else {
+      setState(() => _roomId = null);
     }
+  }
+
+  Widget _buildNarrow(Room? room, double width) {
+    if (room == null) return _narrowRoomList();
     // Back (Android button or gesture) returns to the room list.
     return PopScope(
       canPop: false,
@@ -1210,15 +1233,18 @@ class _HomePageState extends State<HomePage> {
           scaffold.closeEndDrawer();
           return;
         }
-        setState(() => _roomId = null);
+        _leaveNarrowRoom();
       },
       child: ValueListenableBuilder<bool>(
         valueListenable: EdgeSwipeBackPrefs.enabled,
         builder: (context, edgeSwipe, child) => EdgeSwipeBack(
+          key: _narrowSwipeKey,
           // iPhone has no system back gesture: swiping in from either
           // screen edge returns to the room list, like Android's.
           enabled: EdgeSwipeBackPrefs.supported && edgeSwipe,
-          behind: Scaffold(body: _roomList()),
+          // Opening a room slides it in over the list; Back slides it out.
+          animateIn: true,
+          behind: _narrowRoomList(),
           canStart: () {
             final scaffold = _scaffoldKey.currentState;
             return scaffold == null ||
@@ -1246,7 +1272,7 @@ class _HomePageState extends State<HomePage> {
               leading: IconButton(
                 tooltip: 'Back to rooms',
                 icon: const Icon(Icons.arrow_back),
-                onPressed: () => setState(() => _roomId = null),
+                onPressed: _leaveNarrowRoom,
               ),
               onToggleMembers: () => _scaffoldKey.currentState?.openEndDrawer(),
             ),
