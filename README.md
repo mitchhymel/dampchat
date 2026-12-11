@@ -224,6 +224,11 @@ rooms.
   default double tap reacts with 👍 and swipe right replies. Swipes are for touch screens; with a
   mouse, dragging selects text. Saved in account data, so every device
   agrees.
+- **Edge swipe back on iPhone**: in a room, swipe in from the left or right
+  edge of the screen to slide back to the room list, like Android's back
+  gesture. The room follows your finger with the room list underneath.
+  Message swipes ignore the edge strip, so the two don't clash. Can be
+  turned off in Settings > Gestures (per device).
 - **Polls**: create one from the attach menu (2 to 20 answers, single or
   multiple choice, results shown live or only when it ends), vote and
   change your vote, and end your own poll. Polls from Element and other

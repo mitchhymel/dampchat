@@ -8,6 +8,7 @@ import '../messages/emoji_picker.dart';
 import '../messages/message_gestures.dart';
 import '../messages/quick_reaction.dart';
 import '../theme/dampchat_theme.dart';
+import '../widgets/edge_swipe_back.dart';
 import 'setting_anchor.dart';
 
 /// Settings › Gestures: what double-tapping, triple-tapping and swiping a
@@ -240,6 +241,25 @@ class _GestureSettingsState extends State<GestureSettings> {
               style: TextStyle(color: c.muted, fontSize: 13),
             ),
           ),
+          if (EdgeSwipeBackPrefs.supported) ...[
+            _heading('Screen edges'),
+            SettingAnchor(
+              id: 'gestures.edge-swipe-back',
+              child: ValueListenableBuilder<bool>(
+                valueListenable: EdgeSwipeBackPrefs.enabled,
+                builder: (context, on, _) => SwitchListTile(
+                  value: on,
+                  onChanged: EdgeSwipeBackPrefs.setEnabled,
+                  secondary: Icon(Icons.arrow_back, color: c.muted),
+                  title: const Text('Swipe from the edge to go back'),
+                  subtitle: const Text(
+                    'In a room, swipe in from the left or right edge of the '
+                    'screen to return to the room list. Only on this device.',
+                  ),
+                ),
+              ),
+            ),
+          ],
           if (MessageGesture.values.any(
             (g) =>
                 _current[g].isCustom &&

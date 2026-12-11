@@ -1,4 +1,3 @@
-
 import 'package:flutter/foundation.dart';
 
 import '../calls/call_prefs.dart';
@@ -10,6 +9,7 @@ import '../notifications/taskbar_badge.dart';
 import '../shortcuts/shortcut_bindings.dart';
 import '../updates/app_updater.dart';
 import '../updates/linux_desktop_entry.dart';
+import '../widgets/edge_swipe_back.dart';
 import 'gif_provider_prefs.dart';
 
 /// One thing Settings search can find.
@@ -602,6 +602,25 @@ final List<SettingEntry> settingEntries = [
     title: 'Swipe left',
     description: 'What swiping a message to the left does',
     keywords: ['swipe to reply', 'slide', 'drag', 'reply', 'react', 'gesture'],
+  ),
+  SettingEntry(
+    id: 'gestures.edge-swipe-back',
+    section: 'gestures',
+    group: 'Screen edges',
+    title: 'Swipe from the edge to go back',
+    description: 'Swipe in from a screen edge to return to the room list',
+    keywords: const [
+      'back',
+      'back gesture',
+      'edge',
+      'swipe back',
+      'go back',
+      'navigation',
+      'room list',
+      'iphone',
+      'gesture',
+    ],
+    available: () => EdgeSwipeBackPrefs.supported,
   ),
 
   // ── Reactions ──
