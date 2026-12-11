@@ -9,6 +9,7 @@ import 'inbox.dart';
 import 'inbox_match.dart';
 import 'saved_messages.dart';
 import '../widgets/hover_ink.dart';
+import '../widgets/timed_snack_bar.dart';
 
 /// Width of the inbox panel beside the chat on wide layouts.
 const inboxPanelWidth = 380.0;
@@ -118,7 +119,7 @@ class _InboxPageState extends State<InboxPage>
       messenger
         ?..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
+          timedSnackBar(
             content: const Text('Done: removed from saved'),
             action: SnackBarAction(
               label: 'Undo',
@@ -128,7 +129,7 @@ class _InboxPageState extends State<InboxPage>
         );
     } catch (e) {
       messenger?.showSnackBar(
-        SnackBar(content: Text("Couldn't update your saved messages: $e")),
+        timedSnackBar(content: Text("Couldn't update your saved messages: $e")),
       );
     }
   }

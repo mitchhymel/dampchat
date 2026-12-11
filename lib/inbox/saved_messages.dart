@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../widgets/timed_snack_bar.dart';
+
 /// Account data that holds the user's saved-for-later messages, so the
 /// list follows them to every device. Only room and event ids are stored:
 /// never any message text, which stays encrypted in its room.
@@ -217,7 +219,7 @@ Future<void> toggleSavedForLater(BuildContext context, Event event) async {
       messenger
         ?..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
+          timedSnackBar(
             content: const Text('Removed from saved'),
             action: removed == null
                 ? null
@@ -232,7 +234,7 @@ Future<void> toggleSavedForLater(BuildContext context, Event event) async {
       messenger
         ?..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
+          timedSnackBar(
             content: const Text(
               'Saved for later. Find it under Saved in your '
               'inbox.',
@@ -246,7 +248,7 @@ Future<void> toggleSavedForLater(BuildContext context, Event event) async {
     }
   } catch (e) {
     messenger?.showSnackBar(
-      SnackBar(content: Text("Couldn't update your saved messages: $e")),
+      timedSnackBar(content: Text("Couldn't update your saved messages: $e")),
     );
   }
 }
