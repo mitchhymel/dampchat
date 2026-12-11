@@ -17,9 +17,16 @@ class UploadState {
   /// thumbnail or encrypts the file).
   final int total;
 
-  const UploadState({this.sent = 0, this.total = 0});
+  /// The user cancelled it; it's being stopped and taken out.
+  final bool cancelling;
+
+  const UploadState({this.sent = 0, this.total = 0, this.cancelling = false});
 
   bool get started => total > 0;
+
+  /// The file has gone up; only the message itself is left to send, too
+  /// late to cancel.
+  bool get uploaded => started && sent >= total;
 
   /// 0..1, or null before the upload starts.
   double? get fraction => started ? (sent / total).clamp(0.0, 1.0) : null;
@@ -60,11 +67,41 @@ class UploadProgress {
   /// running.
   static ValueListenable<UploadState>? of(String eventId) => _byTxid[eventId];
 
+  /// Fires when the user cancels the upload for each transaction id.
+  static final _aborts = <String, Completer<void>>{};
+
+  /// Transaction ids whose upload the user cancelled, until the sender
+  /// has seen it with [takeCancelled].
+  static final _cancelled = <String>{};
+
+  /// Stops the upload for [txid]: the request in flight is aborted and any
+  /// later one (the SDK retries, then uploads a thumbnail) is refused at
+  /// once, so the send fails and the sender takes the message out.
+  /// Does nothing once the file has finished uploading.
+  static void cancel(String txid) {
+    final notifier = _byTxid[txid];
+    if (notifier == null || notifier.value.uploaded) return;
+    _cancelled.add(txid);
+    final s = notifier.value;
+    notifier.value = UploadState(
+      sent: s.sent,
+      total: s.total,
+      cancelling: true,
+    );
+    final abort = _aborts[txid];
+    if (abort != null && !abort.isCompleted) abort.complete();
+  }
+
+  /// Whether the user cancelled [txid]'s upload; forgets it.
+  static bool takeCancelled(String txid) => _cancelled.remove(txid);
+
   /// Runs [send] (which uploads the file for [txid]) so that the upload
-  /// request reports its progress under [txid].
+  /// request reports its progress under [txid] and can be cancelled.
   static Future<T> track<T>(String txid, Future<T> Function() send) async {
     final notifier = ValueNotifier(const UploadState());
     _byTxid[txid] = notifier;
+    _aborts[txid] = Completer<void>();
+    _cancelled.remove(txid);
     _lastStatus.remove(txid);
     try {
       return await runZoned(
@@ -73,6 +110,7 @@ class UploadProgress {
       );
     } finally {
       _byTxid.remove(txid);
+      _aborts.remove(txid);
       // Listeners may still be reading it this frame.
       scheduleMicrotask(notifier.dispose);
     }
@@ -81,6 +119,20 @@ class UploadProgress {
 
 final _zoneKey = Object();
 final _txidKey = Object();
+
+/// The matrix error code a cancelled upload answers with. The SDK stops
+/// at a Matrix error, where a network error would make it retry for a
+/// minute.
+const cancelledUploadErrcode = 'COM.DAMPCHAT.UPLOAD_CANCELLED';
+
+/// Thrown by [sendAttachmentBytes] when the user cancelled the upload and
+/// the message was taken out of the timeline. Nothing to report.
+class UploadCancelled implements Exception {
+  const UploadCancelled();
+
+  @override
+  String toString() => 'Upload cancelled';
+}
 
 /// Wraps the Matrix client's HTTP client so media uploads made inside
 /// [UploadProgress.track] report how many bytes have gone out. Other
@@ -119,9 +171,29 @@ class ProgressHttpClient extends http.BaseClient {
       }
     }
 
+    final txid = Zone.current[_txidKey] as String?;
+    if (txid != null && UploadProgress._cancelled.contains(txid)) {
+      return Future.value(_cancelledResponse(request));
+    }
     report(0);
-    return _send(request, body, report, Zone.current[_txidKey] as String?);
+    return _send(request, body, report, txid);
   }
+
+  /// What a cancelled upload answers: a Matrix error, so the SDK gives up.
+  static http.StreamedResponse _cancelledResponse(http.BaseRequest request) =>
+      http.StreamedResponse(
+        Stream.value(
+          utf8.encode(
+            jsonEncode({
+              'errcode': cancelledUploadErrcode,
+              'error': 'The upload was cancelled.',
+            }),
+          ),
+        ),
+        400,
+        headers: {'content-type': 'application/json'},
+        request: request,
+      );
 
   /// Sends a message event, remembering why the server refused it.
   Future<http.StreamedResponse> _watchSend(
@@ -157,7 +229,27 @@ class ProgressHttpClient extends http.BaseClient {
     void Function(int) report,
     String? txid,
   ) async {
-    final response = await sendWithProgress(_inner, request, body, report);
+    final http.StreamedResponse response;
+    try {
+      response = await sendWithProgress(
+        _inner,
+        request,
+        body,
+        report,
+        abortTrigger: txid == null
+            ? null
+            : UploadProgress._aborts[txid]?.future,
+      );
+    } catch (_) {
+      if (txid != null && UploadProgress._cancelled.contains(txid)) {
+        return _cancelledResponse(request);
+      }
+      rethrow;
+    }
+    if (txid != null && UploadProgress._cancelled.contains(txid)) {
+      // Finished just as it was cancelled: still take it out.
+      return _cancelledResponse(request);
+    }
     if (txid != null) UploadProgress._lastStatus[txid] = response.statusCode;
     if (response.statusCode != 413) return response;
     // A reverse proxy in front of the homeserver (nginx's

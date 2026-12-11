@@ -9,10 +9,17 @@ import '../attachment_sender.dart';
 
 const _channel = MethodChannel('dampchat/clipboard');
 
-/// Whether [readClipboardFiles] can find anything on this platform. Only
-/// the Windows runner reads copied files so far.
-bool get clipboardFilesSupported =>
-    defaultTargetPlatform == TargetPlatform.windows;
+/// Whether [readClipboardFiles] can find anything on this platform. The
+/// Windows (CF_HDROP), Linux (file URIs), Android (content URIs) and iOS
+/// (pasteboard item providers) runners read copied files; Android and iOS
+/// copy them into the app's cache first.
+bool get clipboardFilesSupported => switch (defaultTargetPlatform) {
+  TargetPlatform.windows ||
+  TargetPlatform.linux ||
+  TargetPlatform.android ||
+  TargetPlatform.iOS => true,
+  _ => false,
+};
 
 /// Whether the clipboard holds copied files.
 Future<bool> clipboardHasFiles() async {
@@ -26,8 +33,10 @@ Future<bool> clipboardHasFiles() async {
 }
 
 /// The files on the clipboard (folders are skipped), or an empty list.
+/// Checks [clipboardHasFiles] first, which doesn't read the clipboard, so a
+/// text paste doesn't show iOS's paste prompt (or Android's notice) twice.
 Future<List<AttachmentSource>> readClipboardFiles() async {
-  if (!clipboardFilesSupported) return const [];
+  if (!await clipboardHasFiles()) return const [];
   final List<String> paths;
   try {
     paths = await _channel.invokeListMethod<String>('readFiles') ?? const [];
