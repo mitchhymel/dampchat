@@ -219,7 +219,9 @@ rooms.
   Play all GIFs in the picker turns that off at the user's own risk. The GIPHY key is kept in
   the platform's secure storage on that device only.
 - **Reactions** with an emoji picker and recent emoji, **replies**,
-  **pinned messages**, and **threads** (create, reply and view).
+  **pinned messages**, and **threads** (create, reply and view). On
+  desktop, hovering a message shows your 3 most recently used emoji
+  (Unicode or custom) in its toolbar for one-click reactions.
 - **Message gestures** (Settings > Gestures): choose what double tap,
   triple tap, swipe right and swipe left do to a message: react with any
   emoji (Unicode or custom), reply, reply in a thread, edit your own
