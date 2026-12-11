@@ -256,6 +256,13 @@ class _ImagePreview extends StatefulWidget {
 class _ImagePreviewState extends State<_ImagePreview> {
   late Future<MatrixFile> _file;
 
+  /// This picture's own [Hero] tag, so the viewer grows out of it (the
+  /// same message can be on screen twice, say in a thread panel).
+  final _heroTag = Object();
+
+  /// The bytes on show, handed to the viewer to show at once.
+  Uint8List? _shown;
+
   @override
   void initState() {
     super.initState();
@@ -291,7 +298,12 @@ class _ImagePreviewState extends State<_ImagePreview> {
       semanticLabel: e.mediaFileName,
       onTap: e.type == EventTypes.Sticker || e.isGif
           ? null
-          : () => ImageViewerPage.open(context, e),
+          : () => ImageViewerPage.open(
+              context,
+              e,
+              heroTag: _heroTag,
+              placeholder: _shown,
+            ),
       child: FutureBuilder<MatrixFile>(
         future: _file,
         builder: (context, snap) {
@@ -348,18 +360,21 @@ class _ImagePreviewState extends State<_ImagePreview> {
               ),
             );
           }
+          _shown = file.bytes;
+          final image = Image.memory(
+            file.bytes,
+            fit: e.type == EventTypes.Sticker ? BoxFit.contain : BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) =>
+                MediaErrorTile(message: "Can't show this image"),
+          );
           return Stack(
             fit: StackFit.expand,
             children: [
-              Image.memory(
-                file.bytes,
-                fit: e.type == EventTypes.Sticker
-                    ? BoxFit.contain
-                    : BoxFit.cover,
-                gaplessPlayback: true,
-                errorBuilder: (_, _, _) =>
-                    MediaErrorTile(message: "Can't show this image"),
-              ),
+              if (e.type == EventTypes.Sticker)
+                image
+              else
+                Hero(tag: _heroTag, child: image),
             ],
           );
         },

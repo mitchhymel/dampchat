@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -8,6 +9,7 @@ import 'media_info.dart';
 import 'media_top_bar.dart';
 import 'save_attachment.dart';
 import '../theme/text_zoom.dart';
+import '../widgets/motion.dart';
 
 const _minScale = 1.0;
 const _maxScale = 8.0;
@@ -27,21 +29,50 @@ class ImageViewerPage extends StatefulWidget {
   /// to the page it shows.
   final FocusNode? focusNode;
 
+  /// The [Hero] tag of the picture in the chat the viewer was opened
+  /// from: the image grows out of it and shrinks back into it.
+  final Object? heroTag;
+
+  /// The picture as the chat shows it (usually the thumbnail), shown at
+  /// once while the full image loads and during the [Hero] flight.
+  final Uint8List? placeholder;
+
   const ImageViewerPage({
     required this.event,
     this.onZoomChanged,
     this.focusNode,
+    this.heroTag,
+    this.placeholder,
     super.key,
   });
 
-  static Future<void> open(BuildContext context, Event event) {
+  static Future<void> open(
+    BuildContext context,
+    Event event, {
+    Object? heroTag,
+    Uint8List? placeholder,
+  }) {
+    final reduced = Motion.reduced(context);
+    final hero = !reduced && heroTag != null;
     return Navigator.of(context).push(
       // Opaque, so the chat underneath (which may hold <video> platform
       // views on web) stops painting once the viewer is up.
       PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 150),
-        reverseTransitionDuration: const Duration(milliseconds: 120),
-        pageBuilder: (_, _, _) => ImageViewerPage(event: event),
+        transitionDuration: reduced
+            ? Duration.zero
+            : hero
+            ? Motion.hero
+            : const Duration(milliseconds: 150),
+        reverseTransitionDuration: reduced
+            ? Duration.zero
+            : hero
+            ? const Duration(milliseconds: 200)
+            : const Duration(milliseconds: 120),
+        pageBuilder: (_, _, _) => ImageViewerPage(
+          event: event,
+          heroTag: hero ? heroTag : null,
+          placeholder: placeholder,
+        ),
         transitionsBuilder: (_, animation, _, child) =>
             FadeTransition(opacity: animation, child: child),
       ),
@@ -182,7 +213,7 @@ class _ImageViewerPageState extends State<ImageViewerPage>
   /// Area the viewer fills, from the last layout.
   Size _viewport = Size.zero;
 
-  Widget _image(MatrixFile file) {
+  Widget _image(MatrixFile file, {bool full = false}) {
     final provider = MemoryImage(file.bytes);
     if (_sizeListeners.add(file.bytes)) {
       final stream = provider.resolve(ImageConfiguration.empty);
@@ -200,17 +231,32 @@ class _ImageViewerPageState extends State<ImageViewerPage>
       }, onError: (_, _) => stream.removeListener(listener));
       stream.addListener(listener);
     }
+    final placeholder = widget.placeholder;
     return Image(
       image: provider,
       fit: BoxFit.contain,
       gaplessPlayback: true,
       filterQuality: FilterQuality.medium,
+      // Keep showing the chat's copy until the full image is decoded,
+      // instead of a black frame in between.
+      frameBuilder: full && placeholder != null
+          ? (context, child, frame, sync) =>
+                frame == null && !sync ? _placeholderImage(placeholder) : child
+          : null,
       errorBuilder: (_, _, _) => const _Message(
         icon: Icons.broken_image_outlined,
         text: "This image can't be shown.",
       ),
     );
   }
+
+  Widget _placeholderImage(Uint8List bytes) => Image.memory(
+    bytes,
+    fit: BoxFit.contain,
+    gaplessPlayback: true,
+    filterQuality: FilterQuality.medium,
+    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+  );
 
   /// Whether [local] (a point in the viewer) is on the image itself, as
   /// zoomed and panned, rather than on the black around it. Null while the
@@ -231,6 +277,33 @@ class _ImageViewerPageState extends State<ImageViewerPage>
     }
   }
 
+  /// [viewer] as the end of the flight from the chat: a box the image's
+  /// shape, centred, so the picture grows straight into place.
+  Widget _hero(Widget viewer) {
+    final tag = widget.heroTag;
+    final aspect = event.mediaAspectRatio;
+    if (tag == null || aspect == null || aspect <= 0) return viewer;
+    final placeholder = widget.placeholder;
+    return Center(
+      child: AspectRatio(
+        aspectRatio: aspect,
+        child: Hero(
+          tag: tag,
+          // The chat's copy, cropped like the chat crops it, shows during
+          // the flight both ways, so the flight never waits for a decode.
+          flightShuttleBuilder: placeholder == null
+              ? null
+              : (_, _, _, _, _) => Image.memory(
+                  placeholder,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                ),
+          child: viewer,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final sender = event.senderFromMemoryOrFallback.calcDisplayname();
@@ -240,7 +313,7 @@ class _ImageViewerPageState extends State<ImageViewerPage>
     final viewer = FutureBuilder<MatrixFile>(
       future: _full,
       builder: (context, full) {
-        if (full.data != null) return _image(full.data!);
+        if (full.data != null) return _image(full.data!, full: true);
         if (full.hasError) {
           return _Message(
             icon: Icons.error_outline,
@@ -254,6 +327,7 @@ class _ImageViewerPageState extends State<ImageViewerPage>
         return Stack(
           fit: StackFit.expand,
           children: [
+            if (widget.placeholder case final p?) _placeholderImage(p),
             if (_thumb != null)
               FutureBuilder<MatrixFile>(
                 future: _thumb,
@@ -303,7 +377,7 @@ class _ImageViewerPageState extends State<ImageViewerPage>
                         minScale: _minScale,
                         maxScale: _maxScale,
                         panEnabled: _scale > _minScale + 0.01,
-                        child: SizedBox.expand(child: viewer),
+                        child: SizedBox.expand(child: _hero(viewer)),
                       ),
                     );
                   },

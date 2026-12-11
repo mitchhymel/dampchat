@@ -18,6 +18,7 @@ import 'theme/theme_prefs.dart';
 import 'updates/app_updater.dart';
 import 'updates/update_ui.dart';
 import 'widgets/fold.dart';
+import 'widgets/motion.dart';
 
 class DampchatApp extends StatefulWidget {
   final Client client;
@@ -75,58 +76,70 @@ class _DampchatAppState extends State<DampchatApp> {
   @override
   Widget build(BuildContext context) {
     final client = widget.client;
-    return ValueListenableBuilder<ThemeConfig>(
-      valueListenable: ThemePrefs.config,
-      builder: (context, theme, _) => MaterialApp(
-        title: 'dampchat',
-        navigatorKey: _navigatorKey,
-        navigatorObservers: [CallRouteObserver.instance],
-        theme: buildDampTheme(
-          Brightness.light,
-          colors: theme.light,
-          style: theme.style,
-          fontFamily: theme.fontFamily,
-        ),
-        darkTheme: buildDampTheme(
-          Brightness.dark,
-          colors: theme.dark,
-          style: theme.style,
-          fontFamily: theme.fontFamily,
-        ),
-        themeMode: theme.mode,
-        // Settings › Appearance › Text size scales every text in the app,
-        // on top of the system's own text scaling.
-        builder: (context, child) {
-          final mq = MediaQuery.of(context);
-          final system = mq.textScaler.scale(ThemeConfig.defaultFontSize);
-          return MediaQuery(
-            data: withSimulatedFold(mq).copyWith(
-              textScaler: TextScaler.linear(
-                system / ThemeConfig.defaultFontSize * theme.textScale,
-              ),
-            ),
-            // Ctrl+wheel, pinch and Ctrl+plus/minus change the text size.
-            child: TextZoom(
-              // The floating call window sits over every page.
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  child!,
-                  CallPip(navigatorKey: _navigatorKey),
-                ],
-              ),
-            ),
-          );
-        },
-        // Swap between login and the home layout whenever the login state
-        // changes.
-        home: StreamBuilder(
-          stream: client.onLoginStateChanged.stream,
-          builder: (context, _) => client.isLogged()
-              ? HomePage(client: client)
-              : LoginPage(client: client),
-        ),
-      ),
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        ThemePrefs.config,
+        MotionPrefs.reduceMotion,
+      ]),
+      builder: (context, _) => _app(client, ThemePrefs.config.value),
     );
   }
+
+  Widget _app(Client client, ThemeConfig theme) => MaterialApp(
+    title: 'dampchat',
+    navigatorKey: _navigatorKey,
+    navigatorObservers: [CallRouteObserver.instance],
+    theme: buildDampTheme(
+      Brightness.light,
+      colors: theme.light,
+      style: theme.style,
+      fontFamily: theme.fontFamily,
+    ),
+    darkTheme: buildDampTheme(
+      Brightness.dark,
+      colors: theme.dark,
+      style: theme.style,
+      fontFamily: theme.fontFamily,
+    ),
+    themeMode: theme.mode,
+    themeAnimationStyle: MotionPrefs.reduceMotion.value
+        ? AnimationStyle.noAnimation
+        : null,
+    // Settings › Appearance › Text size scales every text in the app,
+    // on top of the system's own text scaling.
+    builder: (context, child) {
+      final mq = MediaQuery.of(context);
+      final system = mq.textScaler.scale(ThemeConfig.defaultFontSize);
+      return MediaQuery(
+        data: withSimulatedFold(mq).copyWith(
+          textScaler: TextScaler.linear(
+            system / ThemeConfig.defaultFontSize * theme.textScale,
+          ),
+          // Settings › Appearance › Reduce motion, on top of the
+          // system's setting. The app's transitions all check this.
+          disableAnimations:
+              mq.disableAnimations || MotionPrefs.reduceMotion.value,
+        ),
+        // Ctrl+wheel, pinch and Ctrl+plus/minus change the text size.
+        child: TextZoom(
+          // The floating call window sits over every page.
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              child!,
+              CallPip(navigatorKey: _navigatorKey),
+            ],
+          ),
+        ),
+      );
+    },
+    // Swap between login and the home layout whenever the login state
+    // changes.
+    home: StreamBuilder(
+      stream: client.onLoginStateChanged.stream,
+      builder: (context, _) => client.isLogged()
+          ? HomePage(client: client)
+          : LoginPage(client: client),
+    ),
+  );
 }

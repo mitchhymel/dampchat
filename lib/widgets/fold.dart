@@ -143,12 +143,17 @@ class _OnePaneTransitions extends PageTransitionsBuilder {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => inner.buildTransitions(
-    route,
-    context,
-    animation,
-    secondaryAnimation,
+  ) {
     // The home layout splits itself around the hinge.
-    route.isFirst ? child : OnePane(child: child),
-  );
+    final page = route.isFirst ? child : OnePane(child: child);
+    // Reduce motion: pages just appear.
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return page;
+    return inner.buildTransitions(
+      route,
+      context,
+      animation,
+      secondaryAnimation,
+      page,
+    );
+  }
 }

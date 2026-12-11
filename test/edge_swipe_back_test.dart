@@ -93,4 +93,75 @@ void main() {
     await tester.pumpAndSettle();
     expect(backs(), 0);
   });
+
+  group('slides without a finger', () {
+    Future<(GlobalKey<EdgeSwipeBackState>, int Function())> pumpAuto(
+      WidgetTester tester, {
+      bool reduced = false,
+    }) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final key = GlobalKey<EdgeSwipeBackState>();
+      var backs = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: const Size(400, 800),
+              disableAnimations: reduced,
+            ),
+            child: EdgeSwipeBack(
+              key: key,
+              animateIn: true,
+              onBack: () => backs++,
+              behind: const SizedBox.expand(key: Key('behind')),
+              child: const Scaffold(body: Text('Room', key: Key('room'))),
+            ),
+          ),
+        ),
+      );
+      return (key, () => backs);
+    }
+
+    double roomX(WidgetTester tester) =>
+        tester.getTopLeft(find.byType(Scaffold)).dx;
+
+    testWidgets('a room slides in from the right over the list', (
+      tester,
+    ) async {
+      await pumpAuto(tester);
+      // First frame: off to the right, the list showing behind.
+      expect(roomX(tester), greaterThan(300));
+      expect(find.byKey(const Key('behind')), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 100));
+      final mid = roomX(tester);
+      expect(mid, greaterThan(0));
+      expect(mid, lessThan(400));
+      await tester.pumpAndSettle();
+      expect(roomX(tester), 0);
+      expect(find.byKey(const Key('behind')), findsNothing);
+    });
+
+    testWidgets('leave slides it out, then goes back', (tester) async {
+      final (key, backs) = await pumpAuto(tester);
+      await tester.pumpAndSettle();
+      key.currentState!.leave();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(backs(), 0);
+      expect(roomX(tester), greaterThan(0));
+      expect(find.byKey(const Key('behind')), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(backs(), 1);
+    });
+
+    testWidgets('reduce motion skips both slides', (tester) async {
+      final (key, backs) = await pumpAuto(tester, reduced: true);
+      expect(roomX(tester), 0);
+      expect(find.byKey(const Key('behind')), findsNothing);
+      key.currentState!.leave();
+      expect(backs(), 1);
+    });
+  });
 }

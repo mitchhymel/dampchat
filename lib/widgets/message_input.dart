@@ -24,6 +24,7 @@ import '../theme/dampchat_theme.dart';
 import 'composer_picker.dart';
 import 'mention_suggestions.dart';
 import 'hover_ink.dart';
+import 'motion.dart';
 
 /// Composer at the bottom of a room. Text is Markdown, previewed live by
 /// [MarkdownEditingController]; the "Aa" button shows a formatting toolbar,
@@ -828,7 +829,18 @@ class _MessageInputState extends State<MessageInput> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ?widget.header,
+                // The reply / edit bar slides open and closed rather than
+                // popping in, so the messages above move smoothly.
+                AnimatedSize(
+                  duration: Motion.of(context, Motion.quick),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.bottomCenter,
+                  child: AnimatedSwitcher(
+                    duration: Motion.of(context, Motion.quick),
+                    child:
+                        widget.header ?? const SizedBox(width: double.infinity),
+                  ),
+                ),
                 if (widget.attachments case final pending?)
                   TextFieldTapRegion(
                     child: ExcludeFocus(

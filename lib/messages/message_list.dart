@@ -3,6 +3,7 @@ import 'package:matrix/matrix.dart';
 
 import '../rooms/member_colors.dart';
 import '../settings/appearance_settings.dart';
+import '../widgets/motion.dart';
 import 'message_row.dart';
 import 'read_receipts.dart';
 import 'unread_divider.dart';
@@ -133,24 +134,118 @@ class MessageList extends StatelessWidget {
             // A reply shows who wrote it, under the quote.
             event.inReplyToEventId(includingFallback: false) == null;
         final readers = receipts[event.eventId];
-        return Column(
+        return MessageArrival(
           key: jumper.keyFor(event.eventId),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (newDay) DayDivider(date: event.originServerTs),
-            if (event.eventId == firstUnreadId) const UnreadDivider(),
-            MessageRow(
-              event: event,
-              showHeader: !grouped,
-              scope: scope,
-              highlighted: event.eventId == highlightedId,
-              card: cards,
-            ),
-            if (readers != null && readers.isNotEmpty)
-              ReadReceiptRow(client: event.room.client, receipts: readers),
-          ],
+          event: event,
+          // Only the newest few rows can be ones that just arrived.
+          eligible: i < 3,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (newDay) DayDivider(date: event.originServerTs),
+              if (event.eventId == firstUnreadId) const UnreadDivider(),
+              MessageRow(
+                event: event,
+                showHeader: !grouped,
+                scope: scope,
+                highlighted: event.eventId == highlightedId,
+                card: cards,
+              ),
+              if (readers != null && readers.isNotEmpty)
+                ReadReceiptRow(client: event.room.client, receipts: readers),
+            ],
+          ),
         );
       },
+    );
+  }
+}
+
+/// Lets a message that just arrived (sent or received while the room is
+/// open) grow in at the bottom of the list and fade in, so the messages
+/// above glide up instead of jumping. Older messages, ones scrolled back
+/// into view and ones that were already shown (a sent message keeps its
+/// transaction id when the server's copy replaces it) appear at once.
+class MessageArrival extends StatefulWidget {
+  final Event event;
+  final bool eligible;
+  final Widget child;
+
+  const MessageArrival({
+    required this.event,
+    required this.eligible,
+    required this.child,
+    super.key,
+  });
+
+  /// Messages newer than this are "just arrived". Allows for some clock
+  /// difference between this device and the homeserver.
+  static const fresh = Duration(seconds: 8);
+
+  /// Event and transaction ids already shown, so each message animates at
+  /// most once.
+  static final _seen = <String>{};
+
+  static bool _markSeen(Event e) {
+    final txn = e.transactionId;
+    final already =
+        _seen.contains(e.eventId) || (txn != null && _seen.contains(txn));
+    if (_seen.length > 400) _seen.clear();
+    _seen.add(e.eventId);
+    if (txn != null) _seen.add(txn);
+    return already;
+  }
+
+  @override
+  State<MessageArrival> createState() => _MessageArrivalState();
+}
+
+class _MessageArrivalState extends State<MessageArrival>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _c;
+  CurvedAnimation? _curve;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_c != null) return;
+    final e = widget.event;
+    final seen = MessageArrival._markSeen(e);
+    final age = DateTime.now().difference(e.originServerTs);
+    final animate =
+        widget.eligible &&
+        !seen &&
+        age < MessageArrival.fresh &&
+        !Motion.reduced(context);
+    final c = _c = AnimationController(
+      vsync: this,
+      duration: Motion.quick,
+      value: animate ? 0 : 1,
+    );
+    _curve = CurvedAnimation(parent: c, curve: Curves.easeOutCubic);
+    if (animate) c.forward();
+  }
+
+  @override
+  void dispose() {
+    _curve?.dispose();
+    _c?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = _curve!;
+    // Align rather than SizeTransition: no clipping, so hover toolbars and
+    // avatars that poke out of a row aren't cut off.
+    return AnimatedBuilder(
+      animation: t,
+      child: FadeTransition(opacity: t, child: widget.child),
+      builder: (context, child) => Align(
+        alignment: Alignment.topCenter,
+        heightFactor: t.value,
+        child: child,
+      ),
     );
   }
 }
