@@ -16,6 +16,16 @@ const defaultQuickEmoji = ['👍', '❤️', '😂', '😮', '😢', '🎉'];
 /// Orders the picker's custom emoji when sorted by "Recently used".
 const recentEmotesType = 'com.dampchat.recent_emotes';
 
+/// Account data with the last few emoji the user reacted with or picked,
+/// Unicode and custom (mxc://) mixed, most recent first, so the message
+/// hover toolbar can offer them. The two lists above keep counts but can't
+/// tell which of a Unicode and a custom emoji came last.
+/// Content: `{"recent": ["👍", "mxc://…", ...]}`.
+const recentReactionsType = 'com.dampchat.recent_reactions';
+
+/// How many keys [recentReactionsType] keeps.
+const _maxRecentReactions = 12;
+
 /// How many entries the account data keeps.
 const _maxRecent = 100;
 
@@ -63,6 +73,30 @@ List<String> frequentEmoji(Client client, {int n = 6}) {
   return out;
 }
 
+/// The [n] emoji the user used last, Unicode and custom together, most
+/// recent first. Before [recentReactionsType] has any history it falls back
+/// to the Element list, the custom list, then [defaultQuickEmoji].
+List<String> lastUsedEmoji(Client client, {int n = 3}) {
+  final out = <String>[];
+  void add(String key) {
+    if (out.length < n && key.isNotEmpty && !out.contains(key)) out.add(key);
+  }
+
+  final list = client.accountData[recentReactionsType]?.content
+      .tryGetList<Object?>('recent');
+  for (final k in list ?? const <Object?>[]) {
+    if (k is String) add(k);
+  }
+  for (final e in recentEmoji(client)) {
+    add(e.$1);
+  }
+  for (final e in recentEmotes(client)) {
+    add(e.$1);
+  }
+  defaultQuickEmoji.forEach(add);
+  return out;
+}
+
 /// Counts one use of [key] and moves it to the front. Custom emoji
 /// (mxc:// keys) go in [recentEmotesType], Unicode emoji in
 /// [recentEmojiType].
@@ -88,5 +122,25 @@ Future<void> recordEmojiUse(Client client, String key) async {
     );
   } catch (e, s) {
     Logs().w('Could not save recent emoji', e, s);
+  }
+  await _recordLastUsed(client, userId, key);
+}
+
+Future<void> _recordLastUsed(Client client, String userId, String key) async {
+  final old = client.accountData[recentReactionsType]?.content
+      .tryGetList<Object?>('recent');
+  final keys = <String>[
+    key,
+    for (final k in old ?? const <Object?>[])
+      if (k is String && k.isNotEmpty && k != key) k,
+  ];
+  // Already first: nothing to save.
+  if (old != null && old.isNotEmpty && old.first == key) return;
+  try {
+    await client.setAccountData(userId, recentReactionsType, {
+      'recent': keys.take(_maxRecentReactions).toList(),
+    });
+  } catch (e, s) {
+    Logs().w('Could not save last used emoji', e, s);
   }
 }

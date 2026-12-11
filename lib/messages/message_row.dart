@@ -38,6 +38,7 @@ import 'message_gestures.dart';
 import 'message_text.dart';
 import 'quick_reaction.dart';
 import 'reactions.dart';
+import 'recent_emoji.dart';
 import 'threads.dart';
 import 'user_sheet.dart';
 import '../widgets/hover_ink.dart';
@@ -580,7 +581,7 @@ class _MessageRowState extends State<MessageRow>
   }
 
   /// Width the hover toolbar needs beside a card, with a small gap.
-  static const _toolbarRoom = 200.0;
+  static const _toolbarRoom = 330.0;
 
   /// Set while laying out a card: whether the space beside it fits the
   /// hover toolbar.
@@ -1239,12 +1240,20 @@ class _HoverToolbar extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (room.canSendEvent(EventTypes.Reaction))
+          if (room.canSendEvent(EventTypes.Reaction)) ...[
+            // The user's three last used emoji, one click to react.
+            for (final key in lastUsedEmoji(room.client))
+              HoverReactionButton(
+                event: event,
+                timeline: scope.timeline,
+                reactionKey: key,
+              ),
             button(
               'Add reaction',
               Icons.add_reaction_outlined,
               () => pickReaction(context, event, scope.timeline),
             ),
+          ],
           if (room.canSendDefaultMessages)
             button('Reply', Icons.reply, () => scope.onReply(event)),
           if (scope.canEdit(event))

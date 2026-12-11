@@ -332,3 +332,101 @@ class _AddReactionChip extends StatelessWidget {
     );
   }
 }
+
+/// The shortcode of the custom emoji [mxc] in the packs usable in [room]
+/// (or, failing that, any pack the user can see), for tooltips and for the
+/// reaction's `shortcode` field.
+String? emoteShortcode(Room room, String mxc) {
+  String? find(List<PackRef> packs) {
+    for (final p in packs) {
+      for (final e in p.content.images.entries) {
+        if (e.value.url.toString() == mxc) return e.key;
+      }
+    }
+    return null;
+  }
+
+  return find(availablePacks(room)) ?? find(allKnownPacks(room.client));
+}
+
+/// One of the user's recently used emoji as a button in the message hover
+/// toolbar: the same size as the toolbar's icons, whatever the emoji size
+/// settings and text zoom say. Tapping reacts with it, or takes the
+/// reaction back if the user already reacted with it.
+class HoverReactionButton extends StatelessWidget {
+  final Event event;
+  final Timeline timeline;
+  final String reactionKey;
+
+  /// Glyph height, matching the toolbar's icon size.
+  final double size;
+
+  const HoverReactionButton({
+    required this.event,
+    required this.timeline,
+    required this.reactionKey,
+    this.size = 19,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final room = event.room;
+    final custom = reactionKey.startsWith('mxc://');
+    final shortcode = custom ? emoteShortcode(room, reactionKey) : null;
+    final mine = reactionGroups(
+      event,
+      timeline,
+    ).any((g) => g.key == reactionKey && g.mine != null);
+    final label = custom ? ':${shortcode ?? 'custom emoji'}:' : reactionKey;
+    final Widget glyph = custom
+        ? FittedBox(
+            fit: BoxFit.scaleDown,
+            child: InlineMxcImage(
+              client: room.client,
+              mxc: Uri.parse(reactionKey),
+              height: size,
+              alt: label,
+            ),
+          )
+        // Fixed size: ignores the emoji size sliders and the text zoom.
+        : Text(
+            reactionKey,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.clip,
+            textScaler: TextScaler.noScaling,
+            style: TextStyle(
+              fontSize: size / EmoteSizePrefs.emojiGlyphHeight,
+              height: 1,
+            ),
+          );
+    return IconButton(
+      tooltip: mine ? 'Remove $label reaction' : 'React with $label',
+      visualDensity: VisualDensity.compact,
+      iconSize: size,
+      isSelected: mine,
+      style: mine
+          ? IconButton.styleFrom(
+              backgroundColor: c.accent.withValues(alpha: 0.2),
+            )
+          : null,
+      onPressed: () => toggleReaction(
+        context,
+        event,
+        timeline,
+        reactionKey,
+        shortcode: shortcode,
+      ),
+      icon: SizedBox.square(
+        dimension: size,
+        child: OverflowBox(
+          maxWidth: size * 1.5,
+          maxHeight: size * 1.5,
+          child: Center(child: glyph),
+        ),
+      ),
+    );
+  }
+}
