@@ -12,6 +12,10 @@ enum EmoteSort {
   /// The ones you used most recently first, then the rest A to Z.
   recent('Recently used'),
 
+  /// The ones you used most often first (ties go to the more recent),
+  /// then the rest A to Z.
+  mostUsed('Most used'),
+
   /// A to Z by shortcode.
   alphabetical('Alphabetical');
 
@@ -137,7 +141,8 @@ class EmoteSortSetting extends StatelessWidget {
         title: const Text('Sort custom emoji'),
         subtitle: const Text(
           'Order of the emoji in each image pack. Recently used puts the '
-          'ones you picked last first, then the rest A to Z.',
+          'ones you picked last first, Most used the ones you pick most '
+          'often, then the rest A to Z.',
         ),
         trailing: DropdownButton<EmoteSort>(
           value: sort,

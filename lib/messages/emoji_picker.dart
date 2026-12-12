@@ -95,12 +95,14 @@ List<PickerSection> packSections(List<PackRef> packs) {
 }
 
 /// [items] (one pack's custom emoji) in [sort] order. [recent] is the
-/// custom emoji keys, most recently used first ([recentEmotes]). Used ones
-/// come first by recency, the rest A to Z by shortcode.
+/// custom emoji keys, most recently used first ([recentEmotes]), and
+/// [counts] how often each was used. Used ones come first (by recency, or
+/// by count with ties to the more recent), the rest A to Z by shortcode.
 List<PickerItem> sortEmotes(
   List<PickerItem> items,
   EmoteSort sort, {
   List<String> recent = const [],
+  Map<String, int> counts = const {},
 }) {
   String name(PickerItem i) => (i.shortcode ?? i.label).toLowerCase();
   int az(PickerItem a, PickerItem b) {
@@ -117,6 +119,22 @@ List<PickerItem> sortEmotes(
       mergeSort(
         sorted,
         compare: (a, b) {
+          final ra = rank[a.key];
+          final rb = rank[b.key];
+          if (ra != null && rb != null) return ra.compareTo(rb);
+          if (ra != null) return -1;
+          if (rb != null) return 1;
+          return az(a, b);
+        },
+      );
+    case EmoteSort.mostUsed:
+      final rank = {for (final (i, k) in recent.indexed) k: i};
+      mergeSort(
+        sorted,
+        compare: (a, b) {
+          final ca = counts[a.key] ?? 0;
+          final cb = counts[b.key] ?? 0;
+          if (ca != cb) return cb.compareTo(ca);
           final ra = rank[a.key];
           final rb = rank[b.key];
           if (ra != null && rb != null) return ra.compareTo(rb);
@@ -230,15 +248,25 @@ class _EmojiPickerState extends State<EmojiPicker> {
     );
   }
 
-  /// Custom emoji keys, most recently used first, read once per opening.
+  /// Custom emoji keys with use counts, most recently used first, read
+  /// once per opening.
+  late final List<(String, int)> _emoteUses = recentEmotes(widget.client);
   late final List<String> _recentEmotes = [
-    for (final (key, _) in recentEmotes(widget.client)) key,
+    for (final (key, _) in _emoteUses) key,
   ];
+  late final Map<String, int> _emoteCounts = {
+    for (final (key, count) in _emoteUses) key: count,
+  };
 
   /// The open tab's items, with an image pack in the chosen sort order.
   List<PickerItem> _sectionItems(PickerSection section, EmoteSort sort) =>
       widget.extraSections.contains(section)
-      ? sortEmotes(section.items, sort, recent: _recentEmotes)
+      ? sortEmotes(
+          section.items,
+          sort,
+          recent: _recentEmotes,
+          counts: _emoteCounts,
+        )
       : section.items;
 
   @override
@@ -425,7 +453,7 @@ class _EmojiPickerState extends State<EmojiPicker> {
 }
 
 /// "Sort: Recently used" over a custom emoji pack; opens a menu to switch
-/// to Alphabetical. The choice is remembered on this device.
+/// to Most used or Alphabetical. The choice is remembered on this device.
 class _SortButton extends StatelessWidget {
   final EmoteSort sort;
 
