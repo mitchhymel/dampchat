@@ -194,6 +194,33 @@ class AppearancePrefs {
     await _store.setBool(_tintCardsKey, value);
   }
 
+  static const _roomEventsKey = 'appearance.show_room_events';
+  static ValueNotifier<bool>? _roomEvents;
+
+  /// Whether room timelines also show what happened in the room besides
+  /// messages: joins and leaves, name/topic/picture changes, role changes,
+  /// pins and so on, as small centered lines. Off by default.
+  static ValueListenable<bool> get showRoomEvents {
+    var n = _roomEvents;
+    if (n == null) {
+      final created = n = _roomEvents = ValueNotifier(false);
+      () async {
+        try {
+          created.value = await _store.getBool(_roomEventsKey) ?? false;
+        } catch (_) {
+          // Keep the default.
+        }
+      }();
+    }
+    return n;
+  }
+
+  static Future<void> setShowRoomEvents(bool value) async {
+    showRoomEvents;
+    _roomEvents!.value = value;
+    await _store.setBool(_roomEventsKey, value);
+  }
+
   static const _cardWidthKey = 'appearance.card_width';
 
   /// Cards style: the narrowest and widest a card may be, as a fraction of
@@ -451,6 +478,22 @@ class AppearanceSettings extends StatelessWidget {
             ),
           ),
           const MessageStylePreview(),
+          SettingAnchor(
+            id: 'appearance.room-events',
+            child: ValueListenableBuilder<bool>(
+              valueListenable: AppearancePrefs.showRoomEvents,
+              builder: (context, on, _) => SwitchListTile(
+                title: const Text('Show room events'),
+                subtitle: const Text(
+                  'Joins and leaves, name, topic and picture changes, role '
+                  'changes, pins and other things that happen in a room show '
+                  'as small lines between messages.',
+                ),
+                value: on,
+                onChanged: AppearancePrefs.setShowRoomEvents,
+              ),
+            ),
+          ),
           if (LayoutPrefs.showSetting) ...[
             const SizedBox(height: 8),
             _Heading('Layout'),

@@ -315,6 +315,11 @@ rooms.
   roundness and avatar shape as you change them. Cards take 80% of the width
   by default (adjustable from 50% to 100%): other people's on the left,
   yours on the right with the name next to your avatar.
+- **Room events** (Settings > Appearance > Show room events, off by
+  default): joins, leaves, invites, kicks and bans, name/topic/picture
+  changes, role changes, pins, encryption and other room changes show as
+  small centered lines between messages. Three or more in a row fold into
+  one line that opens with a tap.
 - **Room list spacing**: a slider in Settings > Appearance from tighter to
   roomier rows (Compact and Comfortable are stops on it), previewed with
   your own rooms as you drag.
