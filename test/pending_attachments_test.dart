@@ -64,4 +64,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('report.pdf'), findsNothing);
   });
+
+  testWidgets('Remove all takes every file off, and Undo puts them back', (
+    tester,
+  ) async {
+    final pending = PendingAttachments();
+    addTearDown(pending.dispose);
+    pending.add([file('a.txt', 3)]);
+    await show(tester, pending);
+    // Not offered for one file: its X does the same.
+    expect(find.text('Remove all'), findsNothing);
+
+    pending.add([file('b.txt', 3), file('c.txt', 3)]);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Remove all'));
+    await tester.tap(find.text('Remove all'));
+    await tester.pumpAndSettle();
+    expect(pending.isEmpty, isTrue);
+    expect(find.text('Removed 3 files'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(pending.items.map((i) => i.source.name), [
+      'a.txt',
+      'b.txt',
+      'c.txt',
+    ]);
+  });
 }

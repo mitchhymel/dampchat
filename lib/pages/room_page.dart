@@ -14,6 +14,7 @@ import '../media/file_drop.dart';
 import '../media/gif_picker.dart';
 import '../media/pending_attachments.dart';
 import '../media/room_media_page.dart';
+import '../messages/discard_draft.dart';
 import '../messages/drafts.dart';
 import '../messages/jump_progress.dart';
 import '../messages/mark_unread.dart';
@@ -1062,6 +1063,18 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
                     ? null
                     : _cancelReply,
                 onAttach: editing != null ? null : _pickFiles,
+                replying: _replyTo != null,
+                onDiscardDraft: () => discardDraft(
+                  context,
+                  input: _input,
+                  pending: _pending,
+                  replyTo: _replyTo,
+                  setReply: (reply) {
+                    if (!mounted) return;
+                    setState(() => _replyTo = reply);
+                    _saveDraft();
+                  },
+                ),
                 onPoll:
                     editing != null ||
                         !room.canSendEvent(PollEventContent.startType)

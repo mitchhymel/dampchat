@@ -166,7 +166,8 @@ rooms.
   the iOS Files app or an Android file manager or keyboard clipboard; any
   file or screenshot on web). Like Discord, attached files wait above the
   composer as thumbnails (image, video first frame, or file name and size)
-  with an X to remove each and a + to add more; the composer works as
+  with an X to remove each, **Remove all** when there are several (with
+  Undo) and a + to add more; the composer works as
   usual (formatting, mentions, emoji), and Send sends the files with your
   text as the first file's caption. In Cards style a caption shows in a
   card above its media.
@@ -264,6 +265,8 @@ rooms.
   when you return. The room list shows "Draft:" and the text for rooms with
   one. Draft text and replies are kept on this device across restarts
   (attached files only until the app closes) and are cleared on sign out.
+  **Discard draft** in the composer's + menu throws away the text, files
+  and reply at once (with Undo).
 - **Custom emoji and stickers** from MSC2545 image packs: upload your own
   packs for a room or space, use them in messages and reactions, with
   `:shortcode:` autocomplete (tap a suggestion, or use Left/Right and

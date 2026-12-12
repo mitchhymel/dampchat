@@ -17,6 +17,7 @@ import '../theme/dampchat_theme.dart';
 import '../widgets/side_panel.dart';
 import '../widgets/message_input.dart';
 import '../widgets/mxc_avatar.dart';
+import 'discard_draft.dart';
 import 'drafts.dart';
 import 'message_editing.dart';
 import 'message_list.dart';
@@ -857,6 +858,18 @@ class _ThreadPageState extends State<ThreadPage> {
                     ? null
                     : _cancelReply,
                 onAttach: editing != null ? null : _pickFiles,
+                replying: _replyTo != null,
+                onDiscardDraft: () => discardDraft(
+                  context,
+                  input: _input,
+                  pending: _pending,
+                  replyTo: _replyTo,
+                  setReply: (reply) {
+                    if (!mounted) return;
+                    setState(() => _replyTo = reply);
+                    _saveDraft();
+                  },
+                ),
                 onGif: editing != null
                     ? null
                     : (gif) async {

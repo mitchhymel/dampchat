@@ -278,10 +278,64 @@ class PendingAttachmentStrip extends StatelessWidget {
                     ),
                   ),
                 ),
+              if (items.length > 1)
+                Padding(
+                  padding: const EdgeInsets.only(left: 10),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: Tooltip(
+                      message: 'Remove all ${items.length} files',
+                      child: InkWell(
+                        mouseCursor: clickCursor,
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => _removeAll(context),
+                        child: Container(
+                          width: 72,
+                          height: tileSize,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: c.selected, width: 1.5),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.delete_sweep_outlined,
+                                color: c.danger,
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Remove all',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: c.danger, fontSize: 12),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         );
       },
+    );
+  }
+
+  /// Takes every file off the message, with Undo in case it was a slip.
+  void _removeAll(BuildContext context) {
+    final files = pending.take();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text('Removed ${files.length} files'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () => pending.add(files),
+        ),
+      ),
     );
   }
 }
