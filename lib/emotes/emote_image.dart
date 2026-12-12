@@ -6,6 +6,8 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../desktop/background_pause.dart';
+
 /// Original files of custom emoji (MSC2545 image pack images, mxc://
 /// reactions), kept in memory.
 ///
@@ -89,6 +91,18 @@ class _EmoteFramesState extends State<EmoteFrames> {
   bool _decoding = false;
   bool _failed = false;
   bool _tickerEnabled = true;
+  bool _tickerOn = true;
+
+  /// Loops hold still while the window is in the background
+  /// (Settings > Media > Pause animations in the background).
+  void _updateEnabled() =>
+      _tickerEnabled = _tickerOn && !BackgroundPause.paused.value;
+
+  void _onBackgroundPause() {
+    _updateEnabled();
+    _schedule();
+  }
+
   int _decodedHeight = 0;
 
   /// Bumped when the file or decode size changes, so stale frames drop.
@@ -97,9 +111,16 @@ class _EmoteFramesState extends State<EmoteFrames> {
   bool get _animated => (_codec?.frameCount ?? 0) > 1;
 
   @override
+  void initState() {
+    super.initState();
+    BackgroundPause.paused.addListener(_onBackgroundPause);
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _tickerEnabled = TickerMode.valuesOf(context).enabled;
+    _tickerOn = TickerMode.valuesOf(context).enabled;
+    _updateEnabled();
     final px = _targetHeight();
     if (px > _decodedHeight) {
       _close();
@@ -198,6 +219,7 @@ class _EmoteFramesState extends State<EmoteFrames> {
 
   @override
   void dispose() {
+    BackgroundPause.paused.removeListener(_onBackgroundPause);
     _close();
     super.dispose();
   }

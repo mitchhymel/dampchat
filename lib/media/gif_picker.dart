@@ -6,6 +6,7 @@ import 'package:matrix/matrix.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
+import '../desktop/background_pause.dart';
 import '../formatting/send_formatted.dart';
 import '../settings/gif_provider_prefs.dart';
 import '../settings/media_settings.dart';
@@ -620,7 +621,10 @@ class _GifGridState extends State<GifGrid> {
                           child: TickerMode(
                             // Image keeps its current frame while paused.
                             enabled: !_scrolling,
-                            child: widget.itemBuilder(context, i),
+                            // And while the window is in the background.
+                            child: PauseInBackground(
+                              child: widget.itemBuilder(context, i),
+                            ),
                           ),
                         ),
                     if (footer != null)

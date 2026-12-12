@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../desktop/background_pause.dart';
 import '../formatting/links.dart';
 import '../theme/dampchat_theme.dart';
 import 'link_previews.dart';
@@ -239,15 +240,18 @@ class _PreviewImageState extends State<_PreviewImage> {
             color: c.selected,
             child: uri == null
                 ? null
-                : Image.network(
-                    uri.toString(),
-                    width: widget.width,
-                    height: widget.height,
-                    fit: BoxFit.cover,
-                    headers: {
-                      'authorization': 'Bearer ${widget.client.accessToken}',
-                    },
-                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                : PauseImageInBackground(
+                    builder: (context, frameBuilder) => Image.network(
+                      uri.toString(),
+                      width: widget.width,
+                      height: widget.height,
+                      fit: BoxFit.cover,
+                      headers: {
+                        'authorization': 'Bearer ${widget.client.accessToken}',
+                      },
+                      frameBuilder: frameBuilder,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
                   ),
           ),
         );

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:mime/mime.dart';
 
+import '../desktop/background_pause.dart';
 import '../theme/color_picker.dart';
 import '../theme/dampchat_theme.dart';
 
@@ -206,11 +207,14 @@ class ChatBackgroundView extends StatelessWidget {
             builder: (context, snap) {
               final bytes = snap.data;
               if (bytes == null) return const SizedBox.shrink();
-              Widget img = Image.memory(
-                bytes,
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              Widget img = PauseImageInBackground(
+                builder: (context, frameBuilder) => Image.memory(
+                  bytes,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  frameBuilder: frameBuilder,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
               );
               if (background.blur > 0) {
                 img = ClipRect(

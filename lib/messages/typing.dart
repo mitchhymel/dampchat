@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../desktop/background_pause.dart';
 import '../settings/privacy_settings.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
@@ -198,7 +199,8 @@ class _TypingLine extends StatelessWidget {
               ),
             ),
           const SizedBox(width: 4),
-          _BouncingDots(color: c.muted),
+          // The dots stop bouncing while the window is in the background.
+          PauseInBackground(child: _BouncingDots(color: c.muted)),
           const SizedBox(width: 6),
           Expanded(
             child: Text.rich(
