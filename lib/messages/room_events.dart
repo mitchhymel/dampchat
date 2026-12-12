@@ -5,6 +5,8 @@ import '../calls/rtc_membership.dart';
 import '../rooms/assign_role_page.dart' show roleName;
 import '../theme/dampchat_theme.dart';
 import '../widgets/hover_ink.dart';
+import 'message_row.dart';
+import 'room_event_sheet.dart';
 
 /// Event types that the timeline can show as room events (when Settings ›
 /// Appearance › Show room events is on): things that happened in the room
@@ -376,17 +378,52 @@ String _article(String role) =>
     RegExp('^[AEIOU]').hasMatch(role) ? 'an $role' : 'a $role';
 
 /// One room event, as a small muted centered line between messages.
+/// Tapping it opens its details (see [showRoomEventDetails]).
 class RoomEventLine extends StatelessWidget {
   final Event event;
+  final MessageListScope scope;
 
-  const RoomEventLine({required this.event, super.key});
+  const RoomEventLine({required this.event, required this.scope, super.key});
 
   @override
   Widget build(BuildContext context) {
     final d = describeRoomEvent(event);
     if (d == null) return const SizedBox.shrink();
-    return _Line(icon: d.icon, text: d.text, time: event.originServerTs);
+    return _TappableLine(
+      onTap: () => showRoomEventDetails(context, event, scope),
+      child: _Line(icon: d.icon, text: d.text, time: event.originServerTs),
+    );
   }
+}
+
+/// A line with a hover highlight that hugs its text.
+class _TappableLine extends StatelessWidget {
+  final VoidCallback onTap;
+  final Widget child;
+  final String? semanticsLabel;
+  final bool? expanded;
+
+  const _TappableLine({
+    required this.onTap,
+    required this.child,
+    this.semanticsLabel,
+    this.expanded,
+  });
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Semantics(
+      button: true,
+      expanded: expanded,
+      label: semanticsLabel,
+      child: HoverInk(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        onSecondaryTapUp: (_) => onTap(),
+        child: child,
+      ),
+    ),
+  );
 }
 
 /// A run of room events in a row, folded into one line ("Sam joined, Alex
@@ -394,8 +431,9 @@ class RoomEventLine extends StatelessWidget {
 class RoomEventGroup extends StatefulWidget {
   /// Newest first, like the timeline.
   final List<Event> events;
+  final MessageListScope scope;
 
-  const RoomEventGroup({required this.events, super.key});
+  const RoomEventGroup({required this.events, required this.scope, super.key});
 
   @override
   State<RoomEventGroup> createState() => _RoomEventGroupState();
@@ -420,31 +458,29 @@ class _RoomEventGroupState extends State<RoomEventGroup> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(
-          child: HoverInk(
-            borderRadius: BorderRadius.circular(8),
-            onTap: () => setState(() => _open = !_open),
-            child: Semantics(
-              button: true,
-              expanded: _open,
-              label: _open
-                  ? 'Hide ${described.length} room events'
-                  : '${described.length} room events. $summary',
-              excludeSemantics: true,
-              child: _Line(
-                icon: _open ? Icons.unfold_less : Icons.unfold_more,
-                text: _open
-                    ? '${described.length} room events'
-                    : '${described.length} room events: $summary',
-                time: widget.events.first.originServerTs,
-                iconColor: c.accent,
-              ),
+        _TappableLine(
+          onTap: () => setState(() => _open = !_open),
+          expanded: _open,
+          semanticsLabel: _open
+              ? 'Hide ${described.length} room events'
+              : '${described.length} room events. $summary',
+          child: ExcludeSemantics(
+            child: _Line(
+              icon: _open ? Icons.unfold_less : Icons.unfold_more,
+              text: _open
+                  ? '${described.length} room events'
+                  : '${described.length} room events: $summary',
+              time: widget.events.first.originServerTs,
+              iconColor: c.accent,
             ),
           ),
         ),
         if (_open)
           for (final (e, d) in described)
-            _Line(icon: d.icon, text: d.text, time: e.originServerTs),
+            _TappableLine(
+              onTap: () => showRoomEventDetails(context, e, widget.scope),
+              child: _Line(icon: d.icon, text: d.text, time: e.originServerTs),
+            ),
       ],
     );
   }

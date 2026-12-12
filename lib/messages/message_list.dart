@@ -153,9 +153,9 @@ class MessageList extends StatelessWidget {
               if (newDay) DayDivider(date: oldest.originServerTs),
               if (event.eventId == firstUnreadId) const UnreadDivider(),
               if (item.length > 1)
-                RoomEventGroup(events: item)
+                RoomEventGroup(events: item, scope: scope)
               else if (isRoomEvent)
-                RoomEventLine(event: event)
+                RoomEventLine(event: event, scope: scope)
               else
                 MessageRow(
                   event: event,

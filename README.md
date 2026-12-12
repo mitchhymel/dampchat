@@ -320,6 +320,9 @@ rooms.
   changes, role changes, pins, encryption and other room changes show as
   small centered lines between messages. Three or more in a row fold into
   one line that opens with a tap.
+  Tapping an event opens its details: who did it and exactly when, each
+  field before and after, and actions (open the people involved, change it
+  back where you're allowed, copy link or ID, view source, report, remove).
 - **Room list spacing**: a slider in Settings > Appearance from tighter to
   roomier rows (Compact and Comfortable are stops on it), previewed with
   your own rooms as you drag.
