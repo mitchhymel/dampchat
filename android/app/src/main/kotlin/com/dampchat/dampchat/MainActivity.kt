@@ -11,7 +11,10 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.view.View
+import android.view.WindowInsets
 import android.webkit.MimeTypeMap
+import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -28,6 +31,46 @@ class MainActivity : FlutterActivity() {
         // Before the engine starts, so plugin crashes during startup count.
         CrashRecorder.install(this)
         super.onCreate(savedInstanceState)
+    }
+
+    // Keyboard inset resync. Flutter's engine holds back the keyboard
+    // (IME) insets while the keyboard animates and only hands the final
+    // ones to Flutter when the animation ends. Switching apps with the
+    // keyboard open can cut that animation short, so the end never comes:
+    // Flutter keeps the old keyboard height and draws the app in the top
+    // part of the screen, with black below, even after the keyboard is
+    // gone. Whenever the window comes back (resume, focus), re-read the
+    // window's real insets and hand them straight to the FlutterView,
+    // past the engine's deferring listener. Only when no keyboard is
+    // showing, so a keyboard that is really opening still animates.
+    private val resyncInsets = Runnable { resyncKeyboardInsets() }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        resyncKeyboardInsetsSoon()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) resyncKeyboardInsetsSoon()
+    }
+
+    private fun resyncKeyboardInsetsSoon() {
+        // The deferring listener only exists on Android 11+.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val view = findViewById<View>(FLUTTER_VIEW_ID) ?: return
+        view.removeCallbacks(resyncInsets)
+        // Let any keyboard hide/show the system starts on resume settle.
+        view.postDelayed(resyncInsets, 400)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun resyncKeyboardInsets() {
+        val view = findViewById<View>(FLUTTER_VIEW_ID) ?: return
+        if (!view.isAttachedToWindow) return
+        val insets = view.rootWindowInsets ?: return
+        if (insets.isVisible(WindowInsets.Type.ime())) return
+        view.onApplyWindowInsets(insets)
     }
 
     override fun onNewIntent(intent: Intent) {
