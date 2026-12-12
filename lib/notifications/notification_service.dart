@@ -9,6 +9,7 @@ import 'local_notifier.dart';
 import 'notification_actions.dart';
 import 'notification_prefs.dart';
 import 'push/ios_push_bridge.dart';
+import 'push/ios_room_keys.dart';
 import 'push/remote_push.dart';
 import 'taskbar_badge.dart';
 
@@ -30,6 +31,13 @@ class NotificationService with WidgetsBindingObserver {
     prefs: prefs,
     notifier: notifier,
     isForeground: () => _foreground,
+  );
+
+  /// iOS: room keys for the push extension, so pushed encrypted messages
+  /// show their text.
+  late final IosRoomKeys iosRoomKeys = IosRoomKeys(
+    client,
+    enabled: () => prefs.showOnDevice && prefs.showPreview,
   );
 
   /// Unread / in-call badge on the taskbar icon (Windows, Linux).
@@ -91,6 +99,7 @@ class NotificationService with WidgetsBindingObserver {
       unawaited(notifier.applySoundChoice());
       WidgetsBinding.instance.addObserver(this);
       taskbarBadge.start();
+      iosRoomKeys.start();
       _subs
         ..add(client.onNotification.stream.listen(_onNotification))
         ..add(client.onSync.stream.listen(_onSync))
@@ -98,6 +107,7 @@ class NotificationService with WidgetsBindingObserver {
           client.onLoginStateChanged.stream.listen((state) {
             switch (state) {
               case LoginState.loggedIn:
+                iosRoomKeys.shareAgain();
                 // Push can only be registered once there is a homeserver
                 // and an access token, so (re)register after every login.
                 if (prefs.showOnDevice) {
@@ -236,6 +246,8 @@ class NotificationService with WidgetsBindingObserver {
     if (value) {
       await notifier.requestPermission();
       await remotePush.enable();
+      // Turning push off cleared the keys the push extension had.
+      iosRoomKeys.shareAgain();
     } else {
       await notifier.clearAll();
       await remotePush.disable();
@@ -248,12 +260,18 @@ class NotificationService with WidgetsBindingObserver {
     if (remotePush.provider != null && client.isLogged()) {
       await IosPushBridge.setCredentials(client, showPreview: value);
     }
+    if (value) {
+      iosRoomKeys.shareAgain();
+    } else {
+      await iosRoomKeys.clear();
+    }
   }
 
   void dispose() {
     for (final s in _subs) {
       s.cancel();
     }
+    iosRoomKeys.dispose();
     WidgetsBinding.instance.removeObserver(this);
   }
 }
