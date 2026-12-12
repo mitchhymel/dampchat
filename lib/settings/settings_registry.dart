@@ -810,9 +810,14 @@ final List<SettingEntry> settingEntries = [
     section: 'reactions',
     group: 'Emoji picker',
     title: 'Sort custom emoji',
-    description: 'Show custom emoji recently used first or A to Z',
+    description:
+        'Show custom emoji recently used first, most used first or A to Z',
     keywords: [
       'sort',
+      'most used',
+      'frequently used',
+      'favourite',
+      'popular',
       'order',
       'alphabetical',
       'a to z',

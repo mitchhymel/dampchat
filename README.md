@@ -269,9 +269,10 @@ rooms.
   how many system emoji fit in a row of the picker (3 to 12 each), so
   detailed custom emoji can be bigger. Cells stay square.
 - **Custom emoji sorting**: each image pack in the picker shows the custom
-  emoji you used most recently first (then A to Z), or switch to
-  Alphabetical from the sort menu over the pack or in Settings > Reactions.
-  The choice is saved on this device; recent use syncs through account data.
+  emoji you used most recently first (then A to Z), or switch to Most used
+  (the ones you pick most often first) or Alphabetical from the sort menu
+  over the pack or in Settings > Reactions. The choice is saved on this
+  device; recent use and use counts sync through account data.
 - **Custom emoji size**: Settings > Reactions has a slider for how big
   custom emoji show inside message text (16 to 128 px, or "Match text size"
   to follow Appearance > Text size), independent of the text around them,

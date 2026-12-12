@@ -36,6 +36,25 @@ void main() {
     expect(codes(sorted), ['mango', 'apple', 'Zebra']);
   });
 
+  test('most used puts higher counts first, ties by recency, rest A to Z', () {
+    final four = [...items, _emote('kiwi')];
+    final sorted = sortEmotes(
+      four,
+      EmoteSort.mostUsed,
+      recent: [
+        'mxc://example.org/mango',
+        'mxc://example.org/kiwi',
+        'mxc://example.org/Zebra',
+      ],
+      counts: {
+        'mxc://example.org/mango': 2,
+        'mxc://example.org/kiwi': 2,
+        'mxc://example.org/Zebra': 9,
+      },
+    );
+    expect(codes(sorted), ['Zebra', 'mango', 'kiwi', 'apple']);
+  });
+
   test('recently used with no history is alphabetical', () {
     expect(codes(sortEmotes(items, EmoteSort.recent)), [
       'apple',
