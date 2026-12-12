@@ -8,6 +8,7 @@ import '../rooms/assign_role_page.dart' show roleName;
 import '../theme/dampchat_theme.dart';
 import 'message_row.dart';
 import 'message_source.dart';
+import 'pinned_messages.dart';
 import 'room_events.dart';
 
 /// One field a room event changed, for the details view.
@@ -159,6 +160,19 @@ List<RoomEventChange> roomEventChanges(Event event) {
     changes.add(RoomEventChange(label, b, a, userId: userId));
   }
   return changes;
+}
+
+/// Event IDs [event] (an `m.room.pinned_events` change) pinned and
+/// unpinned, newest pin first.
+({List<String> added, List<String> removed}) pinChanges(Event event) {
+  List<String> ids(Map<String, Object?>? m) =>
+      (m?['pinned'] as List?)?.whereType<String>().toList() ?? const [];
+  final now = ids(event.content);
+  final before = ids(event.prevContent);
+  return (
+    added: now.where((id) => !before.contains(id)).toList().reversed.toList(),
+    removed: before.where((id) => !now.contains(id)).toList(),
+  );
 }
 
 /// Room event types that "Change it back" can restore from `prev_content`.
@@ -335,6 +349,10 @@ class _RoomEventSheet extends StatelessWidget {
         ? event.content.tryGet<String>('replacement_room')
         : null;
     final small = TextStyle(color: c.muted, fontSize: 12.5);
+    final pins = event.type == EventTypes.RoomPinnedEvents
+        ? pinChanges(event)
+        : (added: const <String>[], removed: const <String>[]);
+    void jumpTo(String id) => _closeThen(context, (_) => scope.onJumpTo(id));
 
     Widget tile(
       IconData icon,
@@ -436,6 +454,28 @@ class _RoomEventSheet extends StatelessWidget {
                     style: small.copyWith(fontStyle: FontStyle.italic),
                   ),
                 ),
+              for (final (label, ids) in [
+                (
+                  pins.added.length == 1 ? 'Pinned message' : 'Pinned messages',
+                  pins.added,
+                ),
+                (
+                  pins.removed.length == 1
+                      ? 'Unpinned message'
+                      : 'Unpinned messages',
+                  pins.removed,
+                ),
+              ])
+                if (ids.isNotEmpty) ...[
+                  heading(label),
+                  for (final id in ids)
+                    _PinnedPreview(
+                      key: ValueKey(id),
+                      room: room,
+                      eventId: id,
+                      onTap: () => jumpTo(id),
+                    ),
+                ],
               heading('Details'),
               field('Type', event.type),
               if (event.stateKey case final key? when key.isNotEmpty)
@@ -472,6 +512,17 @@ class _RoomEventSheet extends StatelessWidget {
                     context,
                     (_) => scope.onOpenRoom!(replacement),
                   ),
+                ),
+              for (final id in [...pins.added, ...pins.removed])
+                tile(
+                  Icons.move_down,
+                  pins.added.length + pins.removed.length == 1
+                      ? (pins.added.contains(id)
+                            ? 'Jump to pinned message'
+                            : 'Jump to unpinned message')
+                      : 'Jump to ${pins.added.contains(id) ? 'pinned' : 'unpinned'} '
+                            'message ${[...pins.added, ...pins.removed].indexOf(id) + 1}',
+                  () => jumpTo(id),
                 ),
               if (canRevert(event))
                 tile(
@@ -585,4 +636,41 @@ class _ChangeRow extends StatelessWidget {
       child: row,
     );
   }
+}
+
+/// The message a pin event is about, loaded from the server if it isn't in
+/// the timeline. Tapping it jumps to it.
+class _PinnedPreview extends StatefulWidget {
+  final Room room;
+  final String eventId;
+  final VoidCallback onTap;
+
+  const _PinnedPreview({
+    required this.room,
+    required this.eventId,
+    required this.onTap,
+    super.key,
+  });
+
+  @override
+  State<_PinnedPreview> createState() => _PinnedPreviewState();
+}
+
+class _PinnedPreviewState extends State<_PinnedPreview> {
+  late final Future<Event?> _event = widget.room
+      .getEventById(widget.eventId)
+      .then<Event?>((e) => e)
+      .catchError((Object _) => null);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Event?>(
+    future: _event,
+    builder: (context, snap) => PinnedMessageTile(
+      id: widget.eventId,
+      event: snap.data,
+      loading: snap.connectionState != ConnectionState.done,
+      onTap: snap.data == null ? null : widget.onTap,
+      onUnpin: null,
+    ),
+  );
 }

@@ -272,4 +272,60 @@ void main() {
     expect(find.text('Copy link to event'), findsOneWidget);
     expect(find.text(e.eventId), findsOneWidget);
   });
+
+  test('pinChanges lists newly pinned and unpinned ids', () {
+    final p = pinChanges(
+      ev(
+        EventTypes.RoomPinnedEvents,
+        {
+          'pinned': [r'$a', r'$c', r'$d'],
+        },
+        prev: {
+          'pinned': [r'$a', r'$b'],
+        },
+      ),
+    );
+    expect(p.added, [r'$d', r'$c']);
+    expect(p.removed, [r'$b']);
+  });
+
+  testWidgets('a pin event offers to jump to the pinned message', (
+    tester,
+  ) async {
+    final e = ev(
+      EventTypes.RoomPinnedEvents,
+      {
+        'pinned': [r'$a', r'$new'],
+      },
+      prev: {
+        'pinned': [r'$a'],
+      },
+    );
+    String? jumped;
+    final scope = MessageListScope(
+      timeline: Timeline(
+        room: room,
+        chunk: TimelineChunk(events: [e]),
+      ),
+      onReply: (_) {},
+      onOpenThread: null,
+      onJumpTo: (id) => jumped = id,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildDampTheme(Brightness.dark),
+        home: Scaffold(
+          body: RoomEventLine(event: e, scope: scope),
+        ),
+      ),
+    );
+    await tester.tap(find.textContaining('pinned a message'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('PINNED MESSAGE'), findsOneWidget);
+    await tester.ensureVisible(find.text('Jump to pinned message'));
+    await tester.tap(find.text('Jump to pinned message'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(jumped, r'$new');
+  });
 }
