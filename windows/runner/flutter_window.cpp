@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "crash_recorder.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "utils.h"
 
@@ -463,10 +464,22 @@ bool FlutterWindow::OnCreate() {
   // window is shown. It is a no-op if the first frame hasn't completed yet.
   flutter_controller_->ForceRedraw();
 
+  // Monitor on/off/dimmed arrives as WM_POWERBROADCAST, noted for crash
+  // reports. GUID_CONSOLE_DISPLAY_STATE, spelled out so no extra lib.
+  static const GUID kConsoleDisplayState = {
+      0x6fe69556, 0x704a, 0x47a0,
+      {0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47}};
+  display_notify_ = ::RegisterPowerSettingNotification(
+      GetHandle(), &kConsoleDisplayState, DEVICE_NOTIFY_WINDOW_HANDLE);
+
   return true;
 }
 
 void FlutterWindow::OnDestroy() {
+  if (display_notify_) {
+    ::UnregisterPowerSettingNotification(display_notify_);
+    display_notify_ = nullptr;
+  }
   tray_icon_.Remove();
   clipboard_channel_ = nullptr;
   app_channel_ = nullptr;
@@ -517,6 +530,27 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         ::ShowWindow(hwnd, SW_HIDE);
         return 0;
       }
+      break;
+    case WM_POWERBROADCAST:
+      // Graphics driver crashes often follow sleep or the screen going off,
+      // so a crash report says how long ago the last one was.
+      if (wparam == PBT_APMSUSPEND) {
+        NoteCrashPowerEvent("sleep");
+      } else if (wparam == PBT_APMRESUMEAUTOMATIC) {
+        NoteCrashPowerEvent("wake");
+      } else if (wparam == PBT_POWERSETTINGCHANGE && lparam != 0) {
+        const auto* setting =
+            reinterpret_cast<const POWERBROADCAST_SETTING*>(lparam);
+        if (setting->DataLength >= sizeof(DWORD)) {
+          const DWORD state = *reinterpret_cast<const DWORD*>(setting->Data);
+          NoteCrashPowerEvent(state == 0   ? "display off"
+                              : state == 2 ? "display dimmed"
+                                           : "display on");
+        }
+      }
+      break;
+    case WM_DISPLAYCHANGE:
+      NoteCrashPowerEvent("display mode changed");
       break;
     case WM_ENDSESSION:
       // Signing out or shutting down (or an installer's Restart Manager):

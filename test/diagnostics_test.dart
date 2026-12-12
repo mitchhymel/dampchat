@@ -96,6 +96,35 @@ void main() {
     expect(r.isNative, isTrue);
   });
 
+  test('parseNativeCrash uses the crashed build and driver details', () {
+    final r = parseNativeCrash(
+      'kind=windows-native\n'
+          'time=1765300000000\n'
+          'code=0xC0000005\n'
+          'version=1.14.2+0\n'
+          'module=nvwgf2umx.dll+0x31d712\n'
+          'module_version=32.0.15.6094\n'
+          'thread=other\n'
+          'power=display off 42s before\n'
+          '---\n'
+          'nvwgf2umx.dll+0x31d712\n',
+      '1.14.0 (build 496489)',
+    )!;
+    expect(r.version, '1.14.2 (build 0)');
+    expect(r.summary, contains('(32.0.15.6094)'));
+    expect(r.context, contains('background thread'));
+    expect(r.context, contains('display off 42s before'));
+  });
+
+  test('parseNativeCrash falls back to the reading build', () {
+    final r = parseNativeCrash(
+      'kind=windows-native\ntime=1765300000000\ncode=0xC0000005\n---\n',
+      '1.5.1',
+    )!;
+    expect(r.version, '1.5.1');
+    expect(r.context, isEmpty);
+  });
+
   test('CrashReport round-trips through JSON', () {
     final r = CrashReport(
       time: DateTime.utc(2026, 12, 9, 18),

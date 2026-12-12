@@ -7,6 +7,7 @@ import 'package:matrix/matrix.dart';
 import 'calls/call_notification.dart';
 import 'calls/call_pip.dart';
 import 'calls/call_prefs.dart';
+import 'desktop/background_pause.dart';
 import 'encryption/key_backup.dart';
 import 'encryption/key_verification_dialog.dart';
 import 'home/home_page.dart';
@@ -120,15 +121,19 @@ class _DampchatAppState extends State<DampchatApp> {
           disableAnimations:
               mq.disableAnimations || MotionPrefs.reduceMotion.value,
         ),
-        // Ctrl+wheel, pinch and Ctrl+plus/minus change the text size.
-        child: TextZoom(
-          // The floating call window sits over every page.
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              child!,
-              CallPip(navigatorKey: _navigatorKey),
-            ],
+        // Desktop: animations stop while the window isn't active, so an
+        // idle window in the background draws nothing.
+        child: BackgroundAnimationPause(
+          // Ctrl+wheel, pinch and Ctrl+plus/minus change the text size.
+          child: TextZoom(
+            // The floating call window sits over every page.
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                child!,
+                CallPip(navigatorKey: _navigatorKey),
+              ],
+            ),
           ),
         ),
       );
