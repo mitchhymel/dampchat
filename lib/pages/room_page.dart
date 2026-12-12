@@ -20,6 +20,8 @@ import '../messages/jump_progress.dart';
 import '../messages/mark_unread.dart';
 import '../messages/message_editing.dart';
 import '../messages/message_list.dart';
+import '../messages/room_events.dart';
+import '../settings/appearance_settings.dart';
 import '../messages/message_row.dart';
 import '../messages/user_sheet.dart';
 import '../messages/pinned_messages.dart';
@@ -235,6 +237,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     _scroll.addListener(_maybeLoadHistory);
     _scroll.addListener(_updateJumpToLatest);
     _scroll.addListener(_maybeLoadFuture);
+    AppearancePrefs.showRoomEvents.addListener(_roomEventsToggled);
     // A reaction alone (now the room list's latest event) isn't news.
     final newMessages =
         room.hasNewMessages && room.lastEvent?.type != EventTypes.Reaction;
@@ -505,6 +508,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     ShareDelivery.changes.removeListener(_takeShare);
     _saveDraft();
     WidgetsBinding.instance.removeObserver(this);
+    AppearancePrefs.showRoomEvents.removeListener(_roomEventsToggled);
     _readTimer?.cancel();
     _typing.dispose();
     _timeline?.cancelSubscriptions();
@@ -874,16 +878,28 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
   /// Messages for the main timeline, newest first. Reactions, edits and
   /// thread replies show elsewhere (on the message, in its text, in the
   /// thread).
-  List<Event> _shownEvents(Timeline timeline) => timeline.events
-      .where((e) => timelineEventTypes.contains(e.type) && !e.redacted)
-      .where(
-        (e) =>
-            e.relationshipType != RelationshipTypes.edit &&
-            e.relationshipType != RelationshipTypes.thread &&
-            // Poll votes and ends refer to their poll.
-            e.relationshipType != RelationshipTypes.reference,
-      )
-      .toList();
+  ///
+  /// With Settings › Appearance › Show room events on, room events (joins,
+  /// renames, role changes…) are mixed in.
+  List<Event> _shownEvents(Timeline timeline) {
+    final roomEvents = AppearancePrefs.showRoomEvents.value;
+    return timeline.events
+        .where(
+          (e) =>
+              (timelineEventTypes.contains(e.type) && !e.redacted) ||
+              (roomEvents && isShownRoomEvent(e)),
+        )
+        .where(
+          (e) =>
+              e.relationshipType != RelationshipTypes.edit &&
+              e.relationshipType != RelationshipTypes.thread &&
+              // Poll votes and ends refer to their poll.
+              e.relationshipType != RelationshipTypes.reference,
+        )
+        .toList();
+  }
+
+  void _roomEventsToggled() => setState(() {});
 
   @override
   Widget build(BuildContext context) {
@@ -899,7 +915,12 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
         : unreadFrom != null
         // Only once it's loaded (scrolling back loads it).
         ? (events.any((e) => e.eventId == unreadFrom) ? unreadFrom : null)
-        : firstUnreadEventId(timeline, events, _unreadMarker);
+        : firstUnreadEventId(
+            timeline,
+            // The "New" line goes above a message, not a room event.
+            events.where((e) => !roomEventTypes.contains(e.type)).toList(),
+            _unreadMarker,
+          );
     final hasThreads =
         _serverHasThreads ||
         (timeline?.events.any(

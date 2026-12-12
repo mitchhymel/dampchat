@@ -6,6 +6,7 @@ import '../settings/appearance_settings.dart';
 import '../widgets/motion.dart';
 import 'message_row.dart';
 import 'read_receipts.dart';
+import 'room_events.dart';
 import 'unread_divider.dart';
 
 /// Messages from the same sender this close together share one header.
@@ -114,26 +115,33 @@ class MessageList extends StatelessWidget {
   }
 
   Widget _list(bool cards) {
+    final items = _items();
     return ListView.builder(
       controller: controller,
       reverse: true,
       padding: const EdgeInsets.only(bottom: 8),
-      itemCount: events.length + 1,
+      itemCount: items.length + 1,
       itemBuilder: (context, i) {
-        if (i == events.length) return top;
-        final event = events[i];
-        final older = i + 1 < events.length ? events[i + 1] : null;
+        if (i == items.length) return top;
+        final item = items[i];
+        final event = item.first;
+        final isRoomEvent = roomEventTypes.contains(event.type);
+        final older = i + 1 < items.length ? items[i + 1].first : null;
         final olderTime = older?.originServerTs ?? topTime;
+        final oldest = item.last;
         final newDay =
-            olderTime == null || !sameDay(olderTime, event.originServerTs);
+            olderTime == null || !sameDay(olderTime, oldest.originServerTs);
         final grouped =
             !newDay &&
             older != null &&
+            !roomEventTypes.contains(older.type) &&
             older.senderId == event.senderId &&
             event.originServerTs.difference(older.originServerTs) < _groupGap &&
             // A reply shows who wrote it, under the quote.
             event.inReplyToEventId(includingFallback: false) == null;
-        final readers = receipts[event.eventId];
+        final readers = item.length == 1
+            ? receipts[event.eventId]
+            : [for (final e in item) ...?receipts[e.eventId]];
         return MessageArrival(
           key: jumper.keyFor(event.eventId),
           event: event,
@@ -142,15 +150,20 @@ class MessageList extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (newDay) DayDivider(date: event.originServerTs),
+              if (newDay) DayDivider(date: oldest.originServerTs),
               if (event.eventId == firstUnreadId) const UnreadDivider(),
-              MessageRow(
-                event: event,
-                showHeader: !grouped,
-                scope: scope,
-                highlighted: event.eventId == highlightedId,
-                card: cards,
-              ),
+              if (item.length > 1)
+                RoomEventGroup(events: item, scope: scope)
+              else if (isRoomEvent)
+                RoomEventLine(event: event, scope: scope)
+              else
+                MessageRow(
+                  event: event,
+                  showHeader: !grouped,
+                  scope: scope,
+                  highlighted: event.eventId == highlightedId,
+                  card: cards,
+                ),
               if (readers != null && readers.isNotEmpty)
                 ReadReceiptRow(client: event.room.client, receipts: readers),
             ],
@@ -159,7 +172,43 @@ class MessageList extends StatelessWidget {
       },
     );
   }
+
+  /// [events] as list rows, newest first: one message each, with runs of
+  /// [_foldRun] or more room events in a row on the same day folded into
+  /// one row.
+  List<List<Event>> _items() {
+    final items = <List<Event>>[];
+    var run = <Event>[];
+    void flush() {
+      if (run.length >= _foldRun) {
+        items.add(run);
+      } else {
+        for (final e in run) {
+          items.add([e]);
+        }
+      }
+      run = [];
+    }
+
+    for (final e in events) {
+      if (!roomEventTypes.contains(e.type)) {
+        flush();
+        items.add([e]);
+        continue;
+      }
+      if (run.isNotEmpty &&
+          !sameDay(run.last.originServerTs, e.originServerTs)) {
+        flush();
+      }
+      run.add(e);
+    }
+    flush();
+    return items;
+  }
 }
+
+/// This many room events in a row fold into one line.
+const _foldRun = 3;
 
 /// Lets a message that just arrived (sent or received while the room is
 /// open) grow in at the bottom of the list and fade in, so the messages
