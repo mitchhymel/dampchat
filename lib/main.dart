@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import 'app.dart';
+import 'desktop/background_pause.dart';
 import 'desktop/close_to_tray.dart';
 import 'desktop/desktop_prefs_store.dart';
 import 'diagnostics/app_log.dart';
@@ -57,6 +58,8 @@ Future<void> _main(List<String> args) async {
   await EmojiFont.load();
   // Windows: whether the close button hides to the tray.
   unawaited(CloseToTray.load());
+  // Desktop: whether animations stop while the window isn't active.
+  unawaited(BackgroundPause.load());
   // The user's keyboard shortcuts (defaults until read).
   unawaited(ShortcutBindings.instance.load());
   runApp(DampchatApp(client: client));

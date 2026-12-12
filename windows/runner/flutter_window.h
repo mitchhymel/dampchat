@@ -70,6 +70,8 @@ class FlutterWindow : public Win32Window {
   // Set once the app should truly exit (Quit in the tray menu, closeWindow
   // for an update, Windows signing out).
   bool quitting_ = false;
+  // Display on/off notifications, noted for crash reports.
+  HPOWERNOTIFY display_notify_ = nullptr;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

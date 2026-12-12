@@ -218,6 +218,11 @@ rooms.
   animating at once crashed the NVIDIA graphics driver; Settings > Media >
   Play all GIFs in the picker turns that off at the user's own risk. The GIPHY key is kept in
   the platform's secure storage on that device only.
+- **Pause animations in the background** (desktop, Settings > Media, on by
+  default): while dampchat isn't the active window, GIFs, animated emoji
+  and spinners stop, so an idle window draws nothing and leaves the GPU
+  alone. Added after the NVIDIA driver crashed dampchat while it sat
+  unfocused in the background.
 - **Reactions** with an emoji picker and recent emoji, **replies**,
   **pinned messages**, and **threads** (create, reply and view). On
   desktop, hovering a message shows your 3 most recently used emoji
@@ -596,8 +601,10 @@ user decides whether to copy or save it and who to send it to.
   and, on Android 11+, native crashes and "app not responding" (with the
   main thread's stack) from the system's exit records. Windows notes
   access violations, aborts and other unhandled native exceptions with the
-  module and offsets of the crashing stack. Both show up as the last crash
-  on the next start.
+  module and offsets of the crashing stack, plus the build that crashed,
+  the crashing module's file version (e.g. the graphics driver's), whether
+  it was the window thread, and the last sleep/wake or display on/off
+  change before it. Both show up as the last crash on the next start.
 - **Not covered**: native crashes on iOS, Linux and macOS (only Dart and
   Flutter errors are caught there), crashes inside the web browser itself,
   a process killed by the OS for memory, and fail-fast exits on Windows

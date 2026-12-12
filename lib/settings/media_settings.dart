@@ -6,6 +6,7 @@ import 'package:matrix/matrix.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
+import '../desktop/background_pause.dart';
 import '../media/gif_search.dart';
 import '../media/spotify_account.dart';
 import '../theme/dampchat_theme.dart';
@@ -273,6 +274,25 @@ class MediaSettings extends StatelessWidget {
                 ),
               ),
             ),
+            if (BackgroundPause.supported)
+              SettingAnchor(
+                id: 'media.pause-in-background',
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: BackgroundPause.enabled,
+                  builder: (context, on, _) => SwitchListTile(
+                    value: on,
+                    onChanged: BackgroundPause.setEnabled,
+                    title: const Text('Pause animations in the background'),
+                    subtitle: const Text(
+                      "While dampchat isn't the active window, GIFs, "
+                      'animated emoji and other animations stop, so it '
+                      'leaves the graphics card alone. Some graphics drivers '
+                      '(seen with NVIDIA on Windows) can crash an app that '
+                      'keeps drawing in the background.',
+                    ),
+                  ),
+                ),
+              ),
             SettingAnchor(
               id: 'media.music-previews',
               child: SwitchListTile(

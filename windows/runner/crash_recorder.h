@@ -8,4 +8,9 @@
 // memory contents, nothing user-identifying. Nothing leaves the device.
 void InstallCrashRecorder();
 
+// Remembers the latest sleep/wake or display on/off change, so a crash
+// report can say how long before the crash it happened (graphics driver
+// crashes often follow one). [event] must be a string literal.
+void NoteCrashPowerEvent(const char* event);
+
 #endif  // RUNNER_CRASH_RECORDER_H_

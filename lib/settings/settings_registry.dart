@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../calls/call_prefs.dart';
+import '../desktop/background_pause.dart';
 import '../desktop/close_to_tray.dart';
 import '../home/layout_prefs.dart';
 import '../media/spotify_account.dart';
@@ -911,6 +912,27 @@ final List<SettingEntry> settingEntries = [
       'motion',
       'reduce motion',
     ],
+  ),
+  SettingEntry(
+    id: 'media.pause-in-background',
+    section: 'media',
+    title: 'Pause animations in the background',
+    description: "Stop GIFs and animations while dampchat isn't active",
+    keywords: const [
+      'pause',
+      'animation',
+      'animated',
+      'gif',
+      'background',
+      'focus',
+      'minimized',
+      'gpu',
+      'graphics',
+      'battery',
+      'crash',
+      'nvidia',
+    ],
+    available: () => BackgroundPause.supported,
   ),
   const SettingEntry(
     id: 'media.music-previews',

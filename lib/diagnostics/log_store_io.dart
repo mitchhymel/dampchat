@@ -167,14 +167,24 @@ CrashReport? parseNativeCrash(String text, String version) {
           ? 'abort() called'
           : 'Exception $code${name == null ? '' : ' ($name)'}',
       if (fields['module'] != null) 'in ${fields['module']}',
+      if (fields['module_version'] != null) '(${fields['module_version']})',
       if (summary.isNotEmpty) summary,
     ].join(' ');
   }
+  // Windows: which thread, and the last sleep/wake or display change.
+  final context = [
+    if (fields['thread'] == 'main') 'on the window thread',
+    if (fields['thread'] == 'other') 'on a background thread',
+    if (fields['power'] != null) 'last power event: ${fields['power']}',
+  ].join(', ');
   const maxFrames = 60;
   return CrashReport(
     time: DateTime.fromMillisecondsSinceEpoch(ms),
     kind: fields['kind'] ?? 'native',
-    version: version,
+    // The recorder writes the build that crashed; older ones didn't, and
+    // then it's the build reading the note, which may be a newer one.
+    version: _crashedVersion(fields['version']) ?? version,
+    context: redact(context),
     summary: redact(summary.length > 400 ? summary.substring(0, 400) : summary),
     stack: [
       ...stackLines.take(maxFrames).map(redact),
@@ -182,6 +192,15 @@ CrashReport? parseNativeCrash(String text, String version) {
         '… ${stackLines.length - maxFrames} more lines',
     ].join('\n'),
   );
+}
+
+/// "1.14.0+496489" (Flutter's version string) as "1.14.0 (build 496489)".
+String? _crashedVersion(String? raw) {
+  final v = raw?.trim();
+  if (v == null || v.isEmpty) return null;
+  final plus = v.indexOf('+');
+  if (plus < 0) return v;
+  return '${v.substring(0, plus)} (build ${v.substring(plus + 1)})';
 }
 
 const _windowsExceptionNames = {
