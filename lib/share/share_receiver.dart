@@ -24,10 +24,7 @@ class SharedContent {
 
   SharedContent merge(SharedContent other) => SharedContent(
     files: [...files, ...other.files],
-    text: [
-      text,
-      other.text,
-    ].where((t) => t.trim().isNotEmpty).join('\n'),
+    text: [text, other.text].where((t) => t.trim().isNotEmpty).join('\n'),
   );
 }
 

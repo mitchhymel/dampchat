@@ -132,9 +132,8 @@ class _ShareTargetPageState extends State<ShareTargetPage> {
   void _pick(Room room) {
     final files = [for (final f in _files.items) f.source];
     unawaited(ShareHistory.record(client.userID ?? '', room.id));
-    Navigator.of(
-      context,
-    ).pop((room, SharedContent(files: files, text: _message.text.trim())));
+    Navigator.of(context)
+        .pop((room, SharedContent(files: files, text: _message.text.trim())));
   }
 
   @override
@@ -262,6 +261,8 @@ class _ShareTargetPageState extends State<ShareTargetPage> {
         label: Text(label),
         selected: selected,
         showCheckmark: false,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
         mouseCursor: clickCursor,
         selectedColor: c.accent,
         labelStyle: TextStyle(color: selected ? c.onAccent : c.text),
@@ -272,9 +273,11 @@ class _ShareTargetPageState extends State<ShareTargetPage> {
       _filter = f;
       _space = space;
     });
+    // Clipped so a chip taller than the row can't draw over the list.
     return SizedBox(
-      height: 44,
+      height: 48,
       child: ListView(
+        clipBehavior: Clip.hardEdge,
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         children: [
@@ -295,6 +298,8 @@ class _ShareTargetPageState extends State<ShareTargetPage> {
                 label: Text(s.getLocalizedDisplayname()),
                 selected: _space?.id == s.id,
                 showCheckmark: false,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
                 mouseCursor: clickCursor,
                 selectedColor: c.accent,
                 labelStyle: TextStyle(
