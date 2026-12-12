@@ -1,6 +1,6 @@
 """Leaves an app extension out of a CI build.
 
-Usage: python3 ios/ci/remove_extension.py <NotificationService|BroadcastExtension> ...
+Usage: python3 ios/ci/remove_extension.py <NotificationService|BroadcastExtension|ShareExtension> ...
 
 Used when there's no provisioning profile for an extension, so the signed
 build still works: the Runner target stops depending on and embedding it.
@@ -10,9 +10,14 @@ ios/Runner/Runner.entitlements) on the CI runner only, never committed.
 - NotificationService (IOS_NSE_PROVISIONING_PROFILE_BASE64): pushes fall
   back to the generic "New message" text.
 - BroadcastExtension (IOS_BROADCAST_PROVISIONING_PROFILE_BASE64): no screen
-  sharing on iOS. The App Group is dropped from the app's entitlements too,
-  so an app profile made before the App Group existed still signs; the app
-  hides its Share screen button when the extension is missing.
+  sharing on iOS; the app hides its Share screen button when the extension
+  is missing.
+- ShareExtension (IOS_SHARE_PROVISIONING_PROFILE_BASE64): dampchat isn't in
+  the iOS share sheet.
+
+When both BroadcastExtension and ShareExtension are left out, nothing uses
+the App Group, so it's dropped from the app's entitlements too and an app
+profile made before the App Group existed still signs.
 """
 
 import re
@@ -32,7 +37,14 @@ LINES = {
         "\t\t\t\tB5C0A105D4A9C00000000005 /* BroadcastExtension.appex in Embed Foundation Extensions */,\n",
         "\t\t\t\tB5C0A114D4A9C00000000014 /* PBXTargetDependency */,\n",
     ],
+    "ShareExtension": [
+        "\t\t\t\tE5A4E105D4A9C00000000005 /* ShareExtension.appex in Embed Foundation Extensions */,\n",
+        "\t\t\t\tE5A4E114D4A9C00000000014 /* PBXTargetDependency */,\n",
+    ],
 }
+
+# Extensions that share the App Group with the app.
+APP_GROUP_USERS = {"BroadcastExtension", "ShareExtension"}
 
 
 def drop_app_group() -> None:
@@ -58,9 +70,10 @@ def main() -> None:
             if line not in text:
                 sys.exit(f"Not found in {PROJECT}: {line.strip()}")
             text = text.replace(line, "")
-        if name == "BroadcastExtension":
-            drop_app_group()
         print(f"{name} left out of this build")
+    if APP_GROUP_USERS <= set(names):
+        drop_app_group()
+        print("App Group left out of the app's entitlements")
     open(PROJECT, "w", encoding="utf-8").write(text)
 
 

@@ -43,6 +43,13 @@ class MessageInput extends StatefulWidget {
   /// Starts a poll from the attach menu. Null leaves it out.
   final VoidCallback? onPoll;
 
+  /// Throws away what's being written (text, files, reply). Offered in the
+  /// "+" menu while there's text, a file or [replying]; null hides it.
+  final VoidCallback? onDiscardDraft;
+
+  /// A reply is set, which counts as a draft for [onDiscardDraft].
+  final bool replying;
+
   /// Sends an image the keyboard inserted (Android GIF and sticker
   /// keyboards) or that was pasted (iOS, Windows). Null turns both off.
   final Future<void> Function(Uint8List bytes, String name)? onImage;
@@ -87,6 +94,8 @@ class MessageInput extends StatefulWidget {
     this.hint = 'Message',
     this.onAttach,
     this.onPoll,
+    this.onDiscardDraft,
+    this.replying = false,
     this.onImage,
     this.onFiles,
     this.onGif,
@@ -907,9 +916,23 @@ class _MessageInputState extends State<MessageInput> {
                   child: Row(
                     children: [
                       if (widget.onAttach != null)
-                        _AttachButton(
-                          onAttach: widget.onAttach!,
-                          onPoll: widget.onPoll,
+                        ListenableBuilder(
+                          listenable: Listenable.merge([
+                            controller,
+                            ?widget.attachments,
+                          ]),
+                          builder: (context, _) {
+                            final draft =
+                                !widget.editing &&
+                                (widget.replying ||
+                                    controller.text.trim().isNotEmpty ||
+                                    (widget.attachments?.isNotEmpty ?? false));
+                            return _AttachButton(
+                              onAttach: widget.onAttach!,
+                              onPoll: widget.onPoll,
+                              onDiscard: draft ? widget.onDiscardDraft : null,
+                            );
+                          },
                         ),
                       // Keyed, so the field (and its focus) survives the
                       // buttons around it coming and going while editing.
@@ -1256,19 +1279,31 @@ class _LinkDialogState extends State<_LinkDialog> {
 class _AttachButton extends StatelessWidget {
   final void Function(AttachmentKind kind) onAttach;
   final VoidCallback? onPoll;
+  final VoidCallback? onDiscard;
 
-  const _AttachButton({required this.onAttach, this.onPoll});
+  const _AttachButton({required this.onAttach, this.onPoll, this.onDiscard});
 
   static const _poll = 'poll';
+  static const _discard = 'discard';
 
   @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
     return PopupMenuButton<Object>(
       tooltip: 'Attach',
-      onSelected: (v) => v is AttachmentKind ? onAttach(v) : onPoll?.call(),
+      onSelected: (v) => switch (v) {
+        final AttachmentKind kind => onAttach(kind),
+        _poll => onPoll?.call(),
+        _discard => onDiscard?.call(),
+        _ => null,
+      },
       position: PopupMenuPosition.over,
-      offset: Offset(0, onPoll == null ? -110 : -158),
+      // Opens upwards, above the button: 48 per item.
+      offset: Offset(
+        0,
+        -14.0 -
+            48 * (2 + (onPoll == null ? 0 : 1) + (onDiscard == null ? 0 : 1)),
+      ),
       itemBuilder: (_) => [
         PopupMenuItem(
           value: AttachmentKind.media,
@@ -1296,6 +1331,16 @@ class _AttachButton extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               leading: Icon(Icons.poll_outlined),
               title: Text('Poll'),
+            ),
+          ),
+        if (onDiscard != null)
+          PopupMenuItem(
+            value: _discard,
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.delete_outline, color: c.danger),
+              title: Text('Discard draft', style: TextStyle(color: c.danger)),
             ),
           ),
       ],

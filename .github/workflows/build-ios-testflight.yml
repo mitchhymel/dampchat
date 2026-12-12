@@ -79,9 +79,13 @@ jobs:
       IOS_NSE_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_NSE_PROVISIONING_PROFILE_BASE64 }}
       # Profile for the screen sharing broadcast extension
       # (com.dampchat.dampchat.BroadcastExtension). Optional: without it the
-      # extension and the App Group are left out and iOS can't share the
-      # screen in calls.
+      # extension is left out (and the App Group too, if the Share Extension
+      # is also missing) and iOS can't share the screen in calls.
       IOS_BROADCAST_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_BROADCAST_PROVISIONING_PROFILE_BASE64 }}
+      # Profile for the Share Extension (com.dampchat.dampchat.ShareExtension),
+      # which puts dampchat in the iOS share sheet. Optional: without it the
+      # extension is left out.
+      IOS_SHARE_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_SHARE_PROVISIONING_PROFILE_BASE64 }}
       IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
       APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
       APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -210,19 +214,19 @@ jobs:
             removed+=(NotificationService)
           fi
 
-          # Screen sharing broadcast extension: its own App ID and profile,
-          # plus the App Group it shares with the app, which the app's own
-          # profile must have too.
+          # Screen sharing broadcast extension and Share Extension: each has
+          # its own App ID and profile, plus the App Group they share with
+          # the app, which the app's own profile must have too.
+          group=group.com.dampchat.dampchat
+          has_group() {
+            /usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.security.application-groups" \
+              "$RUNNER_TEMP/$1.plist" 2>/dev/null | grep -qF "$group"
+          }
+          if [ -n "$IOS_BROADCAST_PROVISIONING_PROFILE_BASE64$IOS_SHARE_PROVISIONING_PROFILE_BASE64" ] && ! has_group profile; then
+            echo "::error::Provisioning profile '$name' doesn't have the App Group $group. Turn on App Groups for the com.dampchat.dampchat App ID, tick $group, then regenerate the profile and update IOS_PROVISIONING_PROFILE_BASE64. See docs/releases.md#ios."
+            exit 1
+          fi
           if [ -n "$IOS_BROADCAST_PROVISIONING_PROFILE_BASE64" ]; then
-            group=group.com.dampchat.dampchat
-            has_group() {
-              /usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.security.application-groups" \
-                "$RUNNER_TEMP/$1.plist" 2>/dev/null | grep -qF "$group"
-            }
-            if ! has_group profile; then
-              echo "::error::Provisioning profile '$name' doesn't have the App Group $group. Turn on App Groups for the com.dampchat.dampchat App ID, tick $group, then regenerate the profile and update IOS_PROVISIONING_PROFILE_BASE64. See docs/releases.md#ios."
-              exit 1
-            fi
             broadcast_name=$(install_profile "$IOS_BROADCAST_PROVISIONING_PROFILE_BASE64" broadcast)
             if ! has_group broadcast; then
               echo "::error::Provisioning profile '$broadcast_name' doesn't have the App Group $group. Turn on App Groups for the com.dampchat.dampchat.BroadcastExtension App ID, tick $group, then regenerate the profile. See docs/releases.md#ios."
@@ -233,6 +237,18 @@ jobs:
           else
             echo "::warning::IOS_BROADCAST_PROVISIONING_PROFILE_BASE64 not set: this build can't share the screen in calls. See docs/releases.md#ios."
             removed+=(BroadcastExtension)
+          fi
+          if [ -n "$IOS_SHARE_PROVISIONING_PROFILE_BASE64" ]; then
+            share_name=$(install_profile "$IOS_SHARE_PROVISIONING_PROFILE_BASE64" share)
+            if ! has_group share; then
+              echo "::error::Provisioning profile '$share_name' doesn't have the App Group $group. Turn on App Groups for the com.dampchat.dampchat.ShareExtension App ID, tick $group, then regenerate the profile. See docs/releases.md#ios."
+              exit 1
+            fi
+            echo "Share extension profile '$share_name'"
+            extensions+=("com.dampchat.dampchat.ShareExtension=$share_name")
+          else
+            echo "::warning::IOS_SHARE_PROVISIONING_PROFILE_BASE64 not set: dampchat won't be in the iOS share sheet in this build. See docs/releases.md#ios."
+            removed+=(ShareExtension)
           fi
           if [ ${#removed[@]} -gt 0 ]; then
             python3 ios/ci/remove_extension.py "${removed[@]}"
@@ -275,7 +291,7 @@ jobs:
           # Check the app really carries the push entitlement.
           unzip -q -o build/ios/ipa/*.ipa -d "$RUNNER_TEMP/ipa"
           codesign -d --entitlements - --xml "$RUNNER_TEMP"/ipa/Payload/*.app | plutil -p - | grep aps-environment
-          # Extensions that made it in (NotificationService, BroadcastExtension).
+          # Extensions that made it in (NotificationService, BroadcastExtension, ShareExtension).
           ls "$RUNNER_TEMP"/ipa/Payload/*.app/PlugIns 2>/dev/null || echo "No app extensions in this build"
       - name: Upload to TestFlight
         # altool normally finishes in about 1.5 minutes, but it can hang with
