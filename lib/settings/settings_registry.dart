@@ -557,6 +557,32 @@ final List<SettingEntry> settingEntries = [
     keywords: ['tint', 'member color', 'role color', 'colour', 'cards'],
   ),
   const SettingEntry(
+    id: 'appearance.room-events',
+    section: 'appearance',
+    group: 'Messages',
+    title: 'Show room events',
+    description:
+        'Show joins, leaves, name and topic changes, role changes and pins '
+        'between messages',
+    keywords: [
+      'state events',
+      'membership',
+      'joined',
+      'left',
+      'kicked',
+      'banned',
+      'invited',
+      'room name',
+      'topic',
+      'role',
+      'power level',
+      'permissions',
+      'hidden events',
+      'timeline',
+      'system messages',
+    ],
+  ),
+  const SettingEntry(
     id: 'appearance.card-width',
     section: 'appearance',
     group: 'Messages',

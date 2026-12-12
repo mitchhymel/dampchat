@@ -93,7 +93,7 @@ class _PinnedMessagesPageState extends State<PinnedMessagesPage> {
                 Divider(color: c.selected, height: 1, indent: 72),
             itemBuilder: (context, i) => FutureBuilder<Event?>(
               future: _load(ids[i]),
-              builder: (context, snap) => _PinnedTile(
+              builder: (context, snap) => PinnedMessageTile(
                 id: ids[i],
                 event: snap.data,
                 loading: snap.connectionState != ConnectionState.done,
@@ -129,14 +129,16 @@ class _PinnedMessagesPageState extends State<PinnedMessagesPage> {
   }
 }
 
-class _PinnedTile extends StatelessWidget {
+/// One pinned message: sender, time and its content (text or media).
+class PinnedMessageTile extends StatelessWidget {
   final String id;
   final Event? event;
   final bool loading;
   final VoidCallback? onTap;
   final VoidCallback? onUnpin;
 
-  const _PinnedTile({
+  const PinnedMessageTile({
+    super.key,
     required this.id,
     required this.event,
     required this.loading,
