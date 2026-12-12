@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../desktop/background_pause.dart';
+
 /// Plays an animated image (GIF, animated WebP) from [bytes] on repeat,
 /// whatever loop count the file asks for. Tapping it plays or pauses.
 ///
@@ -47,6 +49,17 @@ class _GifPlayerState extends State<GifPlayer> {
   bool _failed = false;
   late bool _playing = widget.autoplay;
   bool _tickerEnabled = true;
+  bool _tickerOn = true;
+
+  /// Loops hold still while the window is in the background
+  /// (Settings > Media > Pause animations in the background).
+  void _updateEnabled() =>
+      _tickerEnabled = _tickerOn && !BackgroundPause.paused.value;
+
+  void _onBackgroundPause() {
+    _updateEnabled();
+    _schedule();
+  }
 
   /// Bumped when the bytes change, so frames of the old file are dropped.
   int _generation = 0;
@@ -56,13 +69,15 @@ class _GifPlayerState extends State<GifPlayer> {
   @override
   void initState() {
     super.initState();
+    BackgroundPause.paused.addListener(_onBackgroundPause);
     _open();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _tickerEnabled = TickerMode.valuesOf(context).enabled;
+    _tickerOn = TickerMode.valuesOf(context).enabled;
+    _updateEnabled();
     _schedule();
   }
 
@@ -157,6 +172,7 @@ class _GifPlayerState extends State<GifPlayer> {
 
   @override
   void dispose() {
+    BackgroundPause.paused.removeListener(_onBackgroundPause);
     _generation++;
     _close();
     super.dispose();

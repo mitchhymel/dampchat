@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../desktop/background_pause.dart';
 import '../rooms/member_colors.dart';
 import '../settings/appearance_settings.dart';
 import '../widgets/motion.dart';
@@ -265,7 +266,9 @@ class _MessageArrivalState extends State<MessageArrival>
         widget.eligible &&
         !seen &&
         age < MessageArrival.fresh &&
-        !Motion.reduced(context);
+        !Motion.reduced(context) &&
+        // Nobody's watching a window in the background: just show it.
+        !BackgroundPause.paused.value;
     final c = _c = AnimationController(
       vsync: this,
       duration: Motion.quick,

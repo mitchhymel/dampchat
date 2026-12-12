@@ -285,8 +285,9 @@ class MediaSettings extends StatelessWidget {
                     title: const Text('Pause animations in the background'),
                     subtitle: const Text(
                       "While dampchat isn't the active window, GIFs, "
-                      'animated emoji and other animations stop, so it '
-                      'leaves the graphics card alone. Some graphics drivers '
+                      'animated emoji and other looping animations stop, so '
+                      'it leaves the graphics card alone. New messages still '
+                      'show up. Some graphics drivers '
                       '(seen with NVIDIA on Windows) can crash an app that '
                       'keeps drawing in the background.',
                     ),

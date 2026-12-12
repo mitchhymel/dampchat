@@ -230,9 +230,11 @@ rooms.
   the platform's secure storage on that device only.
 - **Pause animations in the background** (desktop, Settings > Media, on by
   default): while dampchat isn't the active window, GIFs, animated emoji
-  and spinners stop, so an idle window draws nothing and leaves the GPU
-  alone. Added after the NVIDIA driver crashed dampchat while it sat
-  unfocused in the background.
+  and avatars, and the typing dots hold still, and anything else that keeps
+  drawing for a few seconds (a spinner) is paused too, so an idle window
+  draws nothing and leaves the GPU alone. New messages, the room list and
+  unread badges still update while it's in the background. Added after the
+  NVIDIA driver crashed dampchat while it sat unfocused in the background.
 - **Reactions** with an emoji picker and recent emoji, **replies**,
   **pinned messages**, and **threads** (create, reply and view). On
   desktop, hovering a message shows your 3 most recently used emoji

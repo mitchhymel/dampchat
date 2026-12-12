@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import '../desktop/background_pause.dart';
 import 'package:matrix/matrix.dart';
 
+import '../desktop/background_pause.dart';
 import '../theme/dampchat_theme.dart';
 import 'avatar_cache/avatar_disk_cache.dart';
 import 'avatar_cache/avatar_image.dart';
@@ -136,13 +138,17 @@ class _MxcAvatarState extends State<MxcAvatar> {
     // Saved on disk: it's a few milliseconds away, so show nothing rather
     // than flash the initial. Otherwise show the initial while it loads.
     final onDisk = AvatarDiskCache.has(key);
-    return Image(
-      image: provider,
-      fit: BoxFit.cover,
-      gaplessPlayback: true,
+    // Animated avatars hold still while the window is in the background.
+    return PauseImageInBackground(
       frameBuilder: (context, child, frame, sync) =>
           frame == null && !sync && !onDisk ? _fallback() : child,
-      errorBuilder: (_, _, _) => _fallback(),
+      builder: (context, frameBuilder) => Image(
+        image: provider,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        frameBuilder: frameBuilder,
+        errorBuilder: (_, _, _) => _fallback(),
+      ),
     );
   }
 

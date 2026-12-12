@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:video_player/video_player.dart';
 
+import '../desktop/background_pause.dart';
 import '../formatting/formatted_body.dart';
 import '../settings/media_settings.dart';
 import '../theme/dampchat_theme.dart';
@@ -387,12 +388,19 @@ class _ImagePreviewState extends State<_ImagePreview> {
             );
           }
           _shown = file.bytes;
-          final image = Image.memory(
-            file.bytes,
-            fit: e.type == EventTypes.Sticker ? BoxFit.contain : BoxFit.cover,
-            gaplessPlayback: true,
-            errorBuilder: (_, _, _) =>
-                MediaErrorTile(message: "Can't show this image"),
+          // Animated stickers hold still while the window is in the
+          // background.
+          final image = PauseImageInBackground(
+            builder: (context, frameBuilder) => Image.memory(
+              file.bytes,
+              fit: e.type == EventTypes.Sticker
+                  ? BoxFit.contain
+                  : BoxFit.cover,
+              gaplessPlayback: true,
+              frameBuilder: frameBuilder,
+              errorBuilder: (_, _, _) =>
+                  MediaErrorTile(message: "Can't show this image"),
+            ),
           );
           return Stack(
             fit: StackFit.expand,
