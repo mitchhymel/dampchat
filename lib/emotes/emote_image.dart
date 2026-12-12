@@ -102,6 +102,7 @@ class _EmoteFramesState extends State<EmoteFrames> {
     _updateEnabled();
     _schedule();
   }
+
   int _decodedHeight = 0;
 
   /// Bumped when the file or decode size changes, so stale frames drop.

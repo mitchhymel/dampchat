@@ -393,9 +393,7 @@ class _ImagePreviewState extends State<_ImagePreview> {
           final image = PauseImageInBackground(
             builder: (context, frameBuilder) => Image.memory(
               file.bytes,
-              fit: e.type == EventTypes.Sticker
-                  ? BoxFit.contain
-                  : BoxFit.cover,
+              fit: e.type == EventTypes.Sticker ? BoxFit.contain : BoxFit.cover,
               gaplessPlayback: true,
               frameBuilder: frameBuilder,
               errorBuilder: (_, _, _) =>

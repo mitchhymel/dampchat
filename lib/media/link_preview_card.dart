@@ -247,8 +247,7 @@ class _PreviewImageState extends State<_PreviewImage> {
                       height: widget.height,
                       fit: BoxFit.cover,
                       headers: {
-                        'authorization':
-                            'Bearer ${widget.client.accessToken}',
+                        'authorization': 'Bearer ${widget.client.accessToken}',
                       },
                       frameBuilder: frameBuilder,
                       errorBuilder: (_, _, _) => const SizedBox.shrink(),

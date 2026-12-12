@@ -155,7 +155,11 @@ class _BackgroundAnimationPauseState extends State<BackgroundAnimationPause>
   void _setHard(bool hard) {
     if (_hard == hard) return;
     _hard = hard;
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    // Called from a frame callback, where setState alone doesn't ask for
+    // another frame.
+    SchedulerBinding.instance.scheduleFrame();
   }
 
   void _onFrame(Duration now) {
