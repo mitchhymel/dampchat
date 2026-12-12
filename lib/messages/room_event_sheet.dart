@@ -9,6 +9,7 @@ import '../theme/dampchat_theme.dart';
 import 'message_row.dart';
 import 'message_source.dart';
 import 'pinned_messages.dart';
+import '../widgets/mxc_avatar.dart';
 import 'room_events.dart';
 
 /// One field a room event changed, for the details view.
@@ -173,6 +174,31 @@ List<RoomEventChange> roomEventChanges(Event event) {
     added: now.where((id) => !before.contains(id)).toList().reversed.toList(),
     removed: before.where((id) => !now.contains(id)).toList(),
   );
+}
+
+/// The picture before and after a room picture or profile picture
+/// change, or null when [event] didn't change one.
+(Uri?, Uri?)? pictureChange(Event event) {
+  final key = switch (event.type) {
+    EventTypes.RoomAvatar => 'url',
+    EventTypes.RoomMember => 'avatar_url',
+    _ => null,
+  };
+  if (key == null) return null;
+  Uri? mxc(Map<String, Object?>? m) {
+    final v = m?[key];
+    return v is String && v.isNotEmpty ? Uri.tryParse(v) : null;
+  }
+
+  final before = mxc(event.prevContent);
+  final after = mxc(event.content);
+  if (before == after) return null;
+  // A member who just joined with a picture didn't change it.
+  if (event.type == EventTypes.RoomMember &&
+      event.prevContent?['membership'] != 'join') {
+    return null;
+  }
+  return (before, after);
 }
 
 /// Room event types that "Change it back" can restore from `prev_content`.
@@ -433,6 +459,17 @@ class _RoomEventSheet extends StatelessWidget {
                   (host) => scope.showSender(host, event),
                 ),
               ),
+              if (pictureChange(event) case (final before, final after))
+                _PictureChange(
+                  client: room.client,
+                  before: before,
+                  after: after,
+                  name: event.type == EventTypes.RoomMember
+                      ? (event.content.tryGet<String>('displayname') ??
+                            event.stateKey ??
+                            '')
+                      : room.getLocalizedDisplayname(),
+                ),
               if (changes.isNotEmpty) ...[
                 heading('What changed'),
                 for (final ch in changes)
@@ -673,4 +710,69 @@ class _PinnedPreviewState extends State<_PinnedPreview> {
       onUnpin: null,
     ),
   );
+}
+
+/// The old and new picture side by side.
+class _PictureChange extends StatelessWidget {
+  final Client client;
+  final Uri? before;
+  final Uri? after;
+  final String name;
+
+  const _PictureChange({
+    required this.client,
+    required this.before,
+    required this.after,
+    required this.name,
+  });
+
+  static const _size = 112.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    Widget picture(String label, Uri? mxc) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        mxc == null
+            ? Container(
+                width: _size,
+                height: _size,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: c.input,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Text(
+                  'No picture',
+                  style: TextStyle(color: c.muted, fontStyle: FontStyle.italic),
+                ),
+              )
+            : MxcAvatar(
+                key: ValueKey(mxc),
+                client: client,
+                mxc: mxc,
+                name: name,
+                size: _size,
+                radius: 16,
+              ),
+        const SizedBox(height: 6),
+        Text(label, style: TextStyle(color: c.muted, fontSize: 12.5)),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Semantics(label: 'Picture before', child: picture('Before', before)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+            child: Icon(Icons.arrow_forward, color: c.muted),
+          ),
+          Semantics(label: 'Picture after', child: picture('After', after)),
+        ],
+      ),
+    );
+  }
 }

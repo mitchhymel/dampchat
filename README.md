@@ -324,6 +324,7 @@ rooms.
   field before and after, and actions (open the people involved, change it
   back where you're allowed, copy link or ID, view source, report, remove).
   Pin events show the pinned (or unpinned) message with a jump to it.
+  Room picture and profile picture changes show the old and new picture.
 - **Room list spacing**: a slider in Settings > Appearance from tighter to
   roomier rows (Compact and Comfortable are stops on it), previewed with
   your own rooms as you drag.

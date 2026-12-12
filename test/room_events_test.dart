@@ -328,4 +328,27 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(jumped, r'$new');
   });
+
+  test('pictureChange gives the old and new picture', () {
+    final change = pictureChange(
+      ev(
+        EventTypes.RoomAvatar,
+        {'url': 'mxc://x/new'},
+        prev: {'url': 'mxc://x/old'},
+      ),
+    );
+    expect(change, (Uri.parse('mxc://x/old'), Uri.parse('mxc://x/new')));
+    expect(pictureChange(ev(EventTypes.RoomAvatar, {})), isNull);
+    expect(
+      pictureChange(
+        ev(
+          EventTypes.RoomMember,
+          {'membership': 'join', 'avatar_url': 'mxc://x/a'},
+          stateKey: '@bob:localhost',
+          prev: {'membership': 'invite'},
+        ),
+      ),
+      isNull,
+    );
+  });
 }
