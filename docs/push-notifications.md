@@ -104,10 +104,26 @@ room, sender and text. Pushes that only update the badge (a room was read
 somewhere) carry no alert, so they stay silent; Firebase can't do that,
 which is why iOS uses Sygnal's APNs pushkin.
 
-- The extension can't decrypt (the keys live in the app), so encrypted
-  messages say "Encrypted message" with room and sender. When the app
+- Encrypted messages: the extension can't run the Dart SDK, but it
+  decrypts Megolm itself (`ios/NotificationService/Megolm.swift`: hash
+  ratchet, HKDF, AES-CBC, MAC and Ed25519 check with CryptoKit and
+  CommonCrypto). While "Show message text" is on, the app shares each room
+  key (inbound Megolm session, as a key export) it learns of, from to-device
+  room keys, every encrypted message it sees, and on start each encrypted
+  room's latest message (`lib/notifications/push/ios_room_keys.dart`).
+  They go into the shared keychain group, one item per room with its
+  newest 30 sessions, readable after first unlock, never synced
+  (`ios/Shared/RoomKeys.swift`). Turning the setting off, turning push off
+  or signing out deletes them. The extension only reads keys, so it never
+  disturbs the app's own sessions.
+- What still says "Encrypted message": a message in a session the sender
+  started while dampchat wasn't running (the key arrives as an Olm
+  to-device message only the app can read). Senders usually rotate every
+  100 messages or week, or when the room's members change. When the app
   opens, its own decrypted notification for the room replaces the push
   one, and reading the room clears both.
+- `tool/ios/megolm_test/run.sh` checks `Megolm.swift` against vodozemac on
+  Linux (Docker `swift` image); see the script.
 - The app gives the extension the homeserver, access token and the "Show
   message content" setting through a shared keychain group
   (`ios/Shared/PushCredentials.swift`, `keychain-access-groups` in both

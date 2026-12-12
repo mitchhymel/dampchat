@@ -323,6 +323,8 @@ enum DropChannel {
 /// (ios/NotificationService), which builds the notification for each push.
 /// - setCredentials / clearCredentials: the homeserver, access token and
 ///   preview setting the extension uses, in the shared keychain group.
+/// - storeRoomKeys / clearRoomKeys: room keys the extension decrypts
+///   encrypted messages with (ios/Shared/RoomKeys.swift).
 /// - removeDelivered: takes down notifications the extension showed for a
 ///   room (or all of them), e.g. once the room is read or the app has shown
 ///   its own, decrypted notification for it.
@@ -374,6 +376,19 @@ enum PushChannel {
         result(status == errSecSuccess)
       case "clearCredentials":
         PushCredentials.clear()
+        RoomKeys.clear()
+        result(nil)
+      case "storeRoomKeys":
+        // [roomId: [sessionId: exported session]]
+        let rooms = (args["rooms"] as? [String: Any] ?? [:]).compactMapValues {
+          $0 as? [String: String]
+        }
+        DispatchQueue.global(qos: .utility).async {
+          let failed = RoomKeys.save(rooms)
+          DispatchQueue.main.async { result(failed == 0) }
+        }
+      case "clearRoomKeys":
+        RoomKeys.clear()
         result(nil)
       case "removeDelivered":
         let roomId = args["roomId"] as? String

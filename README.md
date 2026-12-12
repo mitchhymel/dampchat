@@ -498,9 +498,12 @@ All in Settings > Appearance, saved on the device unless noted:
   Sunup or any installed distributor), and on iOS straight through APNs
   (TestFlight builds), even when the app was swiped away. Pushes carry only
   event IDs; the app fetches and decrypts the message on the device. On
-  iOS a notification extension fetches the message while the app is closed;
-  it can't decrypt, so encrypted messages say "Encrypted message" (with
-  room and sender) until you open the app.
+  iOS a notification extension fetches and decrypts the message while the
+  app is closed, with room keys the app shares through the keychain while
+  "Show message text" is on. Only a message in an encryption session that
+  started while the app wasn't running (rare: senders reuse one for up to
+  100 messages or a week) still says "Encrypted message" until you open
+  the app.
 - While the app is running, Windows, Linux and web show notifications from
   sync.
 - **Clicking a notification opens its room**, or its thread when the
