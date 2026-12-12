@@ -48,7 +48,16 @@ class IosPushBridge {
     });
   }
 
+  /// Also forgets the shared room keys.
   static Future<void> clearCredentials() => _call<void>('clearCredentials');
+
+  /// Hands room keys to the extension so it can decrypt pushed messages:
+  /// roomId -> sessionId -> exported inbound session. True when all saved.
+  static Future<bool> storeRoomKeys(
+    Map<String, Map<String, String>> rooms,
+  ) async => await _call<bool>('storeRoomKeys', {'rooms': rooms}) ?? false;
+
+  static Future<void> clearRoomKeys() => _call<void>('clearRoomKeys');
 
   /// Takes down push notifications the extension showed for [roomId], or
   /// all of them.

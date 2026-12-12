@@ -6,9 +6,11 @@ import UserNotifications
 /// (`event_id_only`), so this fetches the event from the homeserver and
 /// turns it into a readable notification: room, sender and text.
 ///
-/// Encrypted messages can't be decrypted here (the keys live in the app), so
-/// they say "Encrypted message"; once the app opens, its own decrypted
-/// notification replaces this one.
+/// Encrypted messages are decrypted with room keys the app shares through
+/// the keychain (RoomKeys.swift, Megolm.swift) while "Show message text" is
+/// on. A message in a session the app hasn't seen yet (the sender started a
+/// new one while dampchat wasn't running) still says "Encrypted message";
+/// once the app opens, its own decrypted notification replaces this one.
 final class NotificationService: UNNotificationServiceExtension {
   private var contentHandler: ((UNNotificationContent) -> Void)?
   private var bestAttempt: UNMutableNotificationContent?
@@ -86,8 +88,14 @@ final class NotificationService: UNNotificationServiceExtension {
     let api = MatrixApi(credentials: credentials)
     guard let event = await api.event(roomId: roomId, eventId: eventId) else { return }
     let sender = event["sender"] as? String ?? ""
-    let type = event["type"] as? String ?? ""
-    let body = event["content"] as? [String: Any] ?? [:]
+    var type = event["type"] as? String ?? ""
+    var body = event["content"] as? [String: Any] ?? [:]
+    if type == "m.room.encrypted", credentials.showPreview,
+      let decrypted = decrypt(roomId: roomId, content: body)
+    {
+      type = decrypted.type
+      body = decrypted.content
+    }
 
     async let roomNameResult = api.roomName(roomId: roomId)
     async let senderNameResult = api.displayName(roomId: roomId, userId: sender)
@@ -122,6 +130,26 @@ final class NotificationService: UNNotificationServiceExtension {
     content.body = roomName != nil ? "\(senderName): \(text)" : text
   }
 
+  /// The decrypted type and content of an `m.room.encrypted` event, if the
+  /// app shared the key for its session.
+  private static func decrypt(roomId: String, content: [String: Any])
+    -> (type: String, content: [String: Any])?
+  {
+    guard content["algorithm"] as? String == "m.megolm.v1.aes-sha2",
+      let sessionId = content["session_id"] as? String,
+      let ciphertext = content["ciphertext"] as? String,
+      let export = RoomKeys.export(roomId: roomId, sessionId: sessionId),
+      let result = try? Megolm.decrypt(ciphertext: ciphertext, sessionExport: export),
+      let payload = (try? JSONSerialization.jsonObject(with: result.plaintext))
+        as? [String: Any],
+      // The room id inside the encryption stops a message being replayed
+      // into another room.
+      payload["room_id"] as? String == roomId,
+      let type = payload["type"] as? String
+    else { return nil }
+    return (type, payload["content"] as? [String: Any] ?? [:])
+  }
+
   private static func preview(type: String, content: [String: Any], senderName: String)
     -> String
   {
@@ -131,6 +159,13 @@ final class NotificationService: UNNotificationServiceExtension {
     case "m.sticker":
       return "Sent a sticker"
     case "m.room.message":
+      // An edit: show the new text.
+      let relation = content["m.relates_to"] as? [String: Any]
+      if relation?["rel_type"] as? String == "m.replace",
+        let newContent = content["m.new_content"] as? [String: Any]
+      {
+        return preview(type: type, content: newContent, senderName: senderName)
+      }
       let text = stripReplyFallback(content["body"] as? String ?? "")
       switch content["msgtype"] as? String {
       case "m.image": return "Sent an image"

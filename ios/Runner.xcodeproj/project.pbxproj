@@ -15,6 +15,9 @@
 		B5C0A105D4A9C00000000005 /* BroadcastExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B5C0A10DD4A9C0000000000D /* BroadcastExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		1076E347721EFA2DC9FF5233 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0286BD2BCB12E8CC1219B388 /* NotificationService.swift */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
+		D1A5E00000000000000000A2 /* Megolm.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A5E00000000000000000A1 /* Megolm.swift */; };
+		D1A5E00000000000000000B2 /* RoomKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A5E00000000000000000B1 /* RoomKeys.swift */; };
+		D1A5E00000000000000000B3 /* RoomKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A5E00000000000000000B1 /* RoomKeys.swift */; };
 		222EE4F3DB0E14FED7837720 /* PushCredentials.swift in Sources */ = {isa = PBXBuildFile; fileRef = 530D66EDC31E3C608CC72AA6 /* PushCredentials.swift */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
@@ -94,6 +97,8 @@
 		331C807B294A618700263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		331C8081294A63A400263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
+		D1A5E00000000000000000A1 /* Megolm.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Megolm.swift; sourceTree = "<group>"; };
+		D1A5E00000000000000000B1 /* RoomKeys.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RoomKeys.swift; sourceTree = "<group>"; };
 		530D66EDC31E3C608CC72AA6 /* PushCredentials.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PushCredentials.swift; sourceTree = "<group>"; };
 		5CCB920658F39026D94D333A /* NotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
@@ -167,6 +172,7 @@
 			isa = PBXGroup;
 			children = (
 				530D66EDC31E3C608CC72AA6 /* PushCredentials.swift */,
+				D1A5E00000000000000000B1 /* RoomKeys.swift */,
 			);
 			name = Shared;
 			path = Shared;
@@ -176,6 +182,7 @@
 			isa = PBXGroup;
 			children = (
 				0286BD2BCB12E8CC1219B388 /* NotificationService.swift */,
+				D1A5E00000000000000000A1 /* Megolm.swift */,
 				22C8A85EEC0EA9ED4858E7BF /* Info.plist */,
 				D212066C0675FDCED9E0297C /* NotificationService.entitlements */,
 			);
@@ -489,6 +496,8 @@
 			files = (
 				1076E347721EFA2DC9FF5233 /* NotificationService.swift in Sources */,
 				222EE4F3DB0E14FED7837720 /* PushCredentials.swift in Sources */,
+				D1A5E00000000000000000A2 /* Megolm.swift in Sources */,
+				D1A5E00000000000000000B2 /* RoomKeys.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -500,6 +509,7 @@
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				F573ACEFD9AB0AD4304FEEE5 /* PushCredentials.swift in Sources */,
+				D1A5E00000000000000000B3 /* RoomKeys.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
