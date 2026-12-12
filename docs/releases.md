@@ -245,6 +245,7 @@ for Windows). No Mac needed.
 | `IOS_PROVISIONING_PROFILE_BASE64` | Secret | App Store provisioning profile for `com.dampchat.dampchat`, base64 |
 | `IOS_NSE_PROVISIONING_PROFILE_BASE64` | Secret | App Store provisioning profile for `com.dampchat.dampchat.NotificationService` (the notification extension), base64. Without it the extension is left out and iOS pushes only say "New message" |
 | `IOS_BROADCAST_PROVISIONING_PROFILE_BASE64` | Secret | App Store provisioning profile for `com.dampchat.dampchat.BroadcastExtension` (screen sharing in calls), base64; needs the App Group `group.com.dampchat.dampchat`, which the app's profile must have too. Without it the extension is left out and iOS can't share the screen ([4c](#4c-screen-sharing-app-group-extension-app-id-and-profile)) |
+| `IOS_SHARE_PROVISIONING_PROFILE_BASE64` | Secret | App Store provisioning profile for `com.dampchat.dampchat.ShareExtension` (dampchat in the share sheet), base64; needs the App Group `group.com.dampchat.dampchat`, like the broadcast one. Without it the extension is left out and dampchat isn't in the iOS share sheet ([4d](#4d-share-sheet-share-extension-app-id-and-profile)) |
 | `APP_STORE_CONNECT_KEY_ID` | Secret | App Store Connect API key ID (for the TestFlight upload) |
 | `APP_STORE_CONNECT_ISSUER_ID` | Secret | Issuer ID shown above the API keys list |
 | `APP_STORE_CONNECT_KEY_BASE64` | Secret | That API key's `.p8` file, base64 |
@@ -371,6 +372,32 @@ base64 -w0 ~/Downloads/dampchat_Broadcast_App_Store.mobileprovision | clip
 Save it as `IOS_BROADCAST_PROVISIONING_PROFILE_BASE64`. The build stops
 with an error if either profile is missing the App Group. When you renew
 the distribution certificate, regenerate this profile too.
+
+### 4d. Share sheet: Share Extension App ID and profile
+
+dampchat shows up in other apps' share sheets through a Share Extension
+(`ios/ShareExtension`). It copies what was shared into the App Group from
+4c, steps 1 and 2 (do those first if you haven't), and opens dampchat,
+which asks which chat to send it to. Without the secret below, builds
+leave the extension out; everything else works.
+
+1. <https://developer.apple.com/account/resources/identifiers/list> > **+**
+   > **App IDs** > **App**. Description `dampchat share`, **Explicit**
+   Bundle ID `com.dampchat.dampchat.ShareExtension`, tick **App Groups** >
+   **Continue** > **Register**. Open it again > **App Groups** >
+   **Configure** > tick `group.com.dampchat.dampchat` > **Save**.
+2. <https://developer.apple.com/account/resources/profiles/list> > **+** >
+   **App Store Connect** > App ID `com.dampchat.dampchat.ShareExtension` >
+   the same certificate as step 3 > name it `dampchat Share App Store` >
+   **Generate** > **Download**. Then in Git Bash:
+
+```bash
+base64 -w0 ~/Downloads/dampchat_Share_App_Store.mobileprovision | clip
+```
+
+Save it as `IOS_SHARE_PROVISIONING_PROFILE_BASE64`. The app's own profile
+doesn't need regenerating if it already has the App Group (4c). When you
+renew the distribution certificate, regenerate this profile too.
 
 ### 5. App in App Store Connect
 

@@ -27,9 +27,23 @@ class MainActivity : FlutterActivity() {
     /** The call notification was tapped before Dart was listening. */
     private var openCallPending = false
 
+    private var shareChannel: MethodChannel? = null
+
+    /** Shares from ShareActivity that Dart hasn't taken yet. */
+    private val pendingShares = mutableListOf<Intent>()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Before the engine starts, so plugin crashes during startup count.
         CrashRecorder.install(this)
+        // A share that started the app. Not when the activity is recreated
+        // or reopened from Recents, which replay the intent that started it.
+        val launch = intent
+        if (savedInstanceState == null &&
+            launch?.action == ACTION_SHARE &&
+            (launch.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
+        ) {
+            pendingShares.add(launch)
+        }
         super.onCreate(savedInstanceState)
     }
 
@@ -78,7 +92,67 @@ class MainActivity : FlutterActivity() {
         if (intent.action == CallService.ACTION_OPEN) {
             callChannel?.invokeMethod("action", "open")
         }
+        if (intent.action == ACTION_SHARE) {
+            pendingShares.add(intent)
+            shareChannel?.invokeMethod("changed", null)
+        }
     }
+
+    /**
+     * Answers Dart's `take` with every waiting share as
+     * `{files: [path], text: String}`. Shared content URIs are copied into
+     * cache/shared first (off the main thread: files can be large), since
+     * the read grant doesn't outlive this activity.
+     */
+    private fun takeShares(result: MethodChannel.Result) {
+        val shares = pendingShares.toList()
+        pendingShares.clear()
+        if (shares.isEmpty()) {
+            result.success(emptyList<Any>())
+            return
+        }
+        Thread {
+            val dir = File(cacheDir, "shared")
+            // Shares waiting in a composer read their copies when sent, so
+            // only clear out old ones.
+            val dayAgo = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+            dir.listFiles()?.forEach { if (it.lastModified() < dayAgo) it.deleteRecursively() }
+            val out = mutableListOf<Map<String, Any>>()
+            for (share in shares) {
+                val type = share.getStringExtra(EXTRA_SHARE_TYPE)
+                val uris = uriList(share)
+                val paths = mutableListOf<String>()
+                for ((index, uri) in uris.withIndex()) {
+                    try {
+                        val name = displayName(uri, type?.takeUnless { it.endsWith("/*") }, index)
+                        val target = File(File(dir, "${System.nanoTime()}-$index"), name)
+                        target.parentFile?.mkdirs()
+                        contentResolver.openInputStream(uri)?.use { input ->
+                            target.outputStream().use { input.copyTo(it) }
+                        } ?: continue
+                        paths.add(target.path)
+                    } catch (e: Exception) {
+                        android.util.Log.w("dampchat", "Could not read shared $uri", e)
+                    }
+                }
+                out.add(
+                    mapOf(
+                        "files" to paths,
+                        "text" to (share.getStringExtra(EXTRA_SHARE_TEXT) ?: ""),
+                    ),
+                )
+            }
+            runOnUiThread { result.success(out) }
+        }.start()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun uriList(share: Intent): List<Uri> =
+        (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            share.getParcelableArrayListExtra(EXTRA_SHARE_URIS, Uri::class.java)
+        } else {
+            share.getParcelableArrayListExtra<Uri>(EXTRA_SHARE_URIS)
+        }) ?: emptyList()
 
     override fun onDestroy() {
         // The call lives in this activity's Flutter engine; without it the
@@ -205,6 +279,16 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // dampchat/share: files, photos and links shared from other apps
+        // through the share sheet (ShareActivity). See lib/share/share_receiver.dart.
+        val shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dampchat/share")
+        shareChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "take" -> takeShares(result)
+                else -> result.notImplemented()
+            }
+        }
+        this.shareChannel = shareChannel
         // dampchat/notification_sounds: a notification channel can only play a
         // sound the system can read, so an uploaded sound is added to the
         // shared Notifications sounds (Android 10+, no permission needed for
@@ -335,5 +419,13 @@ class MainActivity : FlutterActivity() {
             throw e
         }
         return uri.toString()
+    }
+
+    companion object {
+        /** ShareActivity hands a share to this activity with this action. */
+        const val ACTION_SHARE = "com.dampchat.dampchat.SHARE"
+        const val EXTRA_SHARE_TEXT = "com.dampchat.dampchat.SHARE_TEXT"
+        const val EXTRA_SHARE_URIS = "com.dampchat.dampchat.SHARE_URIS"
+        const val EXTRA_SHARE_TYPE = "com.dampchat.dampchat.SHARE_TYPE"
     }
 }

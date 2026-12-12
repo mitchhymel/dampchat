@@ -32,6 +32,7 @@ import '../rooms/room_background.dart';
 import '../rooms/room_settings_page.dart';
 import '../settings/notification_settings.dart';
 import '../settings/privacy_settings.dart';
+import '../share/share_receiver.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/motion.dart';
 import '../widgets/message_input.dart';
@@ -330,6 +331,30 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     _draftRestored = true;
     _input.addListener(_saveDraft);
     _pending.addListener(_saveDraft);
+    // After the draft, so shared files add to its files rather than
+    // replacing them.
+    _takeShare();
+    ShareDelivery.changes.addListener(_takeShare);
+  }
+
+  /// Files or text shared from another app to this room ("Share to…"): the
+  /// files go above the composer and the text into it, ready to send.
+  void _takeShare() {
+    if (!mounted || !_draftRestored) return;
+    final shared = ShareDelivery.takeFor(room.id);
+    if (shared == null) return;
+    if (shared.files.isNotEmpty) _pending.add(shared.files);
+    final text = shared.text.trim();
+    if (text.isNotEmpty) {
+      final old = _input.text.trimRight();
+      final joined = old.isEmpty ? text : '$old\n$text';
+      _typing.expectText(joined);
+      _input.value = TextEditingValue(
+        text: joined,
+        selection: TextSelection.collapsed(offset: joined.length),
+      );
+    }
+    _focus.requestFocus();
   }
 
   /// Remembers the composer's text, reply and files for this room.
@@ -476,6 +501,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
   @override
   void dispose() {
     widget.keys?._detach(this);
+    ShareDelivery.changes.removeListener(_takeShare);
     _saveDraft();
     WidgetsBinding.instance.removeObserver(this);
     _readTimer?.cancel();

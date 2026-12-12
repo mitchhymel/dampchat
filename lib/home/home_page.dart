@@ -19,6 +19,8 @@ import '../pages/room_page.dart';
 import '../rooms/room_settings_page.dart';
 import '../search/search_page.dart';
 import '../settings/settings_page.dart';
+import '../share/share_receiver.dart';
+import '../share/share_target_page.dart';
 import '../shortcuts/quick_switcher.dart';
 import '../shortcuts/shortcut_bindings.dart';
 import '../shortcuts/shortcuts_help.dart';
@@ -119,7 +121,34 @@ class _HomePageState extends State<HomePage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final pending = _notifications.takePendingOpen();
       if (pending != null) _openNotification(pending);
+      _onShared();
     });
+    // Files and links shared from other apps: ask which chat they go to.
+    ShareReceiver.instance.incoming.addListener(_onShared);
+  }
+
+  bool _sharing = false;
+
+  /// Something was shared to dampchat from another app: pick a chat, then
+  /// open it with the files and text waiting in its composer.
+  Future<void> _onShared() async {
+    if (_sharing || !mounted) return;
+    if (ShareReceiver.instance.incoming.value == null) return;
+    _sharing = true;
+    try {
+      final content = ShareReceiver.instance.takeIncoming()!;
+      final picked = await showShareTarget(context, client, content);
+      if (picked == null || !mounted) return;
+      final (room, shared) = picked;
+      ShareDelivery.deliver(room.id, shared);
+      _openRoomById(room.id);
+    } finally {
+      _sharing = false;
+      // Another share came in while picking.
+      if (mounted && ShareReceiver.instance.incoming.value != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _onShared());
+      }
+    }
   }
 
   void _onCallDockChanged() {
@@ -137,6 +166,7 @@ class _HomePageState extends State<HomePage> {
     LayoutPrefs.panelsMinWidth.removeListener(_onLayoutChanged);
     FocusManager.instance.removeEarlyKeyEventHandler(_onKey);
     _openRoomSub?.cancel();
+    ShareReceiver.instance.incoming.removeListener(_onShared);
     _notifications.activeRoomId = null;
     super.dispose();
   }

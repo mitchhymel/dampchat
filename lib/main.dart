@@ -10,6 +10,7 @@ import 'desktop/desktop_prefs_store.dart';
 import 'diagnostics/app_log.dart';
 import 'matrix/client_setup.dart';
 import 'notifications/notification_service.dart';
+import 'share/share_receiver.dart';
 import 'shortcuts/shortcut_bindings.dart';
 import 'theme/emoji_font.dart';
 import 'theme/theme_prefs.dart';
@@ -62,5 +63,7 @@ Future<void> _main(List<String> args) async {
   unawaited(BackgroundPause.load());
   // The user's keyboard shortcuts (defaults until read).
   unawaited(ShortcutBindings.instance.load());
+  // Android/iOS: files and links shared from other apps.
+  ShareReceiver.instance.start();
   runApp(DampchatApp(client: client));
 }

@@ -34,6 +34,23 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<!-- dampchat://share: the Share Extension opens the app with it once a
+	     share is ready (ShareExtension/ShareViewController.swift). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.dampchat.dampchat.share</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>dampchat</string>
+			</array>
+		</dict>
+	</array>
+	<!-- The share URL isn't a page of the app: don't let Flutter push it as
+	     a route. Shares are read from the App Group (lib/share/). -->
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

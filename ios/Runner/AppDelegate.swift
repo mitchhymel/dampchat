@@ -87,6 +87,44 @@ import flutter_local_notifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatScreenShare") {
       ScreenShareChannel.register(messenger: registrar.messenger())
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatShare") {
+      ShareChannel.register(messenger: registrar.messenger())
+    }
+  }
+}
+
+/// dampchat/share: what other apps shared through the Share Extension
+/// (ShareExtension/), waiting in the App Group (Shared/ShareInbox.swift).
+/// `take` moves the files into tmp/shared and answers
+/// `[{files: [path], text}]`. Dart asks on launch and whenever the app comes
+/// back to the foreground, which is what the extension's dampchat://share
+/// link does. See lib/share/share_receiver.dart.
+enum ShareChannel {
+  static func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "dampchat/share", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "take":
+        DispatchQueue.global(qos: .userInitiated).async {
+          let fm = FileManager.default
+          let root = fm.temporaryDirectory.appendingPathComponent("shared", isDirectory: true)
+          // Shares waiting in a composer are read when sent: only clear old ones.
+          if let old = try? fm.contentsOfDirectory(
+            at: root, includingPropertiesForKeys: [.contentModificationDateKey]) {
+            let dayAgo = Date().addingTimeInterval(-24 * 60 * 60)
+            for url in old {
+              let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
+                .contentModificationDate ?? .distantPast
+              if date < dayAgo { try? fm.removeItem(at: url) }
+            }
+          }
+          let shares = ShareInbox.takeAll(into: root)
+          DispatchQueue.main.async { result(shares) }
+        }
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
   }
 }
 

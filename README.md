@@ -170,6 +170,15 @@ rooms.
   usual (formatting, mentions, emoji), and Send sends the files with your
   text as the first file's caption. In Cards style a caption shows in a
   card above its media.
+- **Share from other apps** (Android and iOS): dampchat is in the system
+  share sheet for photos, videos, files, links and text, up to 20 at once.
+  A "Share to…" picker asks which chat to send it to: search chats and
+  people, filter by People, Rooms or a space, with the chats you share to
+  most and lately listed first. You can remove files and add a message
+  there; the chat then opens with the files waiting above the composer and
+  the text in it, ready to send. HEIC photos from iOS arrive as JPEG. On
+  iOS the release build needs the Share Extension's provisioning profile
+  ([docs/releases.md](docs/releases.md#4d-share-sheet-share-extension-app-id-and-profile)).
   Attachments show an upload progress bar while they're sent, with
   **Cancel** to stop the upload and take the message out. Images, GIFs and videos show inline, with a zoomable image
   viewer (click or tap the black around the image to close it) and a video
@@ -651,6 +660,7 @@ lib/
   calls/                MatrixRTC calls
   settings/             Settings screens; settings_registry.dart lists what Settings search finds
   diagnostics/          on-device log, crash capture and redaction (Settings > Diagnostics)
+  share/                files and links shared from other apps, "Share to…" chat picker
   shortcuts/            keyboard shortcuts (custom bindings), quick switcher, help dialog
   widgets/              composer and shared widgets
 docs/                   calls, push notifications, release builds
