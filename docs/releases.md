@@ -3,7 +3,9 @@
 There is one workflow per platform, plus two that build several platforms
 and publish a GitHub Release. All of them only run when you start them (so
 pull requests, including ones from forks, never run them or see the
-secrets): go to **Actions**, pick the workflow on the left, press
+secrets), except **TestFlight refresh**, which also runs once a day (see
+[Keeping TestFlight from expiring](#keeping-testflight-from-expiring)). To
+start one, go to **Actions**, pick the workflow on the left, press
 **Run workflow**, pick `main`, and press **Run workflow** again.
 
 | Workflow | File | What it does |
@@ -15,6 +17,7 @@ secrets): go to **Actions**, pick the workflow on the left, press
 | **Linux build** | `build-linux.yml` | Linux tar.gz only |
 | **iOS unsigned build** | `build-ios-unsigned.yml` | Unsigned iOS `.ipa` only, to sign yourself. Doesn't touch TestFlight and needs no Apple secrets |
 | **iOS TestFlight build** | `build-ios-testflight.yml` | Signed iOS `.ipa` with push, uploaded to TestFlight. Tick **Also build the unsigned .ipa** to get that one from the same run |
+| **TestFlight refresh** | `testflight-refresh.yml` | Daily check of the newest TestFlight build's age; runs **iOS TestFlight build** on `main` when it is 80+ days old (see [Keeping TestFlight from expiring](#keeping-testflight-from-expiring)) |
 
 A single-platform run doesn't publish a release. Its file is on the run's
 summary page under **Artifacts** (a zip containing the file), kept for 90
@@ -433,6 +436,42 @@ Save it as `APP_STORE_CONNECT_KEY_BASE64`.
    on **Enable automatic distribution** so each new build reaches it.
 4. On the iPhone, install **TestFlight** from the App Store, open the
    invite, and install dampchat. New runs show up as updates there.
+
+### Keeping TestFlight from expiring
+
+TestFlight builds expire 90 days after upload, and testers can't open the
+app after that. **TestFlight refresh** (`testflight-refresh.yml`) runs every
+day at 09:17 UTC on a Linux runner (about a minute of Actions time). It asks
+the App Store Connect API, with the same `APP_STORE_CONNECT_*` secrets the
+upload uses, when the newest TestFlight build was uploaded
+(`tool/ci/testflight_age.py`). Only when that build is 80 days old or more
+does it run **iOS TestFlight build** on the latest `main`, so the macOS
+minutes are spent about once every 80 days at most, and not at all while
+you upload builds yourself: any upload, from **Release builds** or a
+hand-started run, resets the clock. A build still processing counts, a
+failed upload doesn't. The run's summary page says how old the newest build
+is and when the next one is due.
+
+The new build goes to internal testers on their own when the group has
+**Enable automatic distribution** on (step 3 of **7. Build and install**
+above), with no review. The
+version is whatever `pubspec.yaml` on `main` has, and the build number is
+the usual minutes count, so it installs as an update.
+
+Started by hand (**Actions > TestFlight refresh > Run workflow**), it has
+two options:
+
+- **mode:** `check` (the default, same as the daily run) builds only if one
+  is due; `dry-run` only reports the age and never builds; `force` skips
+  the check and builds now.
+- **max_age_days:** how old the newest build has to be (default 80).
+
+If the macOS build fails (say the `xcode-27` runner isn't available), the
+next day's check finds the old build again and retries, until one goes
+through or the old build expires. Check the Actions tab if a failure email
+arrives. GitHub turns off scheduled workflows in a **public** repository
+after 60 days with no commits; if the repo goes public and goes quiet,
+re-enable it on the workflow's Actions page.
 
 Keep `~/dampchat-signing` somewhere safe (or delete it once the secrets are
 saved: a new certificate can always be made the same way, it just needs a
