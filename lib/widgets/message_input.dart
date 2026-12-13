@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
+import 'package:mime/mime.dart';
+import 'package:path/path.dart' as p;
 
 import '../emotes/image_packs.dart';
 import '../emotes/word_emoji.dart';
@@ -266,12 +268,30 @@ class _MessageInputState extends State<MessageInput> {
     return true;
   }
 
-  /// A GIF or sticker from the keyboard (Android).
-  void _onContentInserted(KeyboardInsertedContent content) {
+  /// Content the keyboard inserts (Android): a GIF or sticker, or an image
+  /// or file tapped in the keyboard's clipboard bar (Gboard's "recently
+  /// copied" chip). While the clipboard holds a copied image or file, it's
+  /// taken as that paste and waits above the composer like other pastes;
+  /// otherwise GIFs and stickers send right away as before.
+  Future<void> _onContentInserted(KeyboardInsertedContent content) async {
     final data = content.data;
+    if (data == null || data.isEmpty) {
+      Logs().w('Keyboard content had no data (${content.mimeType})');
+      return;
+    }
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final mime = content.mimeType.toLowerCase();
+    final onFiles = widget.onFiles;
+    if (onFiles != null &&
+        (!mime.startsWith('image/') || await clipboardHasFiles())) {
+      final name = _insertedName(content.uri, mime, stamp);
+      Logs().i('Keyboard content from the clipboard: $mime');
+      await onFiles([AttachmentSource.bytes(name, data)]);
+      return;
+    }
     final onImage = widget.onImage;
-    if (data == null || data.isEmpty || onImage == null) return;
-    final ext = switch (content.mimeType) {
+    if (onImage == null || !mime.startsWith('image/')) return;
+    final ext = switch (mime) {
       'image/gif' => 'gif',
       'image/png' => 'png',
       'image/webp' => 'webp',
@@ -281,7 +301,25 @@ class _MessageInputState extends State<MessageInput> {
       _ => 'img',
     };
     final kind = ext == 'gif' ? 'gif' : 'image';
-    onImage(data, '$kind-${DateTime.now().millisecondsSinceEpoch}.$ext');
+    await onImage(data, '$kind-$stamp.$ext');
+  }
+
+  /// A file name for keyboard content: the URI's own name when it has one
+  /// (Gboard's include the copied file's), else one from the type.
+  static String _insertedName(String uri, String mime, int stamp) {
+    final parsed = Uri.tryParse(uri);
+    final candidates = <String>[
+      if (parsed?.queryParameters['fileName'] case final String name) name,
+      if (parsed != null && parsed.pathSegments.isNotEmpty)
+        parsed.pathSegments.last,
+    ];
+    for (final candidate in candidates) {
+      final base = p.basename(candidate);
+      if (p.extension(base).length > 1 && !base.startsWith('.')) return base;
+    }
+    final ext = extensionFromMime(mime);
+    final kind = mime.startsWith('image/') ? 'image' : 'file';
+    return ext == null ? '$kind-$stamp' : '$kind-$stamp.$ext';
   }
 
   /// Sends the clipboard's files or image, or pastes a GIF link as text.
@@ -377,6 +415,14 @@ class _MessageInputState extends State<MessageInput> {
       widget.controller.addListener(_updateEmpty);
     }
   }
+
+  static const _insertableTypes = [
+    ...kDefaultContentInsertionMimeTypes,
+    'image/*',
+    'video/*',
+    'audio/*',
+    'application/*',
+  ];
 
   static final _queryPattern = RegExp(r'(?:^|\s)(:[-\w]{2,})$');
   static final _mentionPattern = RegExp(r'(?:^|\s)(@[^\s@]*)$');
@@ -971,10 +1017,15 @@ class _MessageInputState extends State<MessageInput> {
                           child: _withImagePaste(
                             TextField(
                               contentInsertionConfiguration:
-                                  widget.onImage == null
+                                  widget.onImage == null &&
+                                      widget.onFiles == null
                                   ? null
                                   : ContentInsertionConfiguration(
                                       onContentInserted: _onContentInserted,
+                                      // Files too, so a keyboard's clipboard
+                                      // bar can hand over a copied video,
+                                      // PDF or other file. No text types.
+                                      allowedMimeTypes: _insertableTypes,
                                     ),
                               contextMenuBuilder: _contextMenu,
                               onTap: _checkClipboard,
