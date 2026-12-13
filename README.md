@@ -727,7 +727,9 @@ Platform notes:
 ## Release builds
 
 GitHub Actions builds run only when started by hand (**Actions > pick a
-workflow > Run workflow**). **Release builds** builds Android, Windows,
+workflow > Run workflow**), except **TestFlight refresh**: a daily check on
+a Linux runner that builds and uploads a new TestFlight build from `main`
+when the newest one is 80 days old, so testers' builds never expire. **Release builds** builds Android, Windows,
 Linux and iOS (signed and uploaded to TestFlight, plus an unsigned `.ipa`)
 and publishes them on the Releases page. **Release builds (Android, Windows,
 Linux)** does the same for just those three, without bumping the version.

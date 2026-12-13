@@ -1,0 +1,79 @@
+# Keeps a TestFlight build from expiring. TestFlight builds stop opening 90
+# days after upload, so once a day this checks (on a cheap Linux runner,
+# about a minute) how old the newest TestFlight build is. Only when it is 80
+# days old or more does it run "iOS TestFlight build" on main, the expensive
+# macOS job. Any upload resets the clock, including one from "Release
+# builds" or a hand-started TestFlight run. Internal testers with automatic
+# distribution get the new build without review. See docs/releases.md.
+#
+# The only workflow that runs on a schedule; the rest run only by hand.
+name: TestFlight refresh
+
+on:
+  schedule:
+    # Daily at 09:17 UTC (off the hour, when GitHub's scheduler is busiest).
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: check = build only if due; dry-run = only report the age; force = build now
+        type: choice
+        options: [check, dry-run, force]
+        default: check
+      max_age_days:
+        description: Build when the newest TestFlight build is at least this many days old (they expire at 90)
+        type: string
+        default: '80'
+
+# Never two at once, so a slow check can't start a second macOS build.
+concurrency:
+  group: testflight-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check TestFlight build age
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # The App Store Connect API key lives in this environment.
+    environment: Release
+    outputs:
+      due: ${{ steps.age.outputs.due }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: tool/ci
+      - name: Check age
+        id: age
+        if: inputs.mode != 'force'
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_KEY_BASE64 }}
+          MAX_AGE_DAYS: ${{ inputs.max_age_days || '80' }}
+        run: python3 tool/ci/testflight_age.py
+      - name: Report
+        env:
+          MODE: ${{ inputs.mode || 'check' }}
+          DUE: ${{ steps.age.outputs.due }}
+        run: |
+          if [ "$MODE" = force ]; then
+            echo "Forced: building a new TestFlight build now." | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [ "$MODE" = dry-run ] && [ "$DUE" = true ]; then
+            echo "Dry run: a build is due, but none was started." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+  build:
+    name: Build new TestFlight build
+    needs: check
+    if: >-
+      inputs.mode == 'force' ||
+      (inputs.mode != 'dry-run' && needs.check.outputs.due == 'true')
+    uses: ./.github/workflows/build-ios-testflight.yml
+    with:
+      # Latest main, whichever branch the run was started from.
+      ref: main
+    secrets: inherit
