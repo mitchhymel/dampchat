@@ -190,10 +190,14 @@ class _MessageInputState extends State<MessageInput> {
   /// Stops the browser paste listener (web).
   late final VoidCallback _stopPasteListener;
 
+  /// Stops listening for iOS keyboard pastes.
+  late final VoidCallback _stopKeyboardPaste;
+
   @override
   void initState() {
     super.initState();
     _stopPasteListener = listenForPastedFiles(_onBrowserPaste);
+    _stopKeyboardPaste = listenForKeyboardPaste(_onKeyboardPaste);
     _controller.addListener(_updateSuggestions);
     _controller.addListener(_updateEmpty);
     _focus.addListener(_onFocusChange);
@@ -236,6 +240,29 @@ class _MessageInputState extends State<MessageInput> {
     final onFiles = widget.onFiles;
     if (onFiles == null || !_focus.hasFocus) return false;
     onFiles(files);
+    return true;
+  }
+
+  /// An image or files pasted by iOS itself, such as from the keyboard's
+  /// paste suggestion: [files] when iOS handed them over, otherwise read
+  /// from the clipboard like Ctrl+V. Taken if this composer has focus.
+  bool _onKeyboardPaste(List<AttachmentSource>? files) {
+    if (!_focus.hasFocus) return false;
+    if (files == null) {
+      _pasteImage(evenWithText: true);
+      return true;
+    }
+    final onFiles = widget.onFiles;
+    if (onFiles != null) {
+      onFiles(files);
+      return true;
+    }
+    // A composer without attachments (editing) still takes a single image
+    // when it sends images right away.
+    final onImage = widget.onImage;
+    if (onImage == null || files.length != 1) return false;
+    final file = files.single;
+    file.read().then((bytes) => onImage(bytes, file.name));
     return true;
   }
 
@@ -639,6 +666,7 @@ class _MessageInputState extends State<MessageInput> {
     _controller.removeListener(_updateEmpty);
     _focus.removeListener(_onFocusChange);
     _stopPasteListener();
+    _stopKeyboardPaste();
     _ownFocus?.dispose();
     super.dispose();
   }

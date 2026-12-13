@@ -163,8 +163,9 @@ rooms.
   dragging files onto a room or thread (Windows, Linux, web, Android, and
   iPad or iPhone from Files, Photos or another app), or by pasting them (an
   image or screenshot, or files copied in Explorer, a Linux file manager,
-  the iOS Files app or an Android file manager or keyboard clipboard; any
-  file or screenshot on web). Like Discord, attached files wait above the
+  the iOS Files app or an Android file manager or keyboard clipboard, or
+  tapped in the iPhone keyboard's paste suggestion; any file or screenshot
+  on web). Like Discord, attached files wait above the
   composer as thumbnails (image, video first frame, or file name and size)
   with an X to remove each, **Remove all** when there are several (with
   Undo) and a + to add more; the composer works as

@@ -75,6 +75,9 @@ import flutter_local_notifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatClipboard") {
       ClipboardChannel.register(messenger: registrar.messenger())
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatKeyboardPaste") {
+      KeyboardPaste.install(messenger: registrar.messenger())
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatDrop") {
       DropChannel.register(messenger: registrar.messenger())
     }
@@ -193,6 +196,137 @@ enum ClipboardChannel {
   }
 }
 
+/// dampchat/keyboard_paste: images and files pasted by iOS itself rather
+/// than through Flutter's menu, mainly the keyboard's paste suggestion above
+/// the keys (iOS 27) after copying a photo or a file. Flutter's text view
+/// (FlutterTextInputView) only pastes text: it refuses paste: for anything
+/// else and ignores item providers. This patches that class at launch:
+/// - paste: with images or files on the pasteboard copies them into
+///   tmp/pasted and sends the paths ("files"), or if none load asks Dart to
+///   paste ("paste"), which reads them through dampchat/clipboard;
+/// - canPerformAction allows paste: for them, so iOS offers it;
+/// - a paste configuration for images, media and documents plus
+///   paste(itemProviders:) copies what iOS hands over into tmp/pasted and
+///   sends the paths ("files").
+/// Text keeps going through Flutter's own paste.
+enum KeyboardPaste {
+  private static var channel: FlutterMethodChannel?
+  private static var installed = false
+
+  private static let configuration = UIPasteConfiguration(
+    acceptableTypeIdentifiers: [
+      UTType.image, .audiovisualContent, .pdf, .archive, .spreadsheet, .presentation,
+    ].map(\.identifier))
+
+  static func install(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "dampchat/keyboard_paste", binaryMessenger: messenger)
+    if installed { return }
+    guard let cls = NSClassFromString("FlutterTextInputView") else {
+      NSLog("dampchat: FlutterTextInputView not found; keyboard paste of files is off")
+      return
+    }
+    installed = true
+    patchPaste(cls)
+    patchCanPerform(cls)
+    addPasteConfiguration(cls)
+    addPasteItemProviders(cls)
+  }
+
+  /// Images or files on the pasteboard that Flutter's text paste would drop.
+  /// Types only, so iOS doesn't show its paste prompt.
+  private static func pasteboardHasNonText() -> Bool {
+    let pasteboard = UIPasteboard.general
+    if PastedFiles.fileItems(types: pasteboard.types(forItemSet: nil) ?? []) != nil {
+      return true
+    }
+    return pasteboard.hasImages && !pasteboard.hasStrings
+  }
+
+  /// Copies the providers' files and sends their paths to Dart. With
+  /// [fallback], asks Dart to read the clipboard itself if none loaded.
+  /// Without [allowText], items that come with text are skipped, as Ctrl+V
+  /// does; paste(itemProviders:) only gets the items our configuration took.
+  private static func send(providers: [NSItemProvider], fallback: Bool, allowText: Bool) {
+    let files = providers.filter {
+      PastedFiles.fileType($0.registeredTypeIdentifiers, allowText: allowText) != nil
+    }
+    if files.isEmpty {
+      if fallback { channel?.invokeMethod("paste", arguments: nil) }
+      return
+    }
+    PastedFiles.copy(providers: files, folder: "pasted", allowText: allowText) { paths in
+      if !paths.isEmpty {
+        channel?.invokeMethod("files", arguments: paths)
+      } else if fallback {
+        channel?.invokeMethod("paste", arguments: nil)
+      }
+    }
+  }
+
+  /// Points [sel] on [cls] at [block]: an override on [cls] itself, so a
+  /// method inherited from UIKit is left alone for every other class.
+  private static func replace(_ cls: AnyClass, _ sel: Selector, _ method: Method, _ block: Any) {
+    let imp = imp_implementationWithBlock(block)
+    if !class_addMethod(cls, sel, imp, method_getTypeEncoding(method)) {
+      method_setImplementation(method, imp)
+    }
+  }
+
+  private static func patchPaste(_ cls: AnyClass) {
+    let sel = #selector(UIResponderStandardEditActions.paste(_:))
+    guard let method = class_getInstanceMethod(cls, sel) else { return }
+    typealias Original = @convention(c) (AnyObject, Selector, AnyObject?) -> Void
+    let original = unsafeBitCast(method_getImplementation(method), to: Original.self)
+    let block: @convention(block) (AnyObject, AnyObject?) -> Void = { view, sender in
+      if pasteboardHasNonText() {
+        NSLog("dampchat: paste: with images or files, pasting as attachments")
+        // Read now, inside the paste the user asked for: a read later from
+        // Dart would show iOS's "Allow Paste" prompt.
+        send(providers: UIPasteboard.general.itemProviders, fallback: true, allowText: false)
+      } else {
+        original(view, sel, sender)
+      }
+    }
+    replace(cls, sel, method, block)
+  }
+
+  private static func patchCanPerform(_ cls: AnyClass) {
+    let sel = #selector(UIResponder.canPerformAction(_:withSender:))
+    guard let method = class_getInstanceMethod(cls, sel) else { return }
+    typealias Original = @convention(c) (AnyObject, Selector, Selector, AnyObject?) -> Bool
+    let original = unsafeBitCast(method_getImplementation(method), to: Original.self)
+    let paste = #selector(UIResponderStandardEditActions.paste(_:))
+    let block: @convention(block) (AnyObject, Selector, AnyObject?) -> Bool = {
+      view, action, sender in
+      if original(view, sel, action, sender) { return true }
+      return action == paste && pasteboardHasNonText()
+    }
+    replace(cls, sel, method, block)
+  }
+
+  private static func addPasteConfiguration(_ cls: AnyClass) {
+    let sel = NSSelectorFromString("pasteConfiguration")
+    guard let method = class_getInstanceMethod(UIResponder.self, sel) else { return }
+    let block: @convention(block) (AnyObject) -> UIPasteConfiguration? = { _ in configuration }
+    if !class_addMethod(cls, sel, imp_implementationWithBlock(block), method_getTypeEncoding(method)) {
+      NSLog("dampchat: FlutterTextInputView already has a paste configuration")
+    }
+  }
+
+  private static func addPasteItemProviders(_ cls: AnyClass) {
+    let sel = NSSelectorFromString("pasteItemProviders:")
+    guard let method = class_getInstanceMethod(UIResponder.self, sel) else { return }
+    let block: @convention(block) (AnyObject, NSArray) -> Void = { _, items in
+      let providers = items.compactMap { $0 as? NSItemProvider }
+      NSLog("dampchat: paste(itemProviders:) with \(providers.count) item(s)")
+      send(providers: providers, fallback: false, allowText: true)
+    }
+    if !class_addMethod(cls, sel, imp_implementationWithBlock(block), method_getTypeEncoding(method)) {
+      NSLog("dampchat: FlutterTextInputView already has paste(itemProviders:)")
+    }
+  }
+}
+
 /// Turns pasteboard and drag items into files Dart can read.
 enum PastedFiles {
   private static func isText(_ id: String) -> Bool {
@@ -202,10 +336,12 @@ enum PastedFiles {
 
   /// The best type to load an item as: its first that is file data rather
   /// than text, a link, or a private type of the app it came from.
-  static func fileType(_ ids: [String]) -> String? {
-    if ids.contains(where: isText) { return nil }
+  /// With [allowText], an item that also has text (a photo copied from
+  /// Safari comes with its link) still loads as its file.
+  static func fileType(_ ids: [String], allowText: Bool = false) -> String? {
+    if !allowText && ids.contains(where: isText) { return nil }
     return ids.first { id in
-      guard let type = UTType(id), !type.isDynamic else { return false }
+      guard !isText(id), let type = UTType(id), !type.isDynamic else { return false }
       return type.conforms(to: .data) || type.conforms(to: .content)
     }
   }
@@ -230,6 +366,7 @@ enum PastedFiles {
   static func copy(
     providers: [NSItemProvider],
     folder: String,
+    allowText: Bool = false,
     completion: @escaping ([String]) -> Void
   ) {
     let fm = FileManager.default
@@ -249,7 +386,8 @@ enum PastedFiles {
     let lock = NSLock()
     let stamp = Int(Date().timeIntervalSince1970 * 1000)
     for (index, provider) in providers.enumerated() {
-      guard let typeId = fileType(provider.registeredTypeIdentifiers) else { continue }
+      guard let typeId = fileType(provider.registeredTypeIdentifiers, allowText: allowText)
+      else { continue }
       group.enter()
       provider.loadFileRepresentation(forTypeIdentifier: typeId) { url, error in
         defer { group.leave() }
