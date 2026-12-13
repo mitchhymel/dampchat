@@ -53,3 +53,8 @@ VoidCallback listenForPastedFiles(
     web.EventListenerOptions(capture: true),
   );
 }
+
+/// iOS only: see the IO version.
+VoidCallback listenForKeyboardPaste(
+  bool Function(List<AttachmentSource>? files) onPaste,
+) => () {};
