@@ -425,9 +425,12 @@ Save it as `APP_STORE_CONNECT_KEY_BASE64`.
    builds** for every platform). The iOS job log shows `aps-environment`
    at the end of **Build signed .ipa**.
 2. After 5 to 30 minutes the build appears in App Store Connect > your app
-   > **TestFlight**. The first time, answer the export compliance question
-   (dampchat uses standard encryption).
-3. Under **Internal Testing**, add a group with yourself as a tester.
+   > **TestFlight**. There is no export compliance question: the app's
+   Info.plist sets `ITSAppUsesNonExemptEncryption` to NO, because dampchat
+   only uses standard algorithms (AES, Curve25519, SHA-256 via vodozemac),
+   which are exempt. Builds go to testers without a "Missing Compliance" stop.
+3. Under **Internal Testing**, add a group with yourself as a tester and turn
+   on **Enable automatic distribution** so each new build reaches it.
 4. On the iPhone, install **TestFlight** from the App Store, open the
    invite, and install dampchat. New runs show up as updates there.
 
