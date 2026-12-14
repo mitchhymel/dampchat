@@ -3,6 +3,8 @@
 ///
 /// * `in:<room>` limits the search to a room (or every room in a space).
 /// * `from:<person>` limits it to messages that person sent.
+/// * `since:<date>` and `until:<date>` limit it to messages sent between
+///   those days, both included. Dates are written `YYYY-MM-DD`.
 ///
 /// A value with spaces goes in quotes: `in:"Book club"`. Each filter can be
 /// given more than once; results then match any of the values.
@@ -11,10 +13,15 @@ library;
 /// The filter keys the search box understands.
 enum SearchFilterKey {
   inRoom('in'),
-  from('from');
+  from('from'),
+  since('since'),
+  until('until');
 
   final String key;
   const SearchFilterKey(this.key);
+
+  /// Whether the value is a date rather than a room or person.
+  bool get isDate => this == since || this == until;
 
   static SearchFilterKey? parse(String key) {
     final lower = key.toLowerCase();
@@ -64,10 +71,10 @@ class ParsedSearchQuery {
 
 final _termPattern = RegExp(r'"([^"]*)"?|(\S+)');
 
-/// `in:` or `from:` followed by a quoted value (closing quote optional while
+/// `in:`, `from:`, `since:` or `until:` followed by a quoted value (closing quote optional while
 /// typing) or a bare one. Must start the query or follow whitespace.
 final _filterPattern = RegExp(
-  r'(?<=^|\s)(in|from):(?:"([^"]*)"?|(\S*))',
+  r'(?<=^|\s)(in|from|since|until):(?:"([^"]*)"?|(\S*))',
   caseSensitive: false,
 );
 
@@ -149,4 +156,55 @@ String removeFilter(String query, SearchFilterToken token) {
   if (before.isEmpty) return after;
   if (after.isEmpty) return '$before ';
   return '$before $after';
+}
+
+/// Reads a `since:` / `until:` value: `YYYY-MM-DD` (month and day may be
+/// one digit). Returns the local day it names, or null if it isn't a date.
+DateTime? parseSearchDate(String value) {
+  final m = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})$').firstMatch(value.trim());
+  if (m == null) return null;
+  final y = int.parse(m.group(1)!);
+  final mo = int.parse(m.group(2)!);
+  final d = int.parse(m.group(3)!);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  final date = DateTime(y, mo, d);
+  // DateTime rolls Feb 31 over into March; that's a typo, not a date.
+  if (date.month != mo || date.day != d) return null;
+  return date;
+}
+
+/// Writes [date] the way [parseSearchDate] reads it.
+String formatSearchDate(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-'
+    '${date.month.toString().padLeft(2, '0')}-'
+    '${date.day.toString().padLeft(2, '0')}';
+
+/// [query] with its `since:` and `until:` filters replaced by [start] and
+/// [end] (either can be null to leave that side open), added at the end.
+String setDateRange(String query, DateTime? start, DateTime? end) {
+  var text = query;
+  // Every date token, half-typed ones too. Removed from the back so earlier
+  // positions stay valid.
+  final dates = [
+    for (final m in _filterPattern.allMatches(text))
+      if (SearchFilterKey.parse(m.group(1)!)!.isDate)
+        SearchFilterToken(
+          SearchFilterKey.parse(m.group(1)!)!,
+          '',
+          m.start,
+          m.end,
+        ),
+  ].reversed;
+  for (final f in dates) {
+    text = removeFilter(text, f);
+  }
+  text = text.trimRight();
+  final add = [
+    if (start != null)
+      formatFilterToken(SearchFilterKey.since, formatSearchDate(start)),
+    if (end != null)
+      formatFilterToken(SearchFilterKey.until, formatSearchDate(end)),
+  ];
+  if (add.isEmpty) return text.isEmpty ? '' : '$text ';
+  return '${text.isEmpty ? '' : '$text '}${add.join(' ')} ';
 }

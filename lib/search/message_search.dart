@@ -15,6 +15,15 @@ const _localConcurrency = 3;
 /// Server results per page.
 const _serverPageSize = 30;
 
+/// With a date range in the past, how many server pages (all newer than the
+/// range) to skip through on their own before waiting for "Load more".
+const _serverSkipPages = 15;
+
+/// With a date range, how many pages of a room's history newer than the
+/// range to search through on their own in one pass, when the server
+/// couldn't jump straight to the end of the range.
+const _localSkipPages = 20;
+
 /// One message that matched.
 class SearchHit {
   final Event event;
@@ -111,39 +120,24 @@ class MessageSearch extends ChangeNotifier {
     _searchLocal(localRooms, firstPass: true);
   }
 
-  /// Fetches the next page of server results.
+  /// Fetches the next page of server results. With a date range, keeps
+  /// going while pages hold only messages newer than the range, since the
+  /// server can't filter by date itself.
   Future<void> loadMoreServer() async {
     if (!canLoadMoreServer) return;
     _serverLoading = true;
     _notify();
     try {
-      final scope = search.roomIds;
-      final resp = await client.search(
-        Categories(
-          roomEvents: RoomEventsCriteria(
-            searchTerm: search.query.keywords,
-            orderBy: SearchOrder.recent,
-            filter: SearchFilter(
-              rooms: scope?.toList(),
-              senders: search.senders?.toList(),
-              limit: _serverPageSize,
-            ),
-          ),
-        ),
-        nextBatch: _serverNextBatch,
-      );
-      final events = resp.searchCategories.roomEvents;
-      serverCount = events?.count ?? serverCount;
-      for (final r in events?.results ?? const <Result>[]) {
-        final raw = r.result;
-        if (raw == null) continue;
-        final room = client.getRoomById(raw.roomId ?? '');
-        if (room == null) continue;
-        final event = Event.fromMatrixEvent(raw, room);
-        if (_accept(event)) _add(SearchHit(event, fromServer: true));
+      for (var page = 0; page < _serverSkipPages && !_disposed; page++) {
+        final newest = await _loadServerPage();
+        if (_serverDone) break;
+        // Results come newest first: once a page reaches into the range,
+        // the next pages wait for scrolling or "Load more".
+        final before = search.before;
+        if (before == null || newest == null || newest.isBefore(before)) {
+          break;
+        }
       }
-      _serverNextBatch = events?.nextBatch;
-      _serverDone = _serverNextBatch == null;
     } catch (e, s) {
       Logs().w('Server search failed', e, s);
       serverError = e;
@@ -152,6 +146,49 @@ class MessageSearch extends ChangeNotifier {
       _serverLoading = false;
       _notify();
     }
+  }
+
+  /// One page of server results. Returns when the oldest result on it was
+  /// sent, or null for an empty page.
+  Future<DateTime?> _loadServerPage() async {
+    final scope = search.roomIds;
+    final resp = await client.search(
+      Categories(
+        roomEvents: RoomEventsCriteria(
+          searchTerm: search.query.keywords,
+          orderBy: SearchOrder.recent,
+          filter: SearchFilter(
+            rooms: scope?.toList(),
+            senders: search.senders?.toList(),
+            limit: _serverPageSize,
+          ),
+        ),
+      ),
+      nextBatch: _serverNextBatch,
+    );
+    final events = resp.searchCategories.roomEvents;
+    // The count covers every date, so it means nothing with a range.
+    if (!search.hasDateRange) serverCount = events?.count ?? serverCount;
+    DateTime? oldest;
+    for (final r in events?.results ?? const <Result>[]) {
+      final raw = r.result;
+      if (raw == null) continue;
+      if (oldest == null || raw.originServerTs.isBefore(oldest)) {
+        oldest = raw.originServerTs;
+      }
+      final room = client.getRoomById(raw.roomId ?? '');
+      if (room == null) continue;
+      final event = Event.fromMatrixEvent(raw, room);
+      if (_accept(event)) _add(SearchHit(event, fromServer: true));
+    }
+    _serverNextBatch = events?.nextBatch;
+    _serverDone = _serverNextBatch == null;
+    // Everything after this is older than the range.
+    final since = search.since;
+    if (since != null && oldest != null && oldest.isBefore(since)) {
+      _serverDone = true;
+    }
+    return oldest;
   }
 
   /// Searches further back in encrypted rooms that have more history.
@@ -186,20 +223,68 @@ class MessageSearch extends ChangeNotifier {
 
   Future<void> _searchRoom(Room room, {required bool firstPass}) async {
     try {
-      final result = await room.searchEvents(
-        searchFunc: _matchesLocally,
-        nextBatch: firstPass ? null : _localNext[room.id],
-        limit: _localPageSize,
-      );
-      _localNext[room.id] = result.nextBatch;
-      _localUntil[room.id] = result.searchedUntil;
-      for (final e in result.events) {
-        _add(SearchHit(e, fromServer: false));
+      var next = firstPass ? null : _localNext[room.id];
+      final before = search.before;
+      // With an end date in the past, start from there instead of reading
+      // all the newer history first.
+      if (firstPass && before != null && before.isBefore(DateTime.now())) {
+        next = await _tokenBefore(room, before);
+      }
+      for (var page = 0; page < _localSkipPages && !_disposed; page++) {
+        final result = await room.searchEvents(
+          searchFunc: _matchesLocally,
+          nextBatch: next,
+          limit: _localPageSize,
+        );
+        next = result.nextBatch;
+        final until = result.searchedUntil;
+        _localNext[room.id] = next;
+        _localUntil[room.id] = until;
+        for (final e in result.events) {
+          _add(SearchHit(e, fromServer: false));
+        }
+        // Older than the start date: nothing more to find here.
+        final since = search.since;
+        if (since != null && until != null && until.isBefore(since)) {
+          _localNext[room.id] = null;
+          break;
+        }
+        // Keep going only while everything searched is newer than the
+        // range, so a pass always reaches into it.
+        if (next == null ||
+            before == null ||
+            until == null ||
+            until.isBefore(before)) {
+          break;
+        }
+        _notify();
       }
     } catch (e, s) {
       Logs().w('Could not search ${room.id} on this device', e, s);
       localError = e;
       _localNext[room.id] = null;
+    }
+  }
+
+  /// A token to read [room]'s history backwards from [time], using the
+  /// server's jump-to-date (`timestamp_to_event`, Matrix 1.6). Null if the
+  /// server can't, so the search starts from the newest messages.
+  Future<String?> _tokenBefore(Room room, DateTime time) async {
+    try {
+      final found = await client.request(
+        RequestType.GET,
+        '/client/v1/rooms/${Uri.encodeComponent(room.id)}/timestamp_to_event',
+        query: {'ts': '${time.millisecondsSinceEpoch}', 'dir': 'b'},
+      );
+      final eventId = found['event_id'];
+      if (eventId is! String) return null;
+      // The context's `end` token reads backwards from just after the
+      // event, so the event itself is searched too.
+      final context = await client.getEventContext(room.id, eventId, limit: 0);
+      return context.end;
+    } catch (e) {
+      Logs().v('No jump to date in ${room.id}, searching from the newest', e);
+      return null;
     }
   }
 
@@ -209,6 +294,7 @@ class MessageSearch extends ChangeNotifier {
       return false;
     }
     if (e.redacted) return false;
+    if (!search.inRange(e.originServerTs)) return false;
     final senders = search.senders;
     return senders == null || senders.contains(e.senderId);
   }
