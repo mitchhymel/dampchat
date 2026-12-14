@@ -626,16 +626,42 @@ class _MessageRowState extends State<MessageRow>
         targetAnchor: target,
         followerAnchor: follower,
         offset: offset,
-        child: MouseRegion(
-          onEnter: (_) => setState(() => _toolbarHover = true),
-          onExit: (_) => setState(() => _toolbarHover = false),
-          child: _HoverToolbar(
-            event: widget.event,
-            scope: widget.scope,
-            onMore: _openActions,
+        child: Listener(
+          onPointerSignal: _scrollListUnderToolbar,
+          child: MouseRegion(
+            onEnter: (_) => setState(() => _toolbarHover = true),
+            onExit: (_) => setState(() => _toolbarHover = false),
+            child: _HoverToolbar(
+              event: widget.event,
+              scope: widget.scope,
+              onMore: _openActions,
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  /// The toolbar floats in an overlay, outside the message list, so the
+  /// list never sees a mouse wheel turned over it. Scroll the list here,
+  /// the way it would scroll itself.
+  void _scrollListUnderToolbar(PointerSignalEvent e) {
+    if (e is! PointerScrollEvent) return;
+    final scrollable = Scrollable.maybeOf(context);
+    if (scrollable == null) return;
+    final position = scrollable.position;
+    final vertical = position.axis == Axis.vertical;
+    var delta = vertical ? e.scrollDelta.dy : e.scrollDelta.dx;
+    if (delta == 0) return;
+    if (axisDirectionIsReversed(scrollable.axisDirection)) delta = -delta;
+    final target = (position.pixels + delta).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (target == position.pixels) return;
+    GestureBinding.instance.pointerSignalResolver.register(
+      e,
+      (_) => position.pointerScroll(delta),
     );
   }
 
