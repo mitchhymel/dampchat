@@ -10,6 +10,7 @@ import 'desktop/desktop_prefs_store.dart';
 import 'diagnostics/app_log.dart';
 import 'matrix/client_setup.dart';
 import 'notifications/notification_service.dart';
+import 'search/index/history_index.dart';
 import 'share/share_receiver.dart';
 import 'shortcuts/shortcut_bindings.dart';
 import 'theme/emoji_font.dart';
@@ -53,6 +54,10 @@ Future<void> _main(List<String> args) async {
   client.onLoginStateChanged.stream.listen((state) {
     if (state == LoginState.loggedOut) unawaited(MxcAvatar.forgetAll());
   });
+
+  // The on-device copy of message history that search reads (Settings ›
+  // Search). Not on web.
+  unawaited(HistoryIndex.startForApp(client));
 
   // Read the saved theme first so the app doesn't flash the default one.
   await ThemePrefs.load();

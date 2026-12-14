@@ -1255,6 +1255,62 @@ final List<SettingEntry> settingEntries = [
     ],
   ),
 
+  // ── Search ──
+  SettingEntry(
+    id: 'search.save-history',
+    section: 'search',
+    title: 'Save message history on this device',
+    description: 'Search every message in every room, encrypted ones too',
+    keywords: const [
+      'index',
+      'search',
+      'history',
+      'offline',
+      'download',
+      'full text',
+      'seshat',
+      'encrypted search',
+      'all messages',
+    ],
+    available: () => !kIsWeb,
+  ),
+  SettingEntry(
+    id: 'search.pause',
+    section: 'search',
+    title: 'Pause downloading older messages',
+    description: 'Stop saving older history for now',
+    keywords: const ['pause', 'stop', 'data', 'bandwidth', 'battery', 'index'],
+    available: () => !kIsWeb,
+  ),
+  SettingEntry(
+    id: 'search.storage',
+    section: 'search',
+    title: 'Storage used by saved messages',
+    group: 'Storage on this device',
+    description: 'How much space the message history and cache take',
+    keywords: const [
+      'storage',
+      'space',
+      'disk',
+      'size',
+      'megabytes',
+      'mb',
+      'gb',
+      'cache',
+      'database',
+      'usage',
+    ],
+    available: () => !kIsWeb,
+  ),
+  SettingEntry(
+    id: 'search.delete-history',
+    section: 'search',
+    title: 'Delete saved history',
+    description: 'Free the space and download it again',
+    keywords: const ['clear', 'delete', 'reset', 'rebuild', 'reindex', 'free'],
+    available: () => !kIsWeb,
+  ),
+
   // ── Encryption ──
   const SettingEntry(
     id: 'encryption.backup',
