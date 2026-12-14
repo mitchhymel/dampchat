@@ -196,6 +196,9 @@ Future<PickerItem?> showEmojiPicker(
   );
 }
 
+/// Title of the picker's first tab, the emoji used lately.
+const recentSectionTitle = 'Recently used';
+
 class EmojiPicker extends StatefulWidget {
   final Client client;
   final ValueChanged<PickerItem> onPicked;
@@ -223,21 +226,23 @@ class _EmojiPickerState extends State<EmojiPicker> {
   ];
   int _selected = 0;
 
+  /// Unicode and custom emoji used lately, mixed, most recent first.
+  /// Custom emoji from a pack this room doesn't offer still show (they work
+  /// as reactions by their mxc:// URI).
   PickerSection? _recentSection() {
-    final recent = recentEmoji(widget.client);
+    final recent = recentlyUsedEmoji(widget.client);
     if (recent.isEmpty) return null;
     final byKey = {
       for (final s in [...widget.extraSections, ...unicodeSections()])
         for (final i in s.items) i.key: i,
     };
     return PickerSection(
-      title: 'Recently used',
+      title: recentSectionTitle,
       icon: Icons.schedule,
       items: [
-        for (final (key, _) in recent.take(40))
+        for (final key in recent)
           byKey[key] ??
               (key.startsWith('mxc://')
-                  // A custom emoji from a pack this room doesn't have.
                   ? PickerItem(
                       key: key,
                       label: 'Custom emoji',
@@ -281,7 +286,7 @@ class _EmojiPickerState extends State<EmojiPicker> {
     final seen = <String>{};
     final results = [
       for (final s in _sections.skip(
-        _sections.first.title == 'Recently used' ? 1 : 0,
+        _sections.first.title == recentSectionTitle ? 1 : 0,
       ))
         for (final i in s.items)
           if (words.every(i.search.contains) && seen.add(i.key)) i,
@@ -309,6 +314,7 @@ class _EmojiPickerState extends State<EmojiPicker> {
     final searching = query.isNotEmpty;
     final section = _sections[_selected];
     final isPack = !searching && widget.extraSections.contains(section);
+    final isRecent = !searching && section.title == recentSectionTitle;
     final items = searching ? _results(query) : _sectionItems(section, sort);
 
     return Column(
@@ -398,52 +404,83 @@ class _EmojiPickerState extends State<EmojiPicker> {
         Expanded(
           // Settings › Reactions › emoji per row, set separately for custom
           // and system emoji. Cells are square, so fewer per row makes them
-          // bigger. A list with both kinds (search results, recently used)
-          // shows the custom ones first.
+          // bigger. Search results show the custom ones first, in their own
+          // grid; "Recently used" keeps its order and mixes the two the way
+          // Settings › Reactions › "Recently used sizes" says.
           child: ValueListenableBuilder<int>(
             valueListenable: EmojiPickerPrefs.customColumns,
             builder: (context, customColumns, _) => ValueListenableBuilder<int>(
               valueListenable: EmojiPickerPrefs.systemColumns,
-              builder: (context, systemColumns, _) => LayoutBuilder(
-                builder: (context, constraints) {
-                  final custom = [
-                    for (final i in items)
-                      if (i.image != null) i,
-                  ];
-                  final system = [
-                    for (final i in items)
-                      if (i.image == null) i,
-                  ];
-                  Widget grid(List<PickerItem> list, int columns, bool last) {
-                    final cell = (constraints.maxWidth - 16) / columns;
-                    return SliverPadding(
-                      padding: EdgeInsets.fromLTRB(8, 0, 8, last ? 8 : 4),
-                      sliver: SliverGrid.builder(
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: columns,
-                        ),
-                        itemCount: list.length,
-                        itemBuilder: (context, i) => _EmojiCell(
-                          item: list[i],
-                          client: widget.client,
-                          size: cell,
-                          onTap: () => widget.onPicked(list[i]),
-                        ),
-                      ),
-                    );
-                  }
+              builder: (context, systemColumns, _) =>
+                  ValueListenableBuilder<RecentEmojiSizing>(
+                    valueListenable: EmojiPickerPrefs.recentSizing,
+                    builder: (context, sizing, _) => LayoutBuilder(
+                      builder: (context, constraints) {
+                        if (isRecent) {
+                          return SingleChildScrollView(
+                            key: ValueKey((searching, _selected)),
+                            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                            child: MixedEmojiWrap(
+                              width: constraints.maxWidth - 16,
+                              count: items.length,
+                              isCustom: (i) => items[i].image != null,
+                              customColumns: customColumns,
+                              systemColumns: systemColumns,
+                              sizing: sizing,
+                              cell: (i, size) => _EmojiCell(
+                                item: items[i],
+                                client: widget.client,
+                                size: size,
+                                onTap: () => widget.onPicked(items[i]),
+                              ),
+                            ),
+                          );
+                        }
+                        final custom = [
+                          for (final i in items)
+                            if (i.image != null) i,
+                        ];
+                        final system = [
+                          for (final i in items)
+                            if (i.image == null) i,
+                        ];
+                        Widget grid(
+                          List<PickerItem> list,
+                          int columns,
+                          bool last,
+                        ) {
+                          final cell = (constraints.maxWidth - 16) / columns;
+                          return SliverPadding(
+                            padding: EdgeInsets.fromLTRB(8, 0, 8, last ? 8 : 4),
+                            sliver: SliverGrid.builder(
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: columns,
+                                  ),
+                              itemCount: list.length,
+                              itemBuilder: (context, i) => _EmojiCell(
+                                item: list[i],
+                                client: widget.client,
+                                size: cell,
+                                onTap: () => widget.onPicked(list[i]),
+                              ),
+                            ),
+                          );
+                        }
 
-                  return CustomScrollView(
-                    // Start at the top when switching tabs.
-                    key: ValueKey((searching, _selected)),
-                    slivers: [
-                      if (custom.isNotEmpty)
-                        grid(custom, customColumns, system.isEmpty),
-                      if (system.isNotEmpty) grid(system, systemColumns, true),
-                    ],
-                  );
-                },
-              ),
+                        return CustomScrollView(
+                          // Start at the top when switching tabs.
+                          key: ValueKey((searching, _selected)),
+                          slivers: [
+                            if (custom.isNotEmpty)
+                              grid(custom, customColumns, system.isEmpty),
+                            if (system.isNotEmpty)
+                              grid(system, systemColumns, true),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
             ),
           ),
         ),
@@ -495,6 +532,52 @@ class _SortButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Emoji of both kinds in one flow, in order, sized by [sizing]: all at
+/// the system size, all at the custom size (both a regular grid), or each
+/// at its own size, which makes rows of mixed heights that don't line up
+/// in columns. [width] is the space for a row; a kind's cell is
+/// width / its per-row count, so a row of one kind fills it exactly.
+class MixedEmojiWrap extends StatelessWidget {
+  final double width;
+  final int count;
+  final bool Function(int index) isCustom;
+  final int customColumns;
+  final int systemColumns;
+  final RecentEmojiSizing sizing;
+  final Widget Function(int index, double size) cell;
+
+  const MixedEmojiWrap({
+    required this.width,
+    required this.count,
+    required this.isCustom,
+    required this.customColumns,
+    required this.systemColumns,
+    required this.sizing,
+    required this.cell,
+    super.key,
+  });
+
+  /// Cell width (and height) of item [i]. A hair under the exact fraction
+  /// so rounding never pushes the last cell of a full row onto the next.
+  double sizeOf(int i) {
+    final columns = switch (sizing) {
+      RecentEmojiSizing.customAsSystem => systemColumns,
+      RecentEmojiSizing.systemAsCustom => customColumns,
+      RecentEmojiSizing.ownSizes => isCustom(i) ? customColumns : systemColumns,
+    };
+    return width / columns - 0.01;
+  }
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      for (var i = 0; i < count; i++)
+        SizedBox.square(dimension: sizeOf(i), child: cell(i, sizeOf(i))),
+    ],
+  );
 }
 
 class _EmojiCell extends StatelessWidget {

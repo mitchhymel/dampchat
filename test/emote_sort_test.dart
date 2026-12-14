@@ -104,12 +104,16 @@ void main() {
       ),
     );
     await tester.pump();
+    // Used custom emoji now open the picker on "Recently used"; go to the
+    // pack's own tab.
+    await tester.tap(find.byTooltip('My pack'));
+    await tester.pump();
 
     List<String> shown() => [
       for (final t in tester.widgetList<Tooltip>(find.byType(Tooltip)))
         if (t.message case final m? when m.startsWith(':')) m,
     ];
-    expect(find.text('Recently used'), findsOneWidget);
+    expect(find.text('My pack'), findsOneWidget);
     expect(shown(), [':mango:', ':apple:', ':Zebra:']);
 
     await tester.tap(find.text('Recently used'));

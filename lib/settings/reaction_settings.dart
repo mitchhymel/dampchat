@@ -4,6 +4,7 @@ import 'package:matrix/matrix.dart';
 import '../theme/dampchat_theme.dart';
 import 'emoji_picker_prefs.dart';
 import 'emote_size_settings.dart';
+import 'recent_emoji_sizing_setting.dart';
 import 'setting_anchor.dart';
 
 /// Settings › Reactions: custom and system emoji sizes and the emoji
@@ -86,6 +87,10 @@ class ReactionSettings extends StatelessWidget {
           SettingAnchor(
             id: 'reactions.picker-size',
             child: EmojiPickerSizeSettings(client: client),
+          ),
+          SettingAnchor(
+            id: 'reactions.recent-sizing',
+            child: RecentEmojiSizingSetting(client: client),
           ),
           const SettingAnchor(
             id: 'reactions.picker-sort',

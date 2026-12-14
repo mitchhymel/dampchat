@@ -23,6 +23,35 @@ enum EmoteSort {
   const EmoteSort(this.label);
 }
 
+/// How the picker's "Recently used" tab sizes custom and system emoji,
+/// which sit side by side there but can be set to different sizes
+/// (Custom / System emoji per row).
+enum RecentEmojiSizing {
+  /// Custom emoji shrink or grow to the system emoji size: a plain grid.
+  customAsSystem(
+    'Custom at system size',
+    'Custom emoji take the system emoji size, in a regular grid.',
+  ),
+
+  /// System emoji shrink or grow to the custom emoji size: a plain grid.
+  systemAsCustom(
+    'System at custom size',
+    'System emoji take the custom emoji size, in a regular grid.',
+  ),
+
+  /// Each kind keeps its own size; rows flow like text, so they don't line
+  /// up in straight columns.
+  ownSizes(
+    'Each at its own size',
+    'Both keep the sizes set above, in a staggered layout instead of '
+        'straight rows and columns.',
+  );
+
+  final String label;
+  final String description;
+  const RecentEmojiSizing(this.label, this.description);
+}
+
 /// How many emoji fit in a row of the emoji picker, separately for custom
 /// emoji (image packs, usually more detailed, so often wanted bigger) and
 /// system (Unicode) emoji. Fewer per row makes each one bigger; cells stay
@@ -40,12 +69,14 @@ class EmojiPickerPrefs {
   static const _systemKey = 'emoji_picker.columns_system';
   static const _sortKey = 'emoji_picker.custom_sort';
   static const _wordKey = 'composer.emoji_without_colon';
+  static const _recentSizingKey = 'emoji_picker.recent_sizing';
 
   static final _store = SharedPreferencesAsync();
   static ValueNotifier<int>? _custom;
   static ValueNotifier<int>? _system;
   static ValueNotifier<EmoteSort>? _sort;
   static ValueNotifier<bool>? _word;
+  static ValueNotifier<RecentEmojiSizing>? _recentSizing;
 
   static ValueNotifier<int> _load(String key, int fallback) {
     final n = ValueNotifier(fallback);
@@ -83,6 +114,32 @@ class EmojiPickerPrefs {
     }();
     return n;
   }();
+
+  /// How "Recently used" sizes custom next to system emoji. Kept on this
+  /// device, like the per-row sizes it depends on.
+  static ValueListenable<RecentEmojiSizing> get recentSizing =>
+      _recentSizing ??= () {
+        final n = ValueNotifier(RecentEmojiSizing.customAsSystem);
+        () async {
+          try {
+            final saved = await _store.getString(_recentSizingKey);
+            n.value =
+                RecentEmojiSizing.values
+                    .where((s) => s.name == saved)
+                    .firstOrNull ??
+                n.value;
+          } catch (_) {
+            // Keep the default.
+          }
+        }();
+        return n;
+      }();
+
+  static Future<void> setRecentSizing(RecentEmojiSizing value) async {
+    recentSizing;
+    _recentSizing!.value = value;
+    await _store.setString(_recentSizingKey, value.name);
+  }
 
   /// Whether the composer suggests emoji for a plain word being typed,
   /// without a leading `:` ("pizz" offers 🍕). Kept on this device.
