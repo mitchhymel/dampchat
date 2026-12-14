@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart' as wf;
@@ -96,6 +97,52 @@ class WebEmbedView extends StatelessWidget {
   Widget build(BuildContext context) =>
       Platform.isWindows ? _WindowsEmbed(view: this) : _SystemEmbed(view: this);
 }
+
+/// Which ways the page under the mouse can still scroll, from
+/// [_scrollWatchScript]'s messages: `{s: 'ud'}` means up and down, `''`
+/// neither. Null for any other message.
+String? _scrollWays(Object? message) => switch (message) {
+  {'s': final String s} => s,
+  _ => null,
+};
+
+/// Watches what the mouse is over in an embed page and tells the app
+/// whether it can scroll up and/or down there (a scrolling box under the
+/// pointer, or the page itself), so the wheel scrolls the embed (like
+/// Spotify's track list) instead of the chat behind it. Reports again
+/// when the mouse moves, after scrolls and after wheel turns, only when
+/// the answer changes.
+const _scrollWatchScript = '''
+(function(){
+  if (window.__dampScroll) return; window.__dampScroll = true;
+  var x = -1, y = -1, last = null;
+  function ways(){
+    if (x < 0) return '';
+    var up = 0, down = 0, root = document.scrollingElement;
+    for (var el = document.elementFromPoint(x, y); el && el.nodeType === 1; el = el.parentElement) {
+      var room = el.scrollHeight - el.clientHeight;
+      if (room <= 1) continue;
+      var o = getComputedStyle(el).overflowY;
+      if (el !== root && o !== 'auto' && o !== 'scroll' && o !== 'overlay') continue;
+      if (el === root && o === 'hidden') continue;
+      if (el.scrollTop > 0.5) up = 1;
+      if (el.scrollTop < room - 1) down = 1;
+    }
+    return (up ? 'u' : '') + (down ? 'd' : '');
+  }
+  function report(){
+    var w = ways();
+    if (w === last) return; last = w;
+    window.chrome && window.chrome.webview && window.chrome.webview.postMessage({s: w});
+  }
+  var queued = 0;
+  function soon(){ if (queued) return; queued = 1; requestAnimationFrame(function(){ queued = 0; report(); }); }
+  document.addEventListener('mousemove', function(e){ x = e.clientX; y = e.clientY; soon(); }, true);
+  document.addEventListener('mouseleave', function(){ x = -1; soon(); }, true);
+  document.addEventListener('scroll', soon, true);
+  document.addEventListener('wheel', soon, {capture: true, passive: true});
+})();
+''';
 
 double? _height(Object? message) {
   final h = switch (message) {
@@ -212,6 +259,10 @@ class _WindowsEmbedState extends State<_WindowsEmbed> {
   bool _ready = false;
   bool _disposed = false;
 
+  /// Which ways the page can scroll under the mouse ('u', 'd', both or
+  /// neither), as the page last reported.
+  String _canScroll = '';
+
   @override
   void initState() {
     super.initState();
@@ -231,6 +282,7 @@ class _WindowsEmbedState extends State<_WindowsEmbed> {
       await _ctl.setDefaultContextMenusEnabled(false);
       await _ctl.setZoomControlEnabled(false);
       final view = widget.view;
+      await _ctl.addScriptToExecuteOnDocumentCreated(_scrollWatchScript);
       if (view.measure) {
         await _ctl.addScriptToExecuteOnDocumentCreated(
           embedMeasureScript(null),
@@ -239,6 +291,11 @@ class _WindowsEmbedState extends State<_WindowsEmbed> {
       _subs
         ..add(
           _ctl.webMessage.listen((m) {
+            final ways = _scrollWays(m);
+            if (ways != null) {
+              _canScroll = ways;
+              return;
+            }
             final h = _height(m);
             if (h != null && mounted) view.onHeight?.call(h);
           }, onError: (_) {}),
@@ -280,9 +337,24 @@ class _WindowsEmbedState extends State<_WindowsEmbed> {
     super.dispose();
   }
 
+  /// The webview always gets the wheel. When the page can scroll that way
+  /// under the mouse, the wheel is also claimed here, so the chat (or any
+  /// other list) around the embed stays put. Once the page can't scroll
+  /// further, the wheel scrolls the chat again.
+  void _onPointerSignal(PointerSignalEvent e) {
+    if (e is! PointerScrollEvent) return;
+    final dy = e.scrollDelta.dy;
+    final scrolls =
+        (dy < 0 && _canScroll.contains('u')) ||
+        (dy > 0 && _canScroll.contains('d'));
+    if (!scrolls) return;
+    GestureBinding.instance.pointerSignalResolver.register(e, (_) {});
+  }
+
   @override
-  Widget build(BuildContext context) =>
-      _ready ? win.Webview(_ctl) : const SizedBox.expand();
+  Widget build(BuildContext context) => _ready
+      ? Listener(onPointerSignal: _onPointerSignal, child: win.Webview(_ctl))
+      : const SizedBox.expand();
 }
 
 /// Clears the cookies of every in-app webview (embeds, players, the
