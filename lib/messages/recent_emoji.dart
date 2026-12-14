@@ -23,8 +23,9 @@ const recentEmotesType = 'com.dampchat.recent_emotes';
 /// Content: `{"recent": ["👍", "mxc://…", ...]}`.
 const recentReactionsType = 'com.dampchat.recent_reactions';
 
-/// How many keys [recentReactionsType] keeps.
-const _maxRecentReactions = 12;
+/// How many keys [recentReactionsType] keeps. Enough to order the
+/// picker's mixed "Recently used" tab as well as the hover toolbar.
+const _maxRecentReactions = 40;
 
 /// How many entries the account data keeps.
 const _maxRecent = 100;
@@ -94,6 +95,32 @@ List<String> lastUsedEmoji(Client client, {int n = 3}) {
     add(e.$1);
   }
   defaultQuickEmoji.forEach(add);
+  return out;
+}
+
+/// Up to [n] emoji the user used, Unicode and custom (mxc://) together,
+/// most recent first, for the picker's "Recently used" tab. The mixed
+/// [recentReactionsType] list gives the true order of the latest ones; past
+/// it, the Unicode and custom lists (each in its own recency order) are
+/// taken in turn, since their relative order isn't known.
+List<String> recentlyUsedEmoji(Client client, {int n = 40}) {
+  final out = <String>[];
+  final seen = <String>{};
+  void add(String key) {
+    if (out.length < n && key.isNotEmpty && seen.add(key)) out.add(key);
+  }
+
+  final mixed = client.accountData[recentReactionsType]?.content
+      .tryGetList<Object?>('recent');
+  for (final k in mixed ?? const <Object?>[]) {
+    if (k is String) add(k);
+  }
+  final unicode = [for (final e in recentEmoji(client)) e.$1];
+  final custom = [for (final e in recentEmotes(client)) e.$1];
+  for (var i = 0; i < unicode.length || i < custom.length; i++) {
+    if (i < unicode.length) add(unicode[i]);
+    if (i < custom.length) add(custom[i]);
+  }
   return out;
 }
 

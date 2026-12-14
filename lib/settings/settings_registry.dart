@@ -833,6 +833,27 @@ final List<SettingEntry> settingEntries = [
     ],
   ),
   const SettingEntry(
+    id: 'reactions.recent-sizing',
+    section: 'reactions',
+    group: 'Emoji picker',
+    title: 'Recently used sizes',
+    description:
+        'Custom emoji at system size, system at custom size, or each at '
+        'its own size in a staggered layout',
+    keywords: [
+      'recently used',
+      'recent',
+      'emoji picker',
+      'size',
+      'custom emoji',
+      'system emoji',
+      'mixed',
+      'staggered',
+      'grid',
+      'emotes',
+    ],
+  ),
+  const SettingEntry(
     id: 'reactions.picker-sort',
     section: 'reactions',
     group: 'Emoji picker',

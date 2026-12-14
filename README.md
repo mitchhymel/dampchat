@@ -288,6 +288,11 @@ rooms.
 - **Emoji picker size**: Settings > Reactions sets how many custom emoji and
   how many system emoji fit in a row of the picker (3 to 12 each), so
   detailed custom emoji can be bigger. Cells stay square.
+- **Recently used emoji**: the picker's first tab mixes your recent custom
+  and system emoji in the order you used them. Settings > Reactions >
+  Recently used sizes picks how the two sizes meet there: custom at the
+  system size, system at the custom size, or each at its own size in a
+  staggered layout.
 - **Custom emoji sorting**: each image pack in the picker shows the custom
   emoji you used most recently first (then A to Z), or switch to Most used
   (the ones you pick most often first) or Alphabetical from the sort menu
