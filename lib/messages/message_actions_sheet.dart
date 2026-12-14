@@ -14,6 +14,7 @@ import 'message_text.dart';
 import 'pinned_messages.dart';
 import 'message_gestures.dart';
 import 'quick_reaction.dart';
+import 'reaction_bar.dart';
 import 'reactions.dart';
 import 'select_text.dart';
 import 'recent_emoji.dart';
@@ -124,13 +125,20 @@ class _MessageActionsSheet extends StatelessWidget {
       for (final g in reactionGroups(event, scope.timeline))
         if (g.mine != null) g.key,
     };
-    // The gesture reaction first (it may be a custom emoji), then the
-    // most used emoji.
+    // The user's six picks from Settings › Reactions, or else the gesture
+    // reaction first (it may be a custom emoji), then the most used emoji.
     final double = MessageGestures.of(room.client).favouriteReaction;
-    final quick = [
-      double.key,
-      ...frequentEmoji(room.client).where((k) => k != double.key),
-    ].take(6).toList();
+    final bar = ReactionBar.of(room.client);
+    final quick = bar.useChosen
+        ? bar.chosen
+        : [
+            ReactionBarEmoji(
+              double.key,
+              shortcode: double.isCustom ? double.shortcode : null,
+            ),
+            for (final k in frequentEmoji(room.client))
+              if (k != double.key) ReactionBarEmoji(k),
+          ].take(reactionBarSize).toList();
 
     Widget tile(
       IconData icon,
@@ -162,24 +170,22 @@ class _MessageActionsSheet extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    for (final key in quick)
+                    for (final e in quick)
                       _QuickEmoji(
-                        emoji: key,
+                        emoji: e.key,
                         client: room.client,
-                        tooltip: key == double.key && double.isCustom
-                            ? double.emojiLabel
+                        tooltip: e.isCustom
+                            ? ':${e.shortcode ?? 'custom emoji'}:'
                             : null,
-                        selected: mine.contains(key),
+                        selected: mine.contains(e.key),
                         onTap: () => _closeThen(
                           context,
                           (host) => toggleReaction(
                             host,
                             event,
                             scope.timeline,
-                            key,
-                            shortcode: key == double.key
-                                ? double.shortcode
-                                : null,
+                            e.key,
+                            shortcode: e.shortcode,
                           ),
                         ),
                       ),

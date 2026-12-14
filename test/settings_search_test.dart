@@ -74,7 +74,9 @@ void main() {
       expect(top('triple tap').first, 'gestures.triple-tap');
       expect(top('swipe right').first, 'gestures.swipe-right');
       expect(top('swipe to reply', 2), contains('gestures.swipe-right'));
-      expect(top('quick reaction').first, 'gestures.double-tap');
+      expect(top('quick reaction').first, 'reactions.quick-bar');
+      expect(top('quick reaction', 2), contains('gestures.double-tap'));
+      expect(top('hover bar emoji').first, 'reactions.quick-bar');
       expect(top('bold shortcut').first, 'shortcuts.bold');
       expect(top('hotkey quick switcher').first, 'shortcuts.quickSwitcher');
       expect(top('reset shortcuts').first, 'shortcuts.reset-all');
