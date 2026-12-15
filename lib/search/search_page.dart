@@ -146,7 +146,9 @@ class SearchPageState extends State<SearchPage> {
 
   void _run() {
     final resolved = _resolved;
-    if (resolved.query.isEmpty || resolved.unmatched.isNotEmpty) {
+    if (resolved.query.isEmpty ||
+        resolved.unmatched.isNotEmpty ||
+        resolved.rangeProblem != null) {
       setState(() {});
       return;
     }
@@ -187,6 +189,40 @@ class SearchPageState extends State<SearchPage> {
     );
     _setText(text, cursor, focus: true);
     // Searching just a room or person is useful without keywords too.
+    _run();
+  }
+
+  /// Asks for a begin and end date and writes them as `since:` and
+  /// `until:` filters, replacing any already there.
+  Future<void> _pickDateRange() async {
+    final resolved = _resolved;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final first = DateTime(2000);
+    DateTime clamp(DateTime d) =>
+        d.isBefore(first) ? first : (d.isAfter(today) ? today : d);
+    final since = resolved.since;
+    final until = resolved.untilDay;
+    final initial = since == null && until == null
+        ? null
+        : DateTimeRange(
+            start: clamp(since ?? until!),
+            end: clamp(until ?? today),
+          );
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: first,
+      lastDate: today,
+      currentDate: today,
+      initialDateRange: initial != null && !initial.start.isAfter(initial.end)
+          ? initial
+          : null,
+      helpText: 'Search messages sent between',
+      saveText: 'Search',
+    );
+    if (picked == null || !mounted) return;
+    final text = setDateRange(_input.text, picked.start, picked.end);
+    _setText(text, text.length, focus: true);
     _run();
   }
 
@@ -252,10 +288,17 @@ class SearchPageState extends State<SearchPage> {
             filters: resolved.filters,
             onRemove: _removeFilter,
             onAdd: _startFilter,
+            onPickDates: _pickDateRange,
           ),
           Divider(height: 1, color: c.divider),
           Expanded(
-            child: active != null
+            child: active != null && active.key.isDate
+                ? _DateSuggestions(
+                    active: active,
+                    onPick: (d) => _pickSuggestion(active, formatSearchDate(d)),
+                    onPickRange: _pickDateRange,
+                  )
+                : active != null
                 ? _Suggestions(
                     client: client,
                     active: active,
@@ -292,16 +335,33 @@ class _FilterBar extends StatelessWidget {
   final List<ResolvedFilter> filters;
   final ValueChanged<SearchFilterToken> onRemove;
   final ValueChanged<SearchFilterKey> onAdd;
+  final VoidCallback onPickDates;
 
   const _FilterBar({
     required this.filters,
     required this.onRemove,
     required this.onAdd,
+    required this.onPickDates,
   });
+
+  static String _keyLabel(SearchFilterKey key) => switch (key) {
+    SearchFilterKey.inRoom => 'In',
+    SearchFilterKey.from => 'From',
+    SearchFilterKey.since => 'Since',
+    SearchFilterKey.until => 'Until',
+  };
+
+  static IconData _keyIcon(SearchFilterKey key) => switch (key) {
+    SearchFilterKey.inRoom => Icons.tag,
+    SearchFilterKey.from => Icons.person_outline,
+    SearchFilterKey.since || SearchFilterKey.until => Icons.event,
+  };
 
   @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
+    final loc = MaterialLocalizations.of(context);
+    final hasDates = filters.any((f) => f.token.key.isDate);
     return Container(
       color: c.sidebar,
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
@@ -316,18 +376,16 @@ class _FilterBar extends StatelessWidget {
               child: InputChip(
                 mouseCursor: clickCursor,
                 avatar: Icon(
-                  !f.matched
-                      ? Icons.error_outline
-                      : f.token.key == SearchFilterKey.inRoom
-                      ? Icons.tag
-                      : Icons.person_outline,
+                  !f.matched ? Icons.error_outline : _keyIcon(f.token.key),
                   size: 18,
                   color: f.matched ? c.accent : c.danger,
                 ),
                 label: Text(
-                  '${f.token.key == SearchFilterKey.inRoom ? 'In' : 'From'}: '
-                  '${f.label}',
+                  '${_keyLabel(f.token.key)}: '
+                  '${f.date != null ? _dateLabel(loc, f.date!) : f.label}',
                 ),
+                // A date chip reopens the calendar to change the range.
+                onPressed: f.token.key.isDate ? onPickDates : null,
                 onDeleted: () => onRemove(f.token),
                 deleteButtonTooltipMessage: 'Remove filter',
               ),
@@ -344,6 +402,13 @@ class _FilterBar extends StatelessWidget {
             label: const Text('From person'),
             onPressed: () => onAdd(SearchFilterKey.from),
           ),
+          if (!hasDates)
+            ActionChip(
+              mouseCursor: clickCursor,
+              avatar: Icon(Icons.date_range, size: 18, color: c.muted),
+              label: const Text('Date range'),
+              onPressed: onPickDates,
+            ),
         ],
       ),
     );
@@ -432,6 +497,75 @@ class _Suggestions extends StatelessWidget {
   }
 }
 
+/// Quick dates for a half-typed `since:` / `until:` filter, or a calendar.
+/// "Sat, Dec 5", with the year added when it isn't this year.
+String _dateLabel(MaterialLocalizations loc, DateTime d) =>
+    d.year == DateTime.now().year
+    ? loc.formatMediumDate(d)
+    : '${loc.formatMediumDate(d)}, ${d.year}';
+
+class _DateSuggestions extends StatelessWidget {
+  final ActiveFilterInput active;
+  final ValueChanged<DateTime> onPick;
+  final VoidCallback onPickRange;
+
+  const _DateSuggestions({
+    required this.active,
+    required this.onPick,
+    required this.onPickRange,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    final loc = MaterialLocalizations.of(context);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final typed = parseSearchDate(active.partial);
+    final options = <(String, DateTime)>[
+      ('Today', today),
+      ('Yesterday', DateTime(today.year, today.month, today.day - 1)),
+      ('A week ago', DateTime(today.year, today.month, today.day - 7)),
+      ('A month ago', DateTime(today.year, today.month - 1, today.day)),
+      ('A year ago', DateTime(today.year - 1, today.month, today.day)),
+    ];
+    Widget tile(String title, DateTime d) => ListTile(
+      leading: Icon(Icons.event, color: c.muted),
+      title: Text(title, style: TextStyle(color: c.text)),
+      subtitle: Text(
+        '${_dateLabel(loc, d)} · ${formatSearchDate(d)}',
+        style: TextStyle(color: c.muted),
+      ),
+      onTap: () => onPick(d),
+    );
+    return ListView(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Text(
+            active.key == SearchFilterKey.since
+                ? 'Messages sent on or after a day. Type it as YYYY-MM-DD '
+                      'or pick one.'
+                : 'Messages sent on or before a day. Type it as YYYY-MM-DD '
+                      'or pick one.',
+            style: TextStyle(color: c.muted, fontSize: 13),
+          ),
+        ),
+        if (typed != null) tile('Use this date', typed),
+        for (final (title, d) in options) tile(title, d),
+        ListTile(
+          leading: Icon(Icons.date_range, color: c.muted),
+          title: Text(
+            'Pick a date range on a calendar',
+            style: TextStyle(color: c.text),
+          ),
+          onTap: onPickRange,
+        ),
+      ],
+    );
+  }
+}
+
 class _Help extends StatelessWidget {
   final ResolvedSearch resolved;
 
@@ -459,6 +593,13 @@ class _Help extends StatelessWidget {
             ),
           const SizedBox(height: 16),
         ],
+        if (resolved.rangeProblem != null) ...[
+          Text(
+            resolved.rangeProblem!,
+            style: TextStyle(color: c.danger, fontSize: 14),
+          ),
+          const SizedBox(height: 16),
+        ],
         Text(
           'Search messages in your rooms',
           style: TextStyle(
@@ -477,6 +618,10 @@ class _Help extends StatelessWidget {
               const TextSpan(text: '  messages in one room, or a space\n'),
               TextSpan(text: 'from:@alex:example.org', style: code),
               const TextSpan(text: '  messages from one person\n'),
+              TextSpan(text: 'since:2026-01-01', style: code),
+              const TextSpan(text: '  messages sent on or after a day\n'),
+              TextSpan(text: 'until:2026-01-31', style: code),
+              const TextSpan(text: '  messages sent on or before a day\n'),
               TextSpan(text: 'in:"Book club"', style: code),
               const TextSpan(text: '  quotes for names with spaces'),
             ],
