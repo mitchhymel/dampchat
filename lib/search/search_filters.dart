@@ -16,14 +16,24 @@ class ResolvedFilter {
   final String label;
 
   /// Room IDs for `in:`, user IDs for `from:`. Empty when nothing matched.
+  /// For `since:` / `until:`, empty when the date couldn't be read.
   final Set<String> ids;
+
+  /// The day a `since:` / `until:` filter names (local midnight).
+  final DateTime? date;
 
   /// Why nothing matched, or which of several matches was picked.
   final String? problem;
 
-  const ResolvedFilter(this.token, this.label, this.ids, {this.problem});
+  const ResolvedFilter(
+    this.token,
+    this.label,
+    this.ids, {
+    this.problem,
+    this.date,
+  });
 
-  bool get matched => ids.isNotEmpty;
+  bool get matched => token.key.isDate ? date != null : ids.isNotEmpty;
 }
 
 /// The query's filters, resolved, ready to search with.
@@ -39,6 +49,48 @@ class ResolvedSearch {
   /// Senders to keep, or null for anyone.
   Set<String>? get senders => _union(SearchFilterKey.from);
 
+  /// Earliest time a message may be from (start of the `since:` day), or
+  /// null for no limit. With several, the latest one wins.
+  DateTime? get since => _latest(SearchFilterKey.since);
+
+  /// The `until:` day, or null for no limit. With several, the earliest.
+  DateTime? get untilDay {
+    DateTime? day;
+    for (final f in filters) {
+      final d = f.date;
+      if (f.token.key != SearchFilterKey.until || d == null) continue;
+      if (day == null || d.isBefore(day)) day = d;
+    }
+    return day;
+  }
+
+  /// First moment after the range: midnight at the end of the `until:` day.
+  DateTime? get before {
+    final d = untilDay;
+    return d == null ? null : DateTime(d.year, d.month, d.day + 1);
+  }
+
+  bool get hasDateRange => since != null || untilDay != null;
+
+  /// Whether a message sent at [time] is inside the date range.
+  bool inRange(DateTime time) {
+    final s = since;
+    final b = before;
+    if (s != null && time.isBefore(s)) return false;
+    if (b != null && !time.isBefore(b)) return false;
+    return true;
+  }
+
+  DateTime? _latest(SearchFilterKey key) {
+    DateTime? day;
+    for (final f in filters) {
+      final d = f.date;
+      if (f.token.key != key || d == null) continue;
+      if (day == null || d.isAfter(day)) day = d;
+    }
+    return day;
+  }
+
   Set<String>? _union(SearchFilterKey key) {
     final matching = filters.where((f) => f.token.key == key).toList();
     if (matching.isEmpty) return null;
@@ -49,6 +101,14 @@ class ResolvedSearch {
   /// search waits until it's fixed.
   List<ResolvedFilter> get unmatched =>
       filters.where((f) => !f.matched).toList();
+
+  /// Why the date range can't be searched (start after end), if so.
+  String? get rangeProblem {
+    final s = since;
+    final u = untilDay;
+    if (s == null || u == null || !s.isAfter(u)) return null;
+    return 'The start date is after the end date';
+  }
 }
 
 ResolvedSearch resolveSearch(Client client, String text) {
@@ -58,9 +118,23 @@ ResolvedSearch resolveSearch(Client client, String text) {
       switch (f.key) {
         SearchFilterKey.inRoom => _resolveRoom(client, f),
         SearchFilterKey.from => _resolveUser(client, f),
+        SearchFilterKey.since || SearchFilterKey.until => _resolveDate(f),
       },
   ];
   return ResolvedSearch(query, filters);
+}
+
+ResolvedFilter _resolveDate(SearchFilterToken f) {
+  final date = parseSearchDate(f.value);
+  if (date == null) {
+    return ResolvedFilter(
+      f,
+      f.value,
+      const {},
+      problem: '"${f.value}" is not a date. Write it as YYYY-MM-DD',
+    );
+  }
+  return ResolvedFilter(f, formatSearchDate(date), const {}, date: date);
 }
 
 /// Rooms and spaces an `in:` value can name, best match first.
