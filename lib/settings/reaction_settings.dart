@@ -4,6 +4,7 @@ import 'package:matrix/matrix.dart';
 import '../theme/dampchat_theme.dart';
 import 'emoji_picker_prefs.dart';
 import 'emote_size_settings.dart';
+import 'reaction_bar_setting.dart';
 import 'recent_emoji_sizing_setting.dart';
 import 'setting_anchor.dart';
 
@@ -33,6 +34,21 @@ class ReactionSettings extends StatelessWidget {
               'Settings › Gestures.',
               style: TextStyle(color: c.muted, fontSize: 13),
             ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            child: Text(
+              'Quick reactions',
+              style: TextStyle(
+                color: c.accent,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          SettingAnchor(
+            id: 'reactions.quick-bar',
+            child: ReactionBarSetting(client: client),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),

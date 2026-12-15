@@ -239,7 +239,10 @@ rooms.
 - **Reactions** with an emoji picker and recent emoji, **replies**,
   **pinned messages**, and **threads** (create, reply and view). On
   desktop, hovering a message shows your 3 most recently used emoji
-  (Unicode or custom) in its toolbar for one-click reactions.
+  (Unicode or custom) in its toolbar for one-click reactions; on phones,
+  long-pressing a message shows 6 at the top of its menu. In Settings >
+  Reactions > Quick reactions you can instead pick your own 6 (synced to
+  your account): desktop shows the first 3, phones all 6.
 - **Message gestures** (Settings > Gestures): choose what double tap,
   triple tap, swipe right and swipe left do to a message: react with any
   emoji (Unicode or custom), reply, reply in a thread, edit your own

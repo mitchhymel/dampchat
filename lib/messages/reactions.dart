@@ -358,6 +358,10 @@ class HoverReactionButton extends StatelessWidget {
   final Timeline timeline;
   final String reactionKey;
 
+  /// A custom emoji's shortcode, when known; otherwise looked up in the
+  /// room's packs.
+  final String? shortcode;
+
   /// Glyph height, matching the toolbar's icon size.
   final double size;
 
@@ -365,6 +369,7 @@ class HoverReactionButton extends StatelessWidget {
     required this.event,
     required this.timeline,
     required this.reactionKey,
+    this.shortcode,
     this.size = 19,
     super.key,
   });
@@ -374,7 +379,9 @@ class HoverReactionButton extends StatelessWidget {
     final c = DampColors.of(context);
     final room = event.room;
     final custom = reactionKey.startsWith('mxc://');
-    final shortcode = custom ? emoteShortcode(room, reactionKey) : null;
+    final shortcode = custom
+        ? emoteShortcode(room, reactionKey) ?? this.shortcode
+        : null;
     final mine = reactionGroups(
       event,
       timeline,

@@ -38,7 +38,7 @@ import 'message_gestures.dart';
 import 'message_text.dart';
 import 'quick_reaction.dart';
 import 'reactions.dart';
-import 'recent_emoji.dart';
+import 'reaction_bar.dart';
 import 'threads.dart';
 import 'user_sheet.dart';
 import '../widgets/hover_ink.dart';
@@ -1267,12 +1267,14 @@ class _HoverToolbar extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (room.canSendEvent(EventTypes.Reaction)) ...[
-            // The user's three last used emoji, one click to react.
-            for (final key in lastUsedEmoji(room.client))
+            // The user's three last used emoji, or the first three they
+            // chose in Settings › Reactions, one click to react.
+            for (final e in ReactionBar.of(room.client).hover(room.client))
               HoverReactionButton(
                 event: event,
                 timeline: scope.timeline,
-                reactionKey: key,
+                reactionKey: e.key,
+                shortcode: e.shortcode,
               ),
             button(
               'Add reaction',

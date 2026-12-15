@@ -716,6 +716,30 @@ final List<SettingEntry> settingEntries = [
 
   // ── Reactions ──
   const SettingEntry(
+    id: 'reactions.quick-bar',
+    section: 'reactions',
+    group: 'Quick reactions',
+    title: 'Quick reaction emoji',
+    description:
+        'Most used emoji, or 6 you choose, in the desktop hover bar (first '
+        '3) and the phone long-press bar',
+    keywords: [
+      'quick reactions',
+      'favourite emoji',
+      'favorite emoji',
+      'top emoji',
+      'hover bar',
+      'hover toolbar',
+      'long press',
+      'action bar',
+      'most used',
+      'frequently used',
+      'choose',
+      'pick',
+      'custom emoji',
+    ],
+  ),
+  const SettingEntry(
     id: 'reactions.emote-size-text',
     section: 'reactions',
     group: 'Custom emoji size',
