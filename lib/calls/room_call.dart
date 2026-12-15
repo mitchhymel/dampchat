@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'call_connection.dart';
 import 'call_keys.dart';
 import 'call_prefs.dart';
+import '../diagnostics/media_activity.dart';
 import '../notifications/sound_player.dart';
 import 'platform/screen_share_service.dart';
 import 'platform/track_volume.dart';
@@ -125,6 +126,9 @@ class RoomCall extends ChangeNotifier {
   /// The call this app is in, if any. Only one at a time.
   static final active = ValueNotifier<RoomCall?>(null);
 
+  /// Counts the call in the diagnostic log's "Media on screen" lines.
+  static final _activity = MediaActivityToken(ActiveMediaKind.call);
+
   final Room room;
   Client get client => room.client;
 
@@ -221,6 +225,7 @@ class RoomCall extends ChangeNotifier {
     if (previous != null) await previous.leave();
     final session = RoomCall._(room, micEnabled: mic, cameraEnabled: camera);
     active.value = session;
+    _activity.active = true;
     unawaited(session._join(preview));
     return session;
   }
@@ -793,7 +798,8 @@ class RoomCall extends ChangeNotifier {
     };
   }
 
-  static bool get _iOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  static bool get _iOS =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
   /// iOS: the screen is captured by our broadcast upload extension
   /// (ios/BroadcastExtension), which runs beside the app once the person
@@ -1371,7 +1377,10 @@ class RoomCall extends ChangeNotifier {
       await ScreenShareService.stop();
     }
     await _keys?.dispose();
-    if (active.value == this) active.value = null;
+    if (active.value == this) {
+      active.value = null;
+      _activity.active = false;
+    }
     _changed();
   }
 

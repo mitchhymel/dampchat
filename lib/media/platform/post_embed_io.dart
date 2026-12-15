@@ -9,6 +9,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_windows/webview_flutter_windows.dart' as win;
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
+import '../../diagnostics/media_activity.dart';
 import '../post_embeds.dart';
 import 'webview2_env.dart';
 
@@ -255,6 +256,7 @@ class _WindowsEmbed extends StatefulWidget {
 
 class _WindowsEmbedState extends State<_WindowsEmbed> {
   final _ctl = win.WebviewController();
+  final _activity = MediaActivityToken(ActiveMediaKind.webEmbed)..active = true;
   final _subs = <StreamSubscription<Object?>>[];
   bool _ready = false;
   bool _disposed = false;
@@ -334,6 +336,7 @@ class _WindowsEmbedState extends State<_WindowsEmbed> {
       s.cancel();
     }
     _ctl.dispose();
+    _activity.dispose();
     super.dispose();
   }
 

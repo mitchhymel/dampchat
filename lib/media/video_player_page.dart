@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:video_player/video_player.dart';
 
+import '../diagnostics/media_activity.dart';
 import 'media_cache.dart';
 import 'media_info.dart';
 import 'media_top_bar.dart';
@@ -53,6 +54,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   bool _controlsVisible = true;
   bool _saving = false;
   Timer? _hideTimer;
+  final _open = MediaActivityToken(ActiveMediaKind.videoOpen);
+  final _playing = MediaActivityToken(ActiveMediaKind.videoPlaying);
 
   /// While dragging the seek bar, the position the thumb is at.
   double? _scrubMs;
@@ -89,6 +92,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       await controller.setVolume(_muted ? 0 : _volume);
       controller.addListener(_onTick);
       setState(() => _controller = controller);
+      _open.active = true;
       await controller.play();
       _scheduleHide();
     } catch (e, s) {
@@ -100,6 +104,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   void _onTick() {
     if (!mounted) return;
     final c = _controller!;
+    _playing.active = c.value.isPlaying;
     // Show the controls again when playback ends.
     if (c.value.isCompleted && !_controlsVisible) {
       setState(() => _controlsVisible = true);
@@ -113,6 +118,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     _hideTimer?.cancel();
     _controller?.removeListener(_onTick);
     _controller?.dispose();
+    _open.dispose();
+    _playing.dispose();
     super.dispose();
   }
 

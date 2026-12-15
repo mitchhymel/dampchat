@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'crash_report.dart';
 import 'log_store.dart';
+import 'media_activity.dart';
 import 'redact.dart';
 
 /// dampchat's on-device diagnostic log.
@@ -111,6 +112,7 @@ class AppLog extends ChangeNotifier {
       'on ${_platformName()}',
     );
     if (!background) {
+      MediaActivity.instance.logging = true;
       _lifecycle = AppLifecycleListener(
         onStateChange: (state) => info('App ${state.name}'),
       );

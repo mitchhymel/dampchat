@@ -4,6 +4,7 @@ import 'package:matrix/matrix.dart';
 import 'package:video_player/video_player.dart';
 
 import '../desktop/background_pause.dart';
+import '../diagnostics/media_activity.dart';
 import '../formatting/formatted_body.dart';
 import '../settings/media_settings.dart';
 import '../theme/dampchat_theme.dart';
@@ -428,6 +429,7 @@ class _VideoPreviewState extends State<_VideoPreview> {
   Future<MatrixFile>? _thumb;
   VideoPlayerController? _firstFrame;
   bool _firstFrameFailed = false;
+  final _activity = MediaActivityToken(ActiveMediaKind.videoPreview);
 
   @override
   void initState() {
@@ -479,6 +481,7 @@ class _VideoPreviewState extends State<_VideoPreview> {
         return;
       }
       setState(() => _firstFrame = controller);
+      _activity.active = true;
     } catch (err) {
       Logs().w('Video preview failed', err);
       if (mounted) setState(() => _firstFrameFailed = true);
@@ -489,6 +492,7 @@ class _VideoPreviewState extends State<_VideoPreview> {
     _firstFrame?.dispose();
     _firstFrame = null;
     _firstFrameFailed = false;
+    _activity.active = false;
   }
 
   @override

@@ -6,6 +6,7 @@ import 'package:matrix/matrix.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
+import '../diagnostics/media_activity.dart';
 import '../desktop/background_pause.dart';
 import '../formatting/send_formatted.dart';
 import '../settings/gif_provider_prefs.dart';
@@ -694,6 +695,15 @@ class GifGridCell extends StatefulWidget {
 class _GifGridCellState extends State<GifGridCell> {
   bool _hover = false;
   bool _focus = false;
+  final _shown = MediaActivityToken(ActiveMediaKind.pickerGif)..active = true;
+  final _playing = MediaActivityToken(ActiveMediaKind.pickerGifPlaying);
+
+  @override
+  void dispose() {
+    _shown.dispose();
+    _playing.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -702,6 +712,8 @@ class _GifGridCellState extends State<GifGridCell> {
     final hoverOnly = widget.hoverOnly ?? gifPickerAnimatesOnHoverOnly;
     final play =
         widget.animate && (!hoverOnly || _hover || _focus || widget.hovered);
+    // Off-screen (TickerMode off) cells hold still, so don't count them.
+    _playing.active = play && TickerMode.valuesOf(context).enabled;
     final file = play ? gif.preview : (gif.still ?? gif.preview);
     Widget image = LayoutBuilder(
       builder: (context, box) => Image.network(
