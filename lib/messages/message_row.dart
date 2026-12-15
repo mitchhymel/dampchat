@@ -24,6 +24,7 @@ import '../media/music_card.dart';
 import '../media/music_links.dart';
 import '../media/post_embed_card.dart';
 import '../media/post_embeds.dart';
+import '../media/reddit_share.dart';
 import '../media/youtube_card.dart';
 import '../media/youtube_links.dart';
 import '../rooms/member_colors.dart';
@@ -1082,6 +1083,9 @@ class TextWithGifs extends StatelessWidget {
           instagram: prefs.instagramPreviews,
           instagramCaptions: prefs.instagramCaptions,
         );
+        final shares = prefs.redditPreviews
+            ? redditShareLinksIn(plain)
+            : const <String>[];
         final pages = websites
             ? previewLinksIn(
                 plain,
@@ -1094,6 +1098,7 @@ class TextWithGifs extends StatelessWidget {
             music.isEmpty &&
             videos.isEmpty &&
             posts.isEmpty &&
+            shares.isEmpty &&
             pages.isEmpty) {
           return text;
         }
@@ -1101,6 +1106,7 @@ class TextWithGifs extends StatelessWidget {
             music.isEmpty &&
             videos.isEmpty &&
             posts.isEmpty &&
+            shares.isEmpty &&
             pages.isEmpty &&
             links.length == 1 &&
             plain.replaceFirst(bareUrlPattern, '').trim().isEmpty;
@@ -1127,6 +1133,15 @@ class TextWithGifs extends StatelessWidget {
                 // show the homeserver's website preview like other links.
                 fallback: websites
                     ? LinkPreviewCard(client: client, url: Uri.parse(p.url))
+                    : null,
+              ),
+            for (final s in shares)
+              RedditShareCard(
+                key: ValueKey('reddit share $s'),
+                client: client,
+                url: s,
+                fallback: websites
+                    ? LinkPreviewCard(client: client, url: Uri.parse(s))
                     : null,
               ),
             for (final u in pages)

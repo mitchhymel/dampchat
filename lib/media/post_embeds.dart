@@ -102,7 +102,8 @@ const redditEmbedPrefix = 'https://embed.reddit.com/';
 /// The Reddit post or comment [url] links to, or null:
 /// `reddit.com/r/<sub>/comments/<id>/<slug>/` (optionally followed by a
 /// comment id), on www., old., new. and m. too, or `redd.it/<id>`. Share links (`/r/<sub>/s/<code>`) don't say
-/// which post they are, so they get a website preview instead.
+/// which post they are; RedditShareResolver (reddit_share.dart) finds the
+/// post link for them first.
 PostEmbed? redditPostFor(String url) {
   final uri = _httpUri(url);
   if (uri == null) return null;
