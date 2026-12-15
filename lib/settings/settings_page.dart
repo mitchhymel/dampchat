@@ -20,6 +20,7 @@ import 'media_settings.dart';
 import 'notification_settings.dart';
 import 'privacy_settings.dart';
 import 'reaction_settings.dart';
+import 'search_settings.dart';
 import 'setting_anchor.dart';
 import 'settings_registry.dart';
 import 'settings_search.dart';
@@ -111,6 +112,12 @@ final settingsSections = <SettingsSection>[
     title: 'Privacy',
     icon: Icons.visibility_outlined,
     builder: (client) => PrivacySettings(client: client),
+  ),
+  SettingsSection(
+    id: 'search',
+    title: 'Search',
+    icon: Icons.manage_search,
+    builder: (client) => SearchSettings(client: client),
   ),
   SettingsSection(
     id: 'encryption',

@@ -6,6 +6,7 @@ import '../home/room_preview.dart';
 import '../messages/message_text.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/mxc_avatar.dart';
+import 'index/history_index.dart';
 import 'message_search.dart';
 import 'search_filters.dart';
 import 'search_query.dart';
@@ -133,7 +134,7 @@ class SearchPageState extends State<SearchPage> {
     final s = _search;
     if (s == null || !_scroll.hasClients) return;
     final pos = _scroll.position;
-    if (pos.pixels >= pos.maxScrollExtent - 400) s.loadMoreServer();
+    if (pos.pixels >= pos.maxScrollExtent - 400) s.loadMore();
   }
 
   ResolvedSearch get _resolved => resolveSearch(client, _input.text);
@@ -629,9 +630,18 @@ class _Help extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         Text(
-          'Your server can only search rooms without encryption. Encrypted '
-          'rooms are searched on this device instead: what it has stored '
-          'first, then older messages a page at a time.',
+          HistoryIndex.usable != null
+              ? 'This device keeps a copy of your message history, so every '
+                    'room is searched, encrypted ones too. While it is still '
+                    'saving older messages, your server searches rooms '
+                    'without encryption. Settings › Search shows how far '
+                    'it has got.'
+              : 'Your server can only search rooms without encryption. '
+                    'Encrypted rooms are searched on this device instead: '
+                    'what it has stored first, then older messages a page '
+                    'at a time.${HistoryIndex.instance == null ? '' : ' Turn '
+                              'on Settings › Search › Save message history to '
+                              'search everything at once.'}',
           style: style,
         ),
       ],
@@ -712,6 +722,17 @@ class _Status extends StatelessWidget {
         style: TextStyle(color: c.text, fontWeight: FontWeight.w600),
       ),
     );
+    if (search.usesIndex && search.indexIncompleteRooms.isNotEmpty) {
+      final n = search.indexIncompleteRooms.length;
+      lines.add(
+        Text(
+          'This device is still saving the history of $n '
+          '${n == 1 ? 'room' : 'rooms'}, so older messages there may be '
+          'missing.',
+          style: TextStyle(color: c.muted, fontSize: 13),
+        ),
+      );
+    }
     if (search.localLoading) {
       lines.add(
         Text(
@@ -761,10 +782,10 @@ class _Footer extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
     final children = <Widget>[];
-    if (search.canLoadMoreServer) {
+    if (search.canLoadMoreServer || search.canLoadMoreIndex) {
       children.add(
         TextButton(
-          onPressed: search.loadMoreServer,
+          onPressed: search.loadMore,
           child: const Text('Load more results'),
         ),
       );
@@ -772,10 +793,16 @@ class _Footer extends StatelessWidget {
     final more = search.localRoomsWithMore;
     if (!search.localLoading && more.isNotEmpty) {
       final until = search.localSearchedBackTo;
-      final what = search.usesServer ? 'encrypted rooms' : 'rooms';
+      final what = search.usesServer || search.usesIndex
+          ? 'encrypted rooms'
+          : 'rooms';
       children.add(
         Text(
-          until == null
+          until == null && search.usesIndex
+              ? '${more.length} $what are not fully saved on this device '
+                    'yet. You can search their older messages now, a page '
+                    'at a time.'
+              : until == null
               ? 'Older messages in ${more.length} $what are not searched yet.'
               : 'Messages in ${more.length} $what are searched back to '
                     '${MaterialLocalizations.of(context).formatMediumDate(until)}.',

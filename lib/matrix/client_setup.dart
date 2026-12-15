@@ -70,9 +70,21 @@ Future<Client> createMatrixClient() async {
   );
 }
 
-Future<sqflite.Database> _openDatabase() async {
+Future<sqflite.Database> _openDatabase() =>
+    openAppDatabase('$_clientName.sqlite');
+
+/// Where a database file of the app lives (not on web).
+Future<String> appDatabasePath(String fileName) async {
   final dir = await getApplicationSupportDirectory();
-  final path = p.join(dir.path, '$_clientName.sqlite');
+  return p.join(dir.path, fileName);
+}
+
+/// The SDK's database file, for Settings › Search to show its size.
+Future<String> sdkDatabasePath() => appDatabasePath('$_clientName.sqlite');
+
+/// Opens (creating if needed) a SQLite file in the app's support folder.
+Future<sqflite.Database> openAppDatabase(String fileName) async {
+  final path = await appDatabasePath(fileName);
 
   // Android and iOS have a platform sqflite plugin. Windows (and other
   // desktops) use the FFI implementation backed by a bundled sqlite3.
