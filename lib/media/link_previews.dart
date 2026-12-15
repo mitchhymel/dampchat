@@ -7,12 +7,13 @@ import '../formatting/links.dart';
 import 'gif_links.dart';
 import 'music_links.dart';
 import 'post_embeds.dart';
+import 'reddit_share.dart';
 import 'youtube_links.dart';
 
 /// Links in [text] that should get a website preview card: http(s) links
 /// that aren't GIF, music or YouTube links (those have their own cards, or
 /// stay plain links when their setting is off) and aren't Matrix links.
-/// X, Reddit and Instagram post links count as having their own card when
+/// X, Reddit and Instagram post links (and Reddit share links) count as having their own card when
 /// [xPosts] / [redditPosts] / [instagramPosts] are true (their Settings ›
 /// Media switches), and get a website card otherwise. At most [max], in the order they appear, each
 /// once.
@@ -38,6 +39,8 @@ List<Uri> previewLinksIn(
         null) {
       continue;
     }
+    // Reddit share links get Reddit's embed once the post is found.
+    if (redditPosts && isRedditShareLink(uri.toString())) continue;
     if (!out.contains(uri)) out.add(uri);
     if (out.length >= max) break;
   }

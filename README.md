@@ -330,7 +330,8 @@ rooms.
   YouTube Music playlists; YouTube videos inline or in a full window, and X (Twitter),
   Reddit and Instagram posts and reels shown with the site's own embed in a
   webview (a website preview where that can't load; Instagram captions are
-  optional). Other
+  optional; Reddit share links like `reddit.com/r/<sub>/s/<code>` are
+  followed to the post they point at). Other
   website links get a card with the site, title, description and picture,
   fetched by your homeserver so the site never sees your IP. Each kind can
   be turned off in Settings > Media, and website previews separately for

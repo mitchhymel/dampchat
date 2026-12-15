@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
 
 import '../theme/dampchat_theme.dart';
 import 'platform/post_embed.dart';
 import 'post_embeds.dart';
+import 'reddit_share.dart';
 
 const _embedWidth = 440.0;
 const _loadingHeight = 180.0;
@@ -106,6 +108,61 @@ class _PostEmbedCardState extends State<PostEmbedCard> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A card under a message for a Reddit share link (`reddit.com/r/<sub>/s/
+/// <code>`): once [RedditShareResolver] has found which post it points at,
+/// that post's [PostEmbedCard]. If it can't be found, [fallback] (the
+/// website preview card, or nothing).
+class RedditShareCard extends StatefulWidget {
+  final Client client;
+  final String url;
+  final Widget? fallback;
+
+  const RedditShareCard({
+    required this.client,
+    required this.url,
+    this.fallback,
+    super.key,
+  });
+
+  @override
+  State<RedditShareCard> createState() => _RedditShareCardState();
+}
+
+class _RedditShareCardState extends State<RedditShareCard> {
+  PostEmbed? _post;
+  bool _done = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _post = RedditShareResolver.known(widget.url);
+    if (_post != null) {
+      _done = true;
+      return;
+    }
+    RedditShareResolver.resolve(widget.client, widget.url).then((p) {
+      if (mounted) {
+        setState(() {
+          _post = p;
+          _done = true;
+        });
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_done) return const SizedBox.shrink();
+    final post = _post;
+    if (post == null) return widget.fallback ?? const SizedBox.shrink();
+    return PostEmbedCard(
+      key: ValueKey('post ${post.site.name} ${post.id}'),
+      post: post,
+      fallback: widget.fallback,
     );
   }
 }
