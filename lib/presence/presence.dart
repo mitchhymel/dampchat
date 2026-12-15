@@ -94,15 +94,13 @@ class PresenceController with WidgetsBindingObserver {
     if (_last == wanted) return;
     _last = wanted;
     try {
-      // Keep the status message the user set.
-      final own = await client.fetchCurrentPresence(
-        client.userID!,
-        fetchOnlyFromCached: true,
-      );
       await client.setPresence(
         client.userID!,
         wanted,
-        statusMsg: own.statusMsg,
+        // A presence update without a status message clears it on Synapse,
+        // so send the one the server has now. The cache can be empty (fresh
+        // start) or older than a status set a moment ago, so ask the server.
+        statusMsg: await _currentStatus(client),
       );
     } catch (e) {
       // Servers with presence turned off answer 403/404: nothing to do.
@@ -110,14 +108,59 @@ class PresenceController with WidgetsBindingObserver {
     }
   }
 
+  static Future<String?> _currentStatus(Client client) async {
+    final me = client.userID!;
+    try {
+      return (await client.getPresence(me)).statusMsg;
+    } catch (_) {
+      // ignore: deprecated_member_use
+      return client.presences[me]?.statusMsg;
+    }
+  }
+
   /// Sets (or clears, with an empty string) the user's status message.
-  static Future<void> setStatusMessage(Client client, String message) async {
+  ///
+  /// Reads the presence back afterwards so every [PresenceBuilder] shows the
+  /// new status straight away, without waiting for the server to echo it in
+  /// a sync. Returns false when the server answered OK but didn't keep the
+  /// status, which is what Synapse does with presence turned off.
+  static Future<bool> setStatusMessage(Client client, String message) async {
+    final me = client.userID!;
+    final text = message.trim();
     final wanted = client.syncPresence ?? PresenceType.online;
-    await client.setPresence(
-      client.userID!,
-      wanted,
-      statusMsg: message.trim().isEmpty ? null : message.trim(),
+    // An empty string (not a missing field) clears it on every server.
+    try {
+      await client.setPresence(me, wanted, statusMsg: text);
+    } on MatrixException catch (e) {
+      // Synapse allows one presence change per 10 s, and the app's own
+      // online/away updates count, so wait it out once and try again.
+      if (e.error != MatrixError.M_LIMIT_EXCEEDED) rethrow;
+      final wait = (e.retryAfterMs ?? 10000).clamp(500, 15000);
+      await Future.delayed(Duration(milliseconds: wait + 200));
+      await client.setPresence(me, wanted, statusMsg: text);
+    }
+    final fresh = await refreshPresence(client, me);
+    if (fresh == null) return true;
+    return (fresh.statusMsg ?? '').trim() == text;
+  }
+}
+
+/// Fetches [userId]'s presence from the server, stores it in the client's
+/// cache and tells every [PresenceBuilder]. Null when the request failed.
+Future<CachedPresence?> refreshPresence(Client client, String userId) async {
+  try {
+    final p = CachedPresence.fromPresenceResponse(
+      await client.getPresence(userId),
+      userId,
     );
+    // ignore: deprecated_member_use
+    client.presences[userId] = p;
+    await client.database.storePresence(userId, p);
+    client.onPresenceChanged.add(p);
+    return p;
+  } catch (e) {
+    Logs().d('Could not fetch presence of $userId', e);
+    return null;
   }
 }
 

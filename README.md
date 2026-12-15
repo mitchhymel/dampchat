@@ -36,9 +36,11 @@ rooms.
   while all your sessions are offline can still be decrypted later. On by
   default in Settings › Encryption; needs server support.
 - **Presence**: a green (online) or amber (away) dot on DM avatars, members
-  and the profile sheet, "Last seen" times, and a status message on your
-  profile. Turn off "Share when I'm online" in Settings › Privacy to stop
-  sharing it. Needs the server to have presence enabled.
+  and the profile sheet, "Last seen" times, and a status message you set on
+  your profile. Other people's status shows on their profile sheet and under
+  their name in the member list. Turn off "Share when I'm online" in
+  Settings › Privacy to stop sharing it. Needs the server to have presence
+  enabled; if it doesn't, setting a status says so.
 - **Ignored users** list in Settings › Privacy with an Unignore button.
 - **Your profile**: tap your own avatar or name at the bottom of the room
   list (or the avatar in the collapsed sidebar, or Settings › Profile) to see

@@ -849,7 +849,18 @@ class _StatusTile extends StatelessWidget {
     controller.dispose();
     if (text == null) return;
     try {
-      await PresenceController.setStatusMessage(client, text);
+      final kept = await PresenceController.setStatusMessage(client, text);
+      if (!kept && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Your homeserver accepted the status but did not keep it. '
+              'It probably has presence turned off, so statuses cannot be '
+              'shared there.',
+            ),
+          ),
+        );
+      }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

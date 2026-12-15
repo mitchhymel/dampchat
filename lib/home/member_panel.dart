@@ -298,16 +298,39 @@ class _MemberTile extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: user.membership == Membership.invite
-                        ? c.muted
-                        : c.text,
-                    fontWeight: FontWeight.w500,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: user.membership == Membership.invite
+                            ? c.muted
+                            : c.text,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    // Their status message, when the server has shared it.
+                    PresenceBuilder(
+                      client: user.room.client,
+                      userId: user.id,
+                      builder: (context, p) {
+                        final status = p?.statusMsg?.trim();
+                        if (status == null || status.isEmpty) {
+                          return const SizedBox.shrink();
+                        }
+                        return Text(
+                          status,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: c.muted, fontSize: 12),
+                        );
+                      },
+                    ),
+                  ],
                 ),
               ),
             ],
