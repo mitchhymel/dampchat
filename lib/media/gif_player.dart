@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../desktop/background_pause.dart';
+import '../diagnostics/media_activity.dart';
 
 /// Plays an animated image (GIF, animated WebP) from [bytes] on repeat,
 /// whatever loop count the file asks for. Tapping it plays or pauses.
@@ -50,6 +51,7 @@ class _GifPlayerState extends State<GifPlayer> {
   late bool _playing = widget.autoplay;
   bool _tickerEnabled = true;
   bool _tickerOn = true;
+  final _activity = MediaActivityToken(ActiveMediaKind.gif);
 
   /// Loops hold still while the window is in the background
   /// (Settings > Media > Pause animations in the background).
@@ -112,6 +114,7 @@ class _GifPlayerState extends State<GifPlayer> {
   void _close() {
     _timer?.cancel();
     _timer = null;
+    _activity.active = false;
     _codec?.dispose();
     _codec = null;
     _frame?.dispose();
@@ -158,7 +161,9 @@ class _GifPlayerState extends State<GifPlayer> {
   void _schedule() {
     _timer?.cancel();
     _timer = null;
-    if (!_playing || !_tickerEnabled || !_animated || _frame == null) return;
+    final live = _playing && _tickerEnabled && _animated && _frame != null;
+    _activity.active = live;
+    if (!live) return;
     // Browsers treat very short delays (often 0 in old GIFs) as 100 ms.
     final ms = _frameDuration.inMilliseconds;
     final delay = Duration(milliseconds: ms <= 10 ? 100 : math.max(ms, 20));
@@ -175,6 +180,7 @@ class _GifPlayerState extends State<GifPlayer> {
     BackgroundPause.paused.removeListener(_onBackgroundPause);
     _generation++;
     _close();
+    _activity.dispose();
     super.dispose();
   }
 

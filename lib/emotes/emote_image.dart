@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../desktop/background_pause.dart';
+import '../diagnostics/media_activity.dart';
 
 /// Original files of custom emoji (MSC2545 image pack images, mxc://
 /// reactions), kept in memory.
@@ -92,6 +93,7 @@ class _EmoteFramesState extends State<EmoteFrames> {
   bool _failed = false;
   bool _tickerEnabled = true;
   bool _tickerOn = true;
+  final _activity = MediaActivityToken(ActiveMediaKind.emote);
 
   /// Loops hold still while the window is in the background
   /// (Settings > Media > Pause animations in the background).
@@ -169,6 +171,7 @@ class _EmoteFramesState extends State<EmoteFrames> {
     _generation++;
     _timer?.cancel();
     _timer = null;
+    _activity.active = false;
     _codec?.dispose();
     _codec = null;
     _frame?.dispose();
@@ -208,9 +211,10 @@ class _EmoteFramesState extends State<EmoteFrames> {
   void _schedule() {
     _timer?.cancel();
     _timer = null;
-    if (!widget.animate || !_tickerEnabled || !_animated || _frame == null) {
-      return;
-    }
+    final live =
+        widget.animate && _tickerEnabled && _animated && _frame != null;
+    _activity.active = live;
+    if (!live) return;
     // Browsers treat very short delays (often 0 in old GIFs) as 100 ms.
     final ms = _frameDuration.inMilliseconds;
     final delay = Duration(milliseconds: ms <= 10 ? 100 : math.max(ms, 20));
@@ -221,6 +225,7 @@ class _EmoteFramesState extends State<EmoteFrames> {
   void dispose() {
     BackgroundPause.paused.removeListener(_onBackgroundPause);
     _close();
+    _activity.dispose();
     super.dispose();
   }
 

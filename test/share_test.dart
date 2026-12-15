@@ -63,10 +63,10 @@ void main() {
   test('history ranks often and lately shared chats first', () {
     final now = DateTime(2026, 12, 12);
     final lately = ShareHistory.score((count: 2, last: now), now);
-    final oftenButOld = ShareHistory.score(
-      (count: 6, last: now.subtract(const Duration(days: 30))),
-      now,
-    );
+    final oftenButOld = ShareHistory.score((
+      count: 6,
+      last: now.subtract(const Duration(days: 30)),
+    ), now);
     final often = ShareHistory.score((count: 6, last: now), now);
     expect(often, greaterThan(lately));
     expect(lately, greaterThan(oftenButOld));

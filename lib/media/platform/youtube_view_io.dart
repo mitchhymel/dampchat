@@ -10,6 +10,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_windows/webview_flutter_windows.dart' as win;
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
+import '../../diagnostics/media_activity.dart';
 import '../youtube_links.dart';
 import '../youtube_player_html.dart';
 import 'webview2_env.dart';
@@ -182,6 +183,7 @@ class _WindowsPlayer extends StatefulWidget {
 class _WindowsPlayerState extends State<_WindowsPlayer>
     implements YoutubePlayerHandle {
   final _ctl = win.WebviewController();
+  final _activity = MediaActivityToken(ActiveMediaKind.youtube)..active = true;
   bool _ready = false;
   bool _failed = false;
   bool _disposed = false;
@@ -222,6 +224,7 @@ class _WindowsPlayerState extends State<_WindowsPlayer>
   void dispose() {
     _disposed = true;
     _ctl.dispose();
+    _activity.dispose();
     super.dispose();
   }
 

@@ -642,8 +642,11 @@ user decides whether to copy or save it and who to send it to.
 
 - **Last crash**: the most recent uncaught Dart error or Flutter framework
   error, with its call stack, kept across restarts. Copy it or dismiss it.
-- **Diagnostic log**: app start, foreground/background, sign in/out, and
-  every warning and error the app or the Matrix SDK logs, in a rotating file
+- **Diagnostic log**: app start, foreground/background, sign in/out, what
+  animated or GPU-heavy media is on screen (counts only, e.g. "Media on
+  screen: 3 GIFs playing, 1 web embed", logged when it settles after a
+  change, so a graphics driver crash can be matched to what was showing),
+  and every warning and error the app or the Matrix SDK logs, in a rotating file
   of up to about 1 MB in the app's support folder (`logs/dampchat.log`). On
   the web the log only lasts until the tab closes. **Detailed logging** adds
   the SDK's debug lines while reproducing a problem; **Keep a diagnostic
