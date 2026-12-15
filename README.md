@@ -400,6 +400,21 @@ All in Settings > Appearance, saved on the device unless noted:
   end day (both included), or type `since:2026-12-01` / `until:2026-12-14`.
   With an end date in the past, encrypted rooms jump straight to that day
   (server `timestamp_to_event`) instead of reading newer history first.
+- **Full-history search** (Android, iOS, Windows, Linux): dampchat saves a
+  copy of every room's message history on the device, decrypted, and
+  searches that, so every message in every room is found at once, not just
+  what the server can see. It reads recent history in all rooms first, then
+  keeps going back to the start of each room, adds new messages, edits and
+  deletions as they arrive, and catches up after a restart. Messages whose
+  keys the device doesn't have (and the key backup doesn't either) stay
+  unsearchable and are retried when keys arrive. Until a room is fully
+  saved, the server's search (unencrypted rooms) and the page-at-a-time
+  search (encrypted rooms) fill in.
+- **Settings › Search** turns full-history saving on or off (off deletes
+  the copy), pauses downloading older messages, shows how many rooms are
+  done, and shows the **storage used** by the saved history and by the
+  app's message cache, with a button to delete the saved history and start
+  over. The web version searches without a saved copy.
 - On wide windows (900 px and up by default) search opens as a **panel right of the
   chat**, in place of the member list. Results stay while you open them one
   after another; the last one opened is highlighted. Escape or the » button
@@ -652,6 +667,8 @@ user decides whether to copy or save it and who to send it to.
 
 ## Not done yet
 
+- Full-history search on web (no SQLite file there), and saving history
+  while the app is closed (it only downloads while dampchat runs).
 - Background push on Windows and web (they only notify while the app is
   running), and push for unsigned (sideloaded) iOS builds.
 - Code signing for the Windows installer (SmartScreen warns on the first

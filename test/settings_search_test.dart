@@ -30,6 +30,7 @@ List<String> top(String query, [int n = 3]) {
       'media': 'Media',
       'calls': 'Voice & video',
       'privacy': 'Privacy',
+      'search': 'Search',
       'encryption': 'Encryption',
       'app-info': 'App info',
       'diagnostics': 'Diagnostics',
@@ -80,6 +81,9 @@ void main() {
       expect(top('bold shortcut').first, 'shortcuts.bold');
       expect(top('hotkey quick switcher').first, 'shortcuts.quickSwitcher');
       expect(top('reset shortcuts').first, 'shortcuts.reset-all');
+      expect(top('storage').first, 'search.storage');
+      expect(top('disk space').first, 'search.storage');
+      expect(top('search index').first, 'search.save-history');
     });
 
     test('font finds the font and the text size', () {
@@ -147,6 +151,7 @@ void main() {
       'media',
       'calls',
       'privacy',
+      'search',
       'encryption',
       'app-info',
       'diagnostics',

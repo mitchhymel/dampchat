@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import 'index/history_index.dart';
+import 'index/history_store.dart';
 import 'search_filters.dart';
 
 /// How many messages to pull from the server per encrypted room on each
@@ -14,6 +16,9 @@ const _localConcurrency = 3;
 
 /// Server results per page.
 const _serverPageSize = 30;
+
+/// Results read from the on-device index per page.
+const _indexPageSize = 100;
 
 /// With a date range in the past, how many server pages (all newer than the
 /// range) to skip through on their own before waiting for "Load more".
@@ -43,7 +48,13 @@ class SearchHit {
 
 /// Searches messages for a [ResolvedSearch].
 ///
-/// The server's index (`POST /search`) only covers rooms without
+/// When this device keeps a copy of the message history ([HistoryIndex],
+/// Settings › Search), that's searched: every room, encrypted or not, as
+/// far back as it has been read. For rooms it hasn't finished reading yet,
+/// the server searches unencrypted ones, and encrypted ones can be searched
+/// the old way below on request ([loadMoreLocal]).
+///
+/// Without it, the server's index (`POST /search`) only covers rooms without
 /// encryption, since the server can't read encrypted messages. So
 /// encrypted rooms are searched here instead: what's stored on this device
 /// first, then older history fetched and decrypted a page at a time.
@@ -53,9 +64,24 @@ class MessageSearch extends ChangeNotifier {
   final Client client;
   final ResolvedSearch search;
 
-  MessageSearch(this.client, this.search) {
+  MessageSearch(this.client, this.search, {HistoryIndex? index})
+    : index = index ?? HistoryIndex.usable {
     _start();
   }
+
+  /// The on-device history copy, if there is one.
+  final HistoryIndex? index;
+
+  /// On-device index state.
+  int _indexOffset = 0;
+  bool _indexLoading = false;
+  bool _indexDone = true;
+  Object? indexError;
+
+  /// Rooms in scope the index hasn't read to the start yet.
+  List<Room> indexIncompleteRooms = const [];
+
+  bool get usesIndex => index != null;
 
   final _hits = <String, SearchHit>{};
   List<SearchHit>? _sorted;
@@ -66,8 +92,13 @@ class MessageSearch extends ChangeNotifier {
 
   bool _disposed = false;
 
-  /// Server search state.
-  bool get usesServer => search.query.keywords.isNotEmpty;
+  /// Server search state: keywords are needed, and with the on-device
+  /// index only rooms it hasn't finished are asked about.
+  bool get usesServer =>
+      search.query.keywords.isNotEmpty && (_serverRooms?.isNotEmpty ?? true);
+
+  /// Rooms to ask the server about, or null for all in scope.
+  Set<String>? _serverRooms;
   String? _serverNextBatch;
   bool _serverLoading = false;
   bool _serverDone = false;
@@ -86,6 +117,13 @@ class MessageSearch extends ChangeNotifier {
 
   bool get serverLoading => _serverLoading;
   bool get canLoadMoreServer => usesServer && !_serverDone && !_serverLoading;
+  bool get canLoadMoreIndex => usesIndex && !_indexDone && !_indexLoading;
+
+  /// Loads the next page of whatever has more: the index, the server.
+  void loadMore() {
+    if (canLoadMoreIndex) _loadIndexPage();
+    if (canLoadMoreServer) loadMoreServer();
+  }
 
   bool get localLoading => _localRunning > 0;
 
@@ -108,17 +146,80 @@ class MessageSearch extends ChangeNotifier {
     return limit;
   }
 
-  bool get loading => _serverLoading || localLoading;
+  bool get loading => _serverLoading || localLoading || _indexLoading;
 
   void _start() {
     final scope = search.roomIds;
     final rooms = searchableRooms(client)
         .where((r) => scope == null || scope.contains(r.id))
         .toList();
+    final index = this.index;
+    if (index != null) {
+      indexIncompleteRooms = rooms
+          .where((r) => !index.roomComplete(r.id))
+          .toList();
+      _serverRooms = indexIncompleteRooms
+          .where((r) => !r.encrypted)
+          .map((r) => r.id)
+          .toSet();
+      localRooms = indexIncompleteRooms.where((r) => r.encrypted).toList();
+      // Not searched yet: "Search further back" starts them from the top.
+      for (final r in localRooms) {
+        _localNext[r.id] = '';
+      }
+      _indexDone = false;
+      _loadIndexPage();
+      if (usesServer) loadMoreServer();
+      return;
+    }
     localRooms = usesServer ? rooms.where((r) => r.encrypted).toList() : rooms;
     if (usesServer) loadMoreServer();
     _searchLocal(localRooms, firstPass: true);
   }
+
+  Future<void> _loadIndexPage() async {
+    final store = index?.store;
+    if (store == null) {
+      _indexDone = true;
+      return;
+    }
+    _indexLoading = true;
+    _notify();
+    try {
+      final scope = search.roomIds;
+      final rows = await store.search(
+        terms: search.query.terms,
+        roomIds: scope,
+        senders: search.senders,
+        since: search.since,
+        before: search.before,
+        limit: _indexPageSize,
+        offset: _indexOffset,
+      );
+      _indexOffset += rows.length;
+      _indexDone = rows.length < _indexPageSize;
+      for (final row in rows) {
+        final room = client.getRoomById(row.roomId);
+        if (room == null || room.membership != Membership.join) continue;
+        if (scope != null && !scope.contains(room.id)) continue;
+        final senders = search.senders;
+        if (senders != null && !senders.contains(row.sender)) continue;
+        _add(SearchHit(_eventOf(row, room), fromServer: false));
+      }
+    } catch (e, s) {
+      Logs().w('Search index lookup failed', e, s);
+      indexError = e;
+      _indexDone = true;
+    } finally {
+      _indexLoading = false;
+      _notify();
+    }
+  }
+
+  /// The event to show: the newest edit if there is one (it points at the
+  /// original, which is what opens), else the message itself.
+  static Event _eventOf(IndexedMessage row, Room room) =>
+      Event.fromJson(row.editJson ?? row.json, room);
 
   /// Fetches the next page of server results. With a date range, keeps
   /// going while pages hold only messages newer than the range, since the
@@ -158,7 +259,7 @@ class MessageSearch extends ChangeNotifier {
           searchTerm: search.query.keywords,
           orderBy: SearchOrder.recent,
           filter: SearchFilter(
-            rooms: scope?.toList(),
+            rooms: (_serverRooms ?? scope)?.toList(),
             senders: search.senders?.toList(),
             limit: _serverPageSize,
           ),
@@ -223,11 +324,13 @@ class MessageSearch extends ChangeNotifier {
 
   Future<void> _searchRoom(Room room, {required bool firstPass}) async {
     try {
-      var next = firstPass ? null : _localNext[room.id];
+      // '' marks a room not searched yet (see [_start]).
+      final fresh = firstPass || _localNext[room.id] == '';
+      var next = fresh ? null : _localNext[room.id];
       final before = search.before;
       // With an end date in the past, start from there instead of reading
       // all the newer history first.
-      if (firstPass && before != null && before.isBefore(DateTime.now())) {
+      if (fresh && before != null && before.isBefore(DateTime.now())) {
         next = await _tokenBefore(room, before);
       }
       for (var page = 0; page < _localSkipPages && !_disposed; page++) {
@@ -303,16 +406,8 @@ class MessageSearch extends ChangeNotifier {
     if (!_accept(e)) return false;
     final terms = search.query.terms;
     if (terms.isEmpty) return true;
-    final text = _searchableText(e).toLowerCase();
+    final text = searchableText(e).toLowerCase();
     return terms.every(text.contains);
-  }
-
-  static String _searchableText(Event e) {
-    final content = e.content;
-    final newContent = content.tryGetMap<String, Object?>('m.new_content');
-    final body = newContent?.tryGet<String>('body') ?? e.body;
-    final fileName = content.tryGet<String>('filename');
-    return fileName == null ? body : '$body $fileName';
   }
 
   void _add(SearchHit hit) {
