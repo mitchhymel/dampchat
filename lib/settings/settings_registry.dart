@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../calls/call_prefs.dart';
 import '../desktop/background_pause.dart';
 import '../desktop/close_to_tray.dart';
+import '../emotes/emote_cache.dart';
 import '../home/layout_prefs.dart';
 import '../media/spotify_account.dart';
 import '../notifications/notification_service.dart';
@@ -983,6 +984,41 @@ final List<SettingEntry> settingEntries = [
       'motion',
       'reduce motion',
     ],
+  ),
+  SettingEntry(
+    id: 'media.emote-prefetch',
+    section: 'media',
+    title: 'Download all custom emoji',
+    group: 'Custom emoji',
+    description: 'Save every custom emoji you can use on this device',
+    keywords: const [
+      'emote',
+      'custom emoji',
+      'download',
+      'offline',
+      'image pack',
+      'sticker',
+    ],
+    available: () => EmoteCache.supported,
+  ),
+  SettingEntry(
+    id: 'media.emote-storage',
+    section: 'media',
+    title: 'Custom emoji storage',
+    group: 'Custom emoji',
+    description: 'Space the saved custom emoji take, and clear them',
+    keywords: const [
+      'emote',
+      'custom emoji',
+      'cache',
+      'storage',
+      'space',
+      'disk',
+      'clear',
+      'delete',
+      'size',
+    ],
+    available: () => EmoteCache.supported,
   ),
   SettingEntry(
     id: 'media.pause-in-background',

@@ -8,6 +8,7 @@ import 'desktop/background_pause.dart';
 import 'desktop/close_to_tray.dart';
 import 'desktop/desktop_prefs_store.dart';
 import 'diagnostics/app_log.dart';
+import 'emotes/emote_cache.dart';
 import 'matrix/client_setup.dart';
 import 'notifications/notification_service.dart';
 import 'search/index/history_index.dart';
@@ -52,8 +53,14 @@ Future<void> _main(List<String> args) async {
   // Avatar thumbnails saved on disk, so icons show on the first frame.
   await AvatarDiskCache.load();
   client.onLoginStateChanged.stream.listen((state) {
-    if (state == LoginState.loggedOut) unawaited(MxcAvatar.forgetAll());
+    if (state == LoginState.loggedOut) {
+      unawaited(MxcAvatar.forgetAll());
+      unawaited(EmoteCache.clear());
+    }
   });
+  // Custom emoji saved on disk, and every usable one downloaded ahead of
+  // time (Settings › Media › Custom emoji).
+  await EmoteCache.start(client);
 
   // The on-device copy of message history that search reads (Settings ›
   // Search). Not on web.

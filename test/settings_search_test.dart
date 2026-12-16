@@ -81,8 +81,16 @@ void main() {
       expect(top('bold shortcut').first, 'shortcuts.bold');
       expect(top('hotkey quick switcher').first, 'shortcuts.quickSwitcher');
       expect(top('reset shortcuts').first, 'shortcuts.reset-all');
-      expect(top('storage').first, 'search.storage');
-      expect(top('disk space').first, 'search.storage');
+      expect(
+        top('storage', 2),
+        containsAll(['search.storage', 'media.emote-storage']),
+      );
+      expect(
+        top('disk space', 2),
+        containsAll(['search.storage', 'media.emote-storage']),
+      );
+      expect(top('emoji cache').first, 'media.emote-storage');
+      expect(top('download emoji').first, 'media.emote-prefetch');
       expect(top('search index').first, 'search.save-history');
     });
 

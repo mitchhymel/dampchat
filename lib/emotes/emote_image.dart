@@ -8,9 +8,10 @@ import 'package:matrix/matrix.dart';
 
 import '../desktop/background_pause.dart';
 import '../diagnostics/media_activity.dart';
+import 'emote_cache.dart';
 
 /// Original files of custom emoji (MSC2545 image pack images, mxc://
-/// reactions), kept in memory.
+/// reactions), kept in memory. Files also stay on disk ([EmoteCache]).
 ///
 /// Emoji are drawn from their original file rather than a server
 /// thumbnail: homeservers (Synapse included) make still thumbnails of
@@ -25,7 +26,7 @@ class EmoteBytes {
   static final _sizes = <String, int>{};
   static var _total = 0;
 
-  /// Downloads [mxc]. Concurrent calls for the same file share one request.
+  /// Loads [mxc]. Concurrent calls for the same file share one request.
   static Future<Uint8List> load(Client client, Uri mxc) {
     final key = mxc.toString();
     final hit = _entries.remove(key);
@@ -34,14 +35,8 @@ class EmoteBytes {
       _entries[key] = hit;
       return hit;
     }
-    final future = () async {
-      final media = mxc.pathSegments.firstOrNull;
-      if (!mxc.isScheme('mxc') || media == null) {
-        throw ArgumentError('Not an mxc:// URI: $mxc');
-      }
-      final res = await client.getContent(mxc.host, media);
-      return res.data;
-    }();
+    // From disk when saved there, else downloaded (with retries) and saved.
+    final future = EmoteCache.fetch(client, mxc);
     _entries[key] = future;
     future.then(
       (bytes) {

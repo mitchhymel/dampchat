@@ -1,3 +1,4 @@
+import 'package:dampchat/emotes/emote_cache.dart';
 import 'package:dampchat/messages/emoji_picker.dart';
 import 'package:dampchat/messages/recent_emoji.dart';
 import 'package:dampchat/settings/emoji_picker_prefs.dart';
@@ -40,6 +41,9 @@ _FakeClient _client() {
 }
 
 void main() {
+  // The fake homeserver has no emoji files: fail at once, no retry timers.
+  setUp(() => EmoteCache.retryDelays = const []);
+
   test('recently used mixes custom and Unicode, latest order first', () {
     expect(recentlyUsedEmoji(_client()), [
       'mxc://example.org/cat',

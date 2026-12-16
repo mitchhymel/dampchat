@@ -1,3 +1,4 @@
+import 'package:dampchat/emotes/emote_cache.dart';
 import 'package:dampchat/messages/emoji_picker.dart';
 import 'package:dampchat/settings/emoji_picker_prefs.dart';
 import 'package:dampchat/messages/recent_emoji.dart';
@@ -16,6 +17,9 @@ PickerItem _emote(String code) => PickerItem(
 );
 
 void main() {
+  // The fake homeserver has no emoji files: fail at once, no retry timers.
+  setUp(() => EmoteCache.retryDelays = const []);
+
   final items = [_emote('Zebra'), _emote('apple'), _emote('mango')];
   List<String> codes(List<PickerItem> l) => [for (final i in l) i.shortcode!];
 

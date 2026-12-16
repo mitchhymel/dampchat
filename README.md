@@ -283,6 +283,13 @@ rooms.
   an emoji; Unicode ones are sent as the emoji character. Double-tap a message to react with your chosen
   reaction (see Message gestures). Emoji uploaded as GIFs play on repeat in messages, reaction chips
   and the picker (Settings > Media > Play animated emoji turns that off).
+- **Custom emoji saved on the device** (Android, iOS, Windows, Linux):
+  every custom emoji from your own pack and from the rooms and spaces you
+  are in is downloaded ahead of time and kept on disk, so it shows straight
+  away after a restart and offline. Failed downloads are retried, and an
+  emoji that still can't load shows its `:shortcode:`, never its mxc://
+  address. Settings > Media > Custom emoji shows how much space they take
+  (capped at 512 MB), with Clear and a "Download all custom emoji" switch.
 - **Emoji suggestions without a colon**: pause on a word of 3+ letters
   that starts an emoji name ("pizz", "thumb", a custom emoji's name) and the
   same suggestion row shows; tap one or press Tab. Enter still sends and the
