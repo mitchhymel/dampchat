@@ -25,7 +25,8 @@ Future<Client> createMatrixClient() async {
   await vod.init();
   final offlineDevice = await OfflineDevicePrefs.enabled();
 
-  return Client(
+  final httpClient = ProgressHttpClient();
+  final client = Client(
     _clientName,
     database: await MatrixSdkDatabase.init(
       _clientName,
@@ -45,8 +46,16 @@ Future<Client> createMatrixClient() async {
     nativeImplementations: kIsWeb
         ? NativeImplementations.dummy
         : NativeImplementationsIsolate(compute, vodozemacInit: vod.init),
-    // Reports how far attachment uploads have got, for the progress bar.
-    httpClient: ProgressHttpClient(),
+    // Reports how far attachment uploads have got, for the progress bar,
+    // and renews the access token before it's sent expired.
+    httpClient: httpClient,
+    // How long a message keeps trying to send while the server can't be
+    // reached (default 1 minute). Messages go one at a time per room, so
+    // when the first one gave up after a minute (phone in a lift, app in
+    // the background) the ones written after it went first and it was left
+    // "Not sent". Five minutes covers most drops and keeps them in order;
+    // longer ones are sent again by AutoResend.
+    sendTimelineEventTimeout: const Duration(minutes: 5),
     // An offline (dehydrated) device collects keys for messages sent while
     // no session is signed in (Settings › Encryption).
     enableDehydratedDevices: offlineDevice,
@@ -68,6 +77,9 @@ Future<Client> createMatrixClient() async {
     // "Sam reacted 👍 to "see you there"" (lib/home/reaction_preview.dart).
     roomPreviewLastEvents: {EventTypes.Reaction},
   );
+  // Renews an expiring access token before a request goes out with it.
+  httpClient.client = client;
+  return client;
 }
 
 Future<sqflite.Database> _openDatabase() =>

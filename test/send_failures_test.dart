@@ -33,15 +33,12 @@ void main() {
     expect(f.reason, contains("aren't allowed"));
   });
 
-  test('network errors ask to check the connection', () {
-    expect(
-      describeSendError(http.ClientException('down')).reason,
-      contains('connection'),
-    );
-    expect(
-      describeSendError(TimeoutException('slow')).reason,
-      contains('connection'),
-    );
+  test('network errors say it will be sent again', () {
+    for (final e in [http.ClientException('down'), TimeoutException('slow')]) {
+      final f = describeSendError(e);
+      expect(f.reason, contains("Couldn't reach the server"));
+      expect(f.transient, isTrue);
+    }
   });
 
   test('upload 5xx is a server problem', () {

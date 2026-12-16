@@ -194,7 +194,10 @@ rooms.
   not allowed to post, ...) with **Retry** and **Delete**; long-press,
   right-click or tap its red icon for the same plus Copy text and, for a
   file with a caption, Send just the text. Failed attachments are kept on
-  the device (not on web) so Retry works after a restart. Files over the
+  the device (not on web) so Retry works after a restart. Messages cut off
+  by a dropped connection, an expired session or the app closing are sent
+  again on their own once the server can be reached (or the app starts
+  again). Files over the
   server's upload limit are flagged above the composer and Send waits until
   they're removed.
 - **Room media**: "View media" in a room's ⋮ menu lists every photo,

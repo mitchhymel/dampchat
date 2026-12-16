@@ -142,8 +142,51 @@ class ProgressHttpClient extends http.BaseClient {
 
   ProgressHttpClient([http.Client? inner]) : _inner = inner ?? http.Client();
 
+  /// The client this sends for, to renew its access token before a
+  /// request goes out with an expired one. Set once the client is built.
+  Client? client;
+
+  /// Renew the token when it has less than this left.
+  static const tokenMargin = Duration(seconds: 30);
+
   @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) {
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    await _ensureFreshToken(request);
+    return _send0(request);
+  }
+
+  /// Access tokens from a login with a refresh token last 5 minutes on
+  /// Synapse (and with Matrix Authentication Service). The SDK renews them
+  /// only from its sync loop, which doesn't run while the app is in the
+  /// background or the computer sleeps. Messages sent just after coming
+  /// back went out with the expired token before the sync renewed it, and
+  /// the server refused them: the first messages failed while later ones
+  /// went. Renew it first, and send with the new one.
+  Future<void> _ensureFreshToken(http.BaseRequest request) async {
+    final client = this.client;
+    if (client == null) return;
+    final auth = request.headers['authorization'];
+    if (auth == null || !auth.startsWith('Bearer ')) return;
+    if (request.url.path.endsWith('/refresh')) return;
+    final expiresAt = client.accessTokenExpiresAt;
+    if (expiresAt == null ||
+        expiresAt.difference(DateTime.now()) > tokenMargin) {
+      return;
+    }
+    try {
+      await client.ensureNotSoftLoggedOut(tokenMargin);
+    } catch (e) {
+      // The request goes as it is; the server says what's wrong.
+      Logs().w('Could not renew the access token before a request', e);
+      return;
+    }
+    final token = client.accessToken;
+    if (token != null && auth != 'Bearer $token') {
+      request.headers['authorization'] = 'Bearer $token';
+    }
+  }
+
+  Future<http.StreamedResponse> _send0(http.BaseRequest request) {
     final segments = request.url.pathSegments;
     if (request.method == 'PUT' &&
         segments.length > 3 &&
