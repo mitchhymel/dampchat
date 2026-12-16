@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
+// ignore: implementation_imports
+import 'package:matrix/matrix_api_lite/generated/fixed_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -110,6 +112,38 @@ void main() {
     });
   });
 
+  test('fetch finishes, saves to disk and reads back from it', () async {
+    final dir = await Directory.systemTemp.createTemp('emote_fetch_test');
+    addTearDown(() => dir.delete(recursive: true));
+    await EmoteCache.disk.loadFrom(dir);
+    final client = _FakeClient();
+    final mxc = Uri.parse('mxc://example.org/cat');
+    final bytes = await EmoteCache.fetch(
+      client,
+      mxc,
+    ).timeout(const Duration(seconds: 5));
+    expect(bytes, [1, 2, 3]);
+    expect(client.downloads, 1);
+    // Two at once share one request, and both finish.
+    final both = await Future.wait([
+      EmoteCache.fetch(client, Uri.parse('mxc://example.org/dog')),
+      EmoteCache.fetch(client, Uri.parse('mxc://example.org/dog')),
+    ]).timeout(const Duration(seconds: 5));
+    expect(both, hasLength(2));
+    expect(client.downloads, 2);
+    // Let the unawaited disk write land, then it comes from disk.
+    for (var i = 0; i < 50 && !EmoteCache.disk.has('$mxc'); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(EmoteCache.disk.has('$mxc'), isTrue);
+    final again = await EmoteCache.fetch(
+      client,
+      mxc,
+    ).timeout(const Duration(seconds: 5));
+    expect(again, [1, 2, 3]);
+    expect(client.downloads, 2);
+  });
+
   testWidgets('Settings shows size, progress, and the toggle', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final dir = Directory.systemTemp.createTempSync('emote_settings_test');
@@ -136,4 +170,20 @@ void main() {
     await tester.pump();
     expect(find.textContaining('Downloading'), findsNothing);
   });
+}
+
+class _FakeClient extends Fake implements Client {
+  var downloads = 0;
+
+  @override
+  Future<FileResponse> getContent(
+    String serverName,
+    String mediaId, {
+    bool? allowRemote,
+    int? timeoutMs,
+    bool? allowRedirect,
+  }) async {
+    downloads++;
+    return FileResponse(data: Uint8List.fromList([1, 2, 3]));
+  }
 }

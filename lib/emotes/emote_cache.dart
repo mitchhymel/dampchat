@@ -62,10 +62,11 @@ class EmoteCache {
   /// (then saved). Throws when every attempt failed.
   static Future<Uint8List> fetch(Client client, Uri mxc) {
     final key = mxc.toString();
-    return _inFlight[key] ??= _fetch(
-      client,
-      mxc,
-    ).whenComplete(() => _inFlight.remove(key));
+    // The callback must not return the removed future: whenComplete would
+    // then wait for it, which is itself, and never finish.
+    return _inFlight[key] ??= _fetch(client, mxc).whenComplete(() {
+      _inFlight.remove(key);
+    });
   }
 
   static Future<Uint8List> _fetch(Client client, Uri mxc) async {
