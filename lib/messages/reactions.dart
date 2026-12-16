@@ -226,6 +226,12 @@ class _ReactionChip extends StatelessWidget {
     return '$shown reacted with $label';
   }
 
+  /// What a custom emoji chip shows if its picture can't load.
+  String _customAlt() {
+    final code = group.events.map(reactionShortcode).nonNulls.firstOrNull;
+    return code != null ? ':$code:' : '';
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = DampColors.of(context);
@@ -256,7 +262,7 @@ class _ReactionChip extends StatelessWidget {
                       client: client,
                       mxc: Uri.parse(key),
                       height: height,
-                      alt: key,
+                      alt: _customAlt(),
                     ),
                   )
                 else

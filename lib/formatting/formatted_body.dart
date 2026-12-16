@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:html/dom.dart' as dom;
@@ -836,25 +838,67 @@ class InlineMxcImage extends StatefulWidget {
 }
 
 class _InlineMxcImageState extends State<InlineMxcImage> {
+  /// Waits before trying a failed emoji again (each after the download
+  /// itself already retried). After the last, it stays as its alt text
+  /// until it's built afresh.
+  static const _retryAfter = [
+    Duration(seconds: 10),
+    Duration(seconds: 30),
+    Duration(minutes: 2),
+  ];
+
   late Future<Uint8List> _bytes;
+  Timer? _retry;
+  int _failures = 0;
 
   @override
   void initState() {
     super.initState();
-    _bytes = EmoteBytes.load(widget.client, widget.mxc);
+    _load();
+  }
+
+  void _load() {
+    final future = _bytes = EmoteBytes.load(widget.client, widget.mxc);
+    future.then<void>(
+      (_) {},
+      onError: (Object _) {
+        if (!mounted || !identical(future, _bytes)) return;
+        if (_failures >= _retryAfter.length) return;
+        _retry?.cancel();
+        _retry = Timer(_retryAfter[_failures++], () {
+          if (mounted) setState(_load);
+        });
+      },
+    );
   }
 
   @override
   void didUpdateWidget(InlineMxcImage old) {
     super.didUpdateWidget(old);
     if (old.mxc != widget.mxc) {
-      _bytes = EmoteBytes.load(widget.client, widget.mxc);
+      _retry?.cancel();
+      _failures = 0;
+      _load();
     }
   }
 
   @override
+  void dispose() {
+    _retry?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    Widget fallback(BuildContext _) => Text(widget.alt);
+    // Never show the raw mxc:// address in place of a picture.
+    final alt = widget.alt.startsWith('mxc://') ? '' : widget.alt;
+    Widget fallback(BuildContext _) => alt.isEmpty
+        ? Icon(
+            Icons.broken_image_outlined,
+            size: widget.height,
+            color: Theme.of(context).disabledColor,
+          )
+        : Text(alt);
     return FutureBuilder<Uint8List>(
       future: _bytes,
       builder: (context, snap) {
