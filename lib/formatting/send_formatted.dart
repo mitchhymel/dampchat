@@ -5,6 +5,7 @@ import '../emotes/image_packs.dart';
 import '../emotes/shortcodes.dart';
 import '../messages/send_failures.dart';
 import 'markdown_to_html.dart';
+import '../messages/guarded_content.dart';
 
 /// Where a new message goes: in reply to a message, into a thread, or both.
 class MessageTarget {
@@ -62,11 +63,13 @@ Future<String?> sendMarkdownMessage(
   final txid = room.client.generateUniqueTransactionId();
   try {
     final id = await _sendMarkdown(room, text, target, txid);
-    if (id == null) SendFailures.failed(txid, null, client: room.client);
+    if (id == null) {
+      SendFailures.failed(txid, null, client: room.client, roomId: room.id);
+    }
     return id;
   } catch (e, s) {
     Logs().w('Sending a message failed', e, s);
-    SendFailures.failed(txid, e, client: room.client);
+    SendFailures.failed(txid, e, client: room.client, roomId: room.id);
     return null;
   }
 }
@@ -91,7 +94,10 @@ Future<String?> _sendMarkdown(
 
   final content = formattedContent(room, text, replyTo: target.replyTo);
   final relatesTo = target.relatesTo;
-  return room.sendEvent({...content, 'm.relates_to': ?relatesTo}, txid: txid);
+  return room.sendEvent(
+    GuardedContent({...content, 'm.relates_to': ?relatesTo}),
+    txid: txid,
+  );
 }
 
 /// The content of a text message from Markdown [text]: the typed text as

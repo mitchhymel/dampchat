@@ -14,6 +14,7 @@ import '../settings/media_settings.dart';
 import '../theme/dampchat_theme.dart';
 import 'gif_search.dart';
 import '../widgets/hover_ink.dart';
+import '../messages/guarded_content.dart';
 
 /// What the user picked, the search that found it, and the service it came
 /// from (for the provider's share/sent trigger).
@@ -798,16 +799,18 @@ Future<void> sendGifLink(
   final messenger = ScaffoldMessenger.of(context);
   final relatesTo = target.relatesTo;
   try {
-    await room.sendEvent({
-      'msgtype': MessageTypes.Text,
-      'body': picked.gif.gif.url.toString(),
-      if (target.replyTo case final reply?
-          when reply.senderId != room.client.userID)
-        'm.mentions': {
-          'user_ids': [reply.senderId],
-        },
-      'm.relates_to': ?relatesTo,
-    });
+    await room.sendEvent(
+      GuardedContent({
+        'msgtype': MessageTypes.Text,
+        'body': picked.gif.gif.url.toString(),
+        if (target.replyTo case final reply?
+            when reply.senderId != room.client.userID)
+          'm.mentions': {
+            'user_ids': [reply.senderId],
+          },
+        'm.relates_to': ?relatesTo,
+      }),
+    );
     unawaited(
       (picked.provider ?? KlipyClient()).registerShare(
         picked.gif,

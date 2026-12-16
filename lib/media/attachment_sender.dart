@@ -164,6 +164,11 @@ Future<void> sendAttachmentBytes(
   SendFailures.keepFile(id, bytes);
   onShown?.call();
   final String? eventId;
+  // The SDK only counts the message as being sent once the upload is
+  // done. Until then, any copy of the placeholder built from the database
+  // over a minute old (reopening the room, the room list) is marked as
+  // failed, so a long upload showed "Not sent" while still going up.
+  room.sendingQueueEventsByTxId.add(id);
   try {
     eventId = await UploadProgress.track(
       id,
@@ -174,8 +179,10 @@ Future<void> sendAttachmentBytes(
       await _takeOut(room, id);
       throw const UploadCancelled();
     }
-    SendFailures.failed(id, e, client: room.client);
+    SendFailures.failed(id, e, client: room.client, roomId: room.id);
     rethrow;
+  } finally {
+    room.sendingQueueEventsByTxId.remove(id);
   }
   if (UploadProgress.takeCancelled(id) && eventId == null) {
     await _takeOut(room, id);
@@ -184,7 +191,7 @@ Future<void> sendAttachmentBytes(
   if (eventId == null) {
     // Uploaded, but the message itself wasn't accepted; the SDK doesn't
     // say why.
-    SendFailures.failed(id, null, client: room.client);
+    SendFailures.failed(id, null, client: room.client, roomId: room.id);
     throw Exception('The message was not sent');
   }
   SendFailures.sent(id);

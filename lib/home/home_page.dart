@@ -10,6 +10,7 @@ import '../calls/call_dock.dart';
 import '../calls/room_call.dart';
 import '../encryption/encryption_banner.dart';
 import '../encryption/encryption_page.dart';
+import '../messages/auto_resend.dart';
 import '../inbox/inbox.dart';
 import '../inbox/inbox_page.dart';
 import '../inbox/saved_messages.dart';
@@ -117,6 +118,8 @@ class _HomePageState extends State<HomePage> {
     LayoutPrefs.panelsMinWidth.addListener(_onLayoutChanged);
     // Starts collecting mentions and replies for the inbox badge.
     Inbox.of(client);
+    // Sends messages that were cut off (app closed, connection lost).
+    AutoResend.of(client);
     FocusManager.instance.addEarlyKeyEventHandler(_onKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final pending = _notifications.takePendingOpen();

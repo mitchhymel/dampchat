@@ -7,6 +7,7 @@ import '../theme/dampchat_theme.dart';
 import '../widgets/hover_ink.dart';
 import 'message_text.dart';
 import 'send_failures.dart';
+import 'guarded_content.dart';
 
 /// Under a message that failed to send: why, with Retry and Delete.
 class SendFailureBar extends StatefulWidget {
@@ -240,9 +241,11 @@ Future<void> _sendCaptionOnly(BuildContext context, Event event) async {
   await deleteFailedMessage(context, event);
   final txid = room.client.generateUniqueTransactionId();
   try {
-    final id = await room.sendEvent(text, txid: txid);
-    if (id == null) SendFailures.failed(txid, null, client: room.client);
+    final id = await room.sendEvent(GuardedContent(text), txid: txid);
+    if (id == null) {
+      SendFailures.failed(txid, null, client: room.client, roomId: room.id);
+    }
   } catch (e) {
-    SendFailures.failed(txid, e, client: room.client);
+    SendFailures.failed(txid, e, client: room.client, roomId: room.id);
   }
 }

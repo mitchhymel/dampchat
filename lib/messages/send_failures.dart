@@ -8,6 +8,7 @@ import '../media/attachment_sender.dart';
 import '../media/media_info.dart';
 import '../media/platform/unsent_files.dart';
 import '../media/upload_progress.dart';
+import 'guarded_content.dart';
 
 /// Why a message wasn't sent, in words a person can act on.
 @immutable
@@ -19,7 +20,16 @@ class SendFailure {
   /// can't post here) or can't be done (the file is gone).
   final bool canRetry;
 
-  const SendFailure(this.reason, {this.canRetry = true});
+  /// The connection dropped, the app was suspended or the server was busy
+  /// or rate limiting: sending again later should work without the user
+  /// doing anything, so [AutoResend] does.
+  final bool transient;
+
+  const SendFailure(
+    this.reason, {
+    this.canRetry = true,
+    this.transient = false,
+  });
 }
 
 /// Messages that failed to send: why, and what's needed to send them
@@ -29,6 +39,22 @@ class SendFailures {
   SendFailures._();
 
   static final _reasons = <String, SendFailure>{};
+
+  /// Room ids of failed sends that were [SendFailure.transient], by
+  /// transaction id, in the order they failed. [AutoResend] sends them
+  /// again once the server can be reached.
+  static final _transient = <String, String>{};
+
+  /// Ticks when a send fails for a transient reason.
+  static final transientFailures = ValueNotifier<int>(0);
+
+  /// The failed transient sends, oldest first, as (txid, room id), and
+  /// forgets them.
+  static List<(String, String)> takeTransient() {
+    final list = [for (final e in _transient.entries) (e.key, e.value)];
+    _transient.clear();
+    return list;
+  }
 
   /// Attachment bytes for retries, while the app runs. Failed ones are also
   /// saved to disk on native platforms so Retry works after a restart.
@@ -49,6 +75,7 @@ class SendFailures {
   /// The attachment was sent: nothing to keep.
   static void sent(String txid) {
     _files.remove(txid);
+    _transient.remove(txid);
     UploadProgress.forget(txid);
     if (_reasons.remove(txid) != null) _changed();
     unawaited(deleteUnsentFile(txid).catchError((_) {}));
@@ -56,16 +83,28 @@ class SendFailures {
 
   /// Records why [txid] failed. Attachments kept with [keepFile] are saved
   /// to disk too, so they can be retried later.
-  static void failed(String txid, Object? error, {Client? client}) {
+  static void failed(
+    String txid,
+    Object? error, {
+    Client? client,
+    String? roomId,
+  }) {
     // When the SDK gave up without saying why, use what the server said.
     final refused = UploadProgress.sendErrorOf(txid);
-    _reasons[txid] = describeSendError(
+    final failure = _reasons[txid] = describeSendError(
       error ?? (refused is MatrixException ? refused : null),
       uploadStatus:
           UploadProgress.lastStatusOf(txid) ??
           (refused is int ? refused : null),
       client: client,
     );
+    if (failure.transient && roomId != null) {
+      _transient.remove(txid);
+      _transient[txid] = roomId;
+      transientFailures.value++;
+    } else {
+      _transient.remove(txid);
+    }
     final bytes = _files[txid];
     if (bytes != null && _reasons[txid]!.canRetry) {
       unawaited(
@@ -148,11 +187,23 @@ class SendFailures {
       }
     }
 
+    if (isEmptiedMessage(event.type, event.content)) {
+      // Sending it would post an empty message.
+      const lost = SendFailure(
+        'What this message said was lost before it was sent. Delete it and '
+        'write it again.',
+        canRetry: false,
+      );
+      _reasons[txid] = lost;
+      _transient.remove(txid);
+      _changed();
+      return lost;
+    }
     try {
       // Not Event.sendAgain: for files it looks for a copy in the SDK's
       // file cache, which this app doesn't keep, and drops the message.
       final id = await room.sendEvent(
-        Map<String, dynamic>.of(event.content),
+        GuardedContent(Map<String, dynamic>.of(event.content)),
         type: event.type,
         txid: txid,
       );
@@ -160,9 +211,9 @@ class SendFailures {
         sent(txid);
         return null;
       }
-      failed(txid, null, client: room.client);
+      failed(txid, null, client: room.client, roomId: room.id);
     } catch (e) {
-      failed(txid, e, client: room.client);
+      failed(txid, e, client: room.client, roomId: room.id);
     }
     return _reasons[txid];
   }
@@ -171,6 +222,7 @@ class SendFailures {
   static Future<void> delete(Event event) async {
     final txid = txidOf(event);
     _files.remove(txid);
+    _transient.remove(txid);
     UploadProgress.forget(txid);
     if (_reasons.remove(txid) != null) _changed();
     await deleteUnsentFile(txid).catchError((_) {});
@@ -217,8 +269,19 @@ SendFailure describeSendError(
         );
       case MatrixError.M_LIMIT_EXCEEDED:
         return const SendFailure(
-          'The server says you are sending too fast. Wait a moment and '
-          'retry.',
+          'The server says you are sending too fast. It will be sent again '
+          'in a moment.',
+          transient: true,
+        );
+      case MatrixError.M_UNKNOWN_TOKEN
+          when error.raw['soft_logout'] == true ||
+              client?.accessTokenExpiresAt != null:
+        // The access token expired (they last 5 minutes when the server
+        // gives refresh tokens); the sync renews it.
+        return const SendFailure(
+          'The session was being renewed. It will be sent again in a '
+          'moment.',
+          transient: true,
         );
       case MatrixError.M_UNKNOWN_TOKEN:
         return const SendFailure(
@@ -231,6 +294,7 @@ SendFailure describeSendError(
   if (uploadStatus != null && uploadStatus >= 500) {
     return SendFailure(
       'The server had a problem (HTTP $uploadStatus). Try again later.',
+      transient: true,
     );
   }
   if (uploadStatus != null && uploadStatus >= 400) {
@@ -238,7 +302,9 @@ SendFailure describeSendError(
   }
   if (error is TimeoutException || _isNetworkError(error)) {
     return const SendFailure(
-      "Couldn't reach the server. Check your connection and retry.",
+      "Couldn't reach the server. It will be sent again once it can be "
+      'reached.',
+      transient: true,
     );
   }
   if (error != null) {
@@ -252,11 +318,17 @@ SendFailure describeSendError(
   }
   if (client?.onSyncStatus.value?.status == SyncStatus.error) {
     return const SendFailure(
-      "Couldn't reach the server. Check your connection and retry.",
+      "Couldn't reach the server. It will be sent again once it can be "
+      'reached.',
+      transient: true,
     );
   }
+  // The SDK gave up without a word from the server: it couldn't be
+  // reached in time (the app was in the background, say).
   return const SendFailure(
-    "The server didn't accept it, or couldn't be reached in time.",
+    "The server didn't answer in time. It will be sent again once it can "
+    'be reached.',
+    transient: true,
   );
 }
 
