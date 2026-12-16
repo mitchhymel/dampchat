@@ -15,7 +15,9 @@ const _youtubeRed = Color(0xFFFF0033);
 /// and channel. Tapping play swaps the thumbnail for YouTube's player right
 /// in the card; the expand button plays it filling the window. Where the
 /// app can't host the player (Linux, Windows without WebView2), play opens
-/// the video in the browser.
+/// the video in the browser. When YouTube refuses to play a video outside
+/// YouTube (age-restricted ones, always), the card says so and offers to
+/// open it in the YouTube app or browser, where the user is signed in.
 class YoutubeCard extends StatefulWidget {
   final YoutubeLink link;
 
@@ -33,6 +35,9 @@ class _YoutubeCardState extends State<YoutubeCard> {
   YoutubeInlineSupport? _support;
 
   bool _playing = false;
+
+  /// Set when YouTube refused to play the video here.
+  YoutubeRefusal? _refusal;
 
   /// Where to start next time: the link's own time, then wherever the
   /// video was when it last stopped.
@@ -54,6 +59,7 @@ class _YoutubeCardState extends State<YoutubeCard> {
     if (old.link != widget.link) {
       _stop();
       _resumeAt = widget.link.start;
+      _refusal = null;
       _load();
     }
   }
@@ -82,6 +88,16 @@ class _YoutubeCardState extends State<YoutubeCard> {
     setState(() {
       _playing = true;
       _playerGeneration++;
+    });
+  }
+
+  void _refused(int code) {
+    if (identical(_active, this)) _active = null;
+    if (!mounted) return;
+    setState(() {
+      _playing = false;
+      _handle = null;
+      _refusal = YoutubeRefusal.fromCode(code);
     });
   }
 
@@ -115,6 +131,10 @@ class _YoutubeCardState extends State<YoutubeCard> {
       ),
     );
     if (!mounted) return;
+    if (result?.refusal case final refusal?) {
+      setState(() => _refusal = refusal);
+      return;
+    }
     _resumeAt = result?.position ?? at;
     if (result?.playing ?? false) {
       _play();
@@ -128,7 +148,8 @@ class _YoutubeCardState extends State<YoutubeCard> {
     final c = DampColors.of(context);
     final link = widget.link;
     final aspect = link.isShort ? 9 / 16 : 16 / 9;
-    final canExpand = _support == YoutubeInlineSupport.webview;
+    final canExpand =
+        _support == YoutubeInlineSupport.webview && _refusal == null;
 
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 2),
@@ -173,6 +194,14 @@ class _YoutubeCardState extends State<YoutubeCard> {
                               link: link,
                               start: _resumeAt,
                               onCreated: (h) => _handle = h,
+                              onError: _refused,
+                            )
+                          : _refusal != null
+                          ? RefusedVideo(
+                              refusal: _refusal!,
+                              thumbnail: info?.thumbnail ?? link.thumbnailUri,
+                              url: link.url,
+                              compact: link.isShort,
                             )
                           : _Thumbnail(
                               uri: info?.thumbnail ?? link.thumbnailUri,
@@ -377,11 +406,102 @@ String formatYoutubeTime(Duration d) {
   return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$sec' : '$m:$sec';
 }
 
+/// Where a video YouTube refused to play would be: its thumbnail, dimmed,
+/// with why and a button that opens it on YouTube (the app or browser,
+/// where the user can sign in and confirm their age).
+class RefusedVideo extends StatelessWidget {
+  final YoutubeRefusal refusal;
+  final Uri thumbnail;
+  final String url;
+
+  /// Narrow player (Shorts): smaller text.
+  final bool compact;
+
+  const RefusedVideo({
+    required this.refusal,
+    required this.thumbnail,
+    required this.url,
+    this.compact = false,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final showButton = refusal != YoutubeRefusal.unavailable;
+    return Semantics(
+      container: true,
+      label: refusal.message,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ColoredBox(
+            color: Colors.black,
+            child: Opacity(
+              opacity: 0.25,
+              child: Image.network(
+                thumbnail.toString(),
+                fit: BoxFit.cover,
+                webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+          Center(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.all(compact ? 10 : 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    refusal == YoutubeRefusal.onlyOnYoutube
+                        ? Icons.no_adult_content_rounded
+                        : Icons.error_outline_rounded,
+                    color: Colors.white70,
+                    size: compact ? 24 : 30,
+                  ),
+                  const SizedBox(height: 6),
+                  ExcludeSemantics(
+                    child: Text(
+                      refusal.message,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: compact ? 12 : 13,
+                        height: 1.3,
+                      ),
+                    ),
+                  ),
+                  if (showButton) ...[
+                    const SizedBox(height: 10),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _youtubeRed,
+                        foregroundColor: Colors.white,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: () => openLink(context, url),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                      label: const Text('Watch on YouTube'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _FullWindowResult {
   final Duration? position;
   final bool playing;
 
-  const _FullWindowResult(this.position, this.playing);
+  /// Set when YouTube refused to play the video.
+  final YoutubeRefusal? refusal;
+
+  const _FullWindowResult(this.position, this.playing, {this.refusal});
 }
 
 /// A YouTube video filling the app window, from [start]. Closing it hands
@@ -403,6 +523,7 @@ class YoutubeFullWindowPage extends StatefulWidget {
 class _YoutubeFullWindowPageState extends State<YoutubeFullWindowPage> {
   YoutubePlayerHandle? _handle;
   bool _closing = false;
+  YoutubeRefusal? _refusal;
 
   static bool get _mobile =>
       !kIsWeb &&
@@ -429,7 +550,9 @@ class _YoutubeFullWindowPageState extends State<YoutubeFullWindowPage> {
     if (_closing) return;
     _closing = true;
     final h = _handle;
-    final result = h == null
+    final result = _refusal != null
+        ? _FullWindowResult(null, false, refusal: _refusal)
+        : h == null
         ? null
         : _FullWindowResult(await h.position(), await h.isPlaying());
     if (mounted) Navigator.of(context).pop(result);
@@ -456,11 +579,24 @@ class _YoutubeFullWindowPageState extends State<YoutubeFullWindowPage> {
                   child: Center(
                     child: AspectRatio(
                       aspectRatio: aspect,
-                      child: YoutubeView(
-                        link: widget.link,
-                        start: widget.start,
-                        onCreated: (h) => _handle = h,
-                      ),
+                      child: _refusal != null
+                          ? RefusedVideo(
+                              refusal: _refusal!,
+                              thumbnail: widget.link.thumbnailUri,
+                              url: widget.link.url,
+                            )
+                          : YoutubeView(
+                              link: widget.link,
+                              start: widget.start,
+                              onCreated: (h) => _handle = h,
+                              onError: (code) {
+                                if (!mounted) return;
+                                setState(() {
+                                  _handle = null;
+                                  _refusal = YoutubeRefusal.fromCode(code);
+                                });
+                              },
+                            ),
                     ),
                   ),
                 ),

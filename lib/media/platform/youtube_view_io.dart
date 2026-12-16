@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -42,11 +43,16 @@ class YoutubeView extends StatelessWidget {
   final bool autoplay;
   final ValueChanged<YoutubePlayerHandle>? onCreated;
 
+  /// YouTube refused to play the video here, with its error code (see
+  /// [YoutubeRefusal]).
+  final ValueChanged<int>? onError;
+
   const YoutubeView({
     required this.link,
     this.start = Duration.zero,
     this.autoplay = true,
     this.onCreated,
+    this.onError,
     super.key,
   });
 
@@ -55,8 +61,22 @@ class YoutubeView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Platform.isWindows
-      ? _WindowsPlayer(src: _src, onCreated: onCreated)
-      : _SystemWebViewPlayer(src: _src, onCreated: onCreated);
+      ? _WindowsPlayer(src: _src, onCreated: onCreated, onError: onError)
+      : _SystemWebViewPlayer(src: _src, onCreated: onCreated, onError: onError);
+}
+
+/// The code in a `{"ytError": code}` message from the player page.
+int? _errorCode(Object? message) {
+  Object? m = message;
+  if (m is String) {
+    try {
+      m = jsonDecode(m);
+    } catch (_) {
+      return null;
+    }
+  }
+  if (m is Map && m['ytError'] is num) return (m['ytError'] as num).toInt();
+  return null;
 }
 
 double? _seconds(Object? result) => switch (result) {
@@ -77,8 +97,9 @@ void _openOutside(String url) {
 class _SystemWebViewPlayer extends StatefulWidget {
   final Uri src;
   final ValueChanged<YoutubePlayerHandle>? onCreated;
+  final ValueChanged<int>? onError;
 
-  const _SystemWebViewPlayer({required this.src, this.onCreated});
+  const _SystemWebViewPlayer({required this.src, this.onCreated, this.onError});
 
   @override
   State<_SystemWebViewPlayer> createState() => _SystemWebViewPlayerState();
@@ -103,6 +124,13 @@ class _SystemWebViewPlayerState extends State<_SystemWebViewPlayer>
     _ctl = wf.WebViewController.fromPlatformCreationParams(params)
       ..setJavaScriptMode(wf.JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.black)
+      ..addJavaScriptChannel(
+        'DcYoutube',
+        onMessageReceived: (m) {
+          final code = _errorCode(m.message);
+          if (code != null && mounted) widget.onError?.call(code);
+        },
+      )
       ..setNavigationDelegate(
         wf.NavigationDelegate(
           onNavigationRequest: (r) {
@@ -173,8 +201,9 @@ Future<String> _setUpWindows() => _windowsSetup ??= () async {
 class _WindowsPlayer extends StatefulWidget {
   final Uri src;
   final ValueChanged<YoutubePlayerHandle>? onCreated;
+  final ValueChanged<int>? onError;
 
-  const _WindowsPlayer({required this.src, this.onCreated});
+  const _WindowsPlayer({required this.src, this.onCreated, this.onError});
 
   @override
   State<_WindowsPlayer> createState() => _WindowsPlayerState();
@@ -184,6 +213,7 @@ class _WindowsPlayerState extends State<_WindowsPlayer>
     implements YoutubePlayerHandle {
   final _ctl = win.WebviewController();
   final _activity = MediaActivityToken(ActiveMediaKind.youtube)..active = true;
+  StreamSubscription<dynamic>? _messages;
   bool _ready = false;
   bool _failed = false;
   bool _disposed = false;
@@ -204,6 +234,10 @@ class _WindowsPlayerState extends State<_WindowsPlayer>
       await _ctl.setBackgroundColor(Colors.black);
       await _ctl.setPopupWindowPolicy(win.WebviewPopupWindowPolicy.deny);
       await _ctl.setDefaultContextMenusEnabled(false);
+      _messages = _ctl.webMessage.listen((m) {
+        final code = _errorCode(m);
+        if (code != null && !_disposed && mounted) widget.onError?.call(code);
+      }, onError: (_) {});
       await _ctl.addVirtualHostNameMapping(
         playerHost,
         folder,
@@ -223,6 +257,7 @@ class _WindowsPlayerState extends State<_WindowsPlayer>
   @override
   void dispose() {
     _disposed = true;
+    _messages?.cancel();
     _ctl.dispose();
     _activity.dispose();
     super.dispose();

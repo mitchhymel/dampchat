@@ -16,11 +16,16 @@ class YoutubeView extends StatelessWidget {
   final bool autoplay;
   final ValueChanged<YoutubePlayerHandle>? onCreated;
 
+  /// Not used on web: YouTube's own message in the iframe, with its
+  /// "Watch on YouTube" link, works in a browser.
+  final ValueChanged<int>? onError;
+
   const YoutubeView({
     required this.link,
     this.start = Duration.zero,
     this.autoplay = true,
     this.onCreated,
+    this.onError,
     super.key,
   });
 

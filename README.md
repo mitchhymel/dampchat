@@ -327,7 +327,10 @@ rooms.
   the device's webview supports Spotify's protected audio), Apple Music,
   and YouTube Music songs (the YouTube player);
   our own music card where there's no webview (e.g. Linux) and for
-  YouTube Music playlists; YouTube videos inline or in a full window, and X (Twitter),
+  YouTube Music playlists; YouTube videos inline or in a full window
+  (videos YouTube only plays on YouTube, such as age-restricted ones, show
+  a "Watch on YouTube" button that opens the YouTube app or browser, since
+  YouTube never plays them in embeds, signed in or not), and X (Twitter),
   Reddit and Instagram posts and reels shown with the site's own embed in a
   webview (a website preview where that can't load; Instagram captions are
   optional; Reddit share links like `reddit.com/r/<sub>/s/<code>` are

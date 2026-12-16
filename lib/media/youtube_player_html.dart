@@ -10,7 +10,10 @@ const playerOrigin = 'https://$playerHost';
 /// A page that fills the webview with YouTube's player iframe ([src], an
 /// embed URL; without it the page takes `?src=` from its own address) and
 /// keeps track of where the video is, which the app reads with `dcTime()`
-/// and `dcPlaying()`. It uses YouTube's iframe message protocol directly
+/// and `dcPlaying()`. When YouTube refuses to play the video (an `onError`
+/// code, such as 150 for age-restricted videos), the page tells the app
+/// with `{"ytError": code}` through the `DcYoutube` channel (Android, iOS)
+/// or WebView2's `chrome.webview.postMessage` (Windows). It uses YouTube's iframe message protocol directly
 /// rather than loading the IFrame API script from youtube.com.
 String youtubePlayerHtml({Uri? src}) {
   final fixed = src == null ? 'null' : jsonEncode(src.toString());
@@ -52,13 +55,25 @@ window.addEventListener('message', function (e) {
   try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (_) { return; }
   if (!d) return;
   var i = d.info;
-  if (d.event === 'onStateChange' && typeof i === 'number') {
+  if (d.event === 'onError') {
+    report(+i || 0);
+  } else if (d.event === 'onStateChange' && typeof i === 'number') {
     dc.playing = i === 1;
   } else if (i && typeof i === 'object') {
     if (typeof i.currentTime === 'number') dc.t = i.currentTime;
     if (typeof i.playerState === 'number') dc.playing = i.playerState === 1;
   }
 });
+var reported = false;
+function report(code) {
+  if (reported) return;
+  reported = true;
+  var msg = JSON.stringify({ytError: code});
+  try {
+    if (window.DcYoutube) window.DcYoutube.postMessage(msg);
+    else if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage({ytError: code});
+  } catch (_) {}
+}
 function dcTime() { return dc.t; }
 function dcPlaying() { return dc.playing; }
 function dcCommand(name, args) { send({event: 'command', func: name, args: args || []}); }
