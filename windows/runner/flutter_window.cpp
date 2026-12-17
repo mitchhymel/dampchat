@@ -1,5 +1,6 @@
 #include "flutter_window.h"
 
+#include <flutter/method_result_functions.h>
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -320,6 +321,36 @@ void FlutterWindow::Quit() {
   ::PostMessage(GetHandle(), WM_CLOSE, 0, 0);
 }
 
+void FlutterWindow::AskDartToQuit(HWND hwnd) {
+  if (asked_dart_to_quit_) return;  // Already waiting.
+  asked_dart_to_quit_ = true;
+  if (!app_channel_) {
+    FinishQuit(hwnd);
+    return;
+  }
+  // Leaving a call means a few requests to the homeserver and LiveKit, so
+  // give it a moment, but never leave the user with a window that won't
+  // close.
+  ::SetTimer(hwnd, kQuitTimeoutTimer, 5000, nullptr);
+  auto done = [this, hwnd]() { FinishQuit(hwnd); };
+  app_channel_->InvokeMethod(
+      "prepareToQuit", nullptr,
+      std::make_unique<flutter::MethodResultFunctions<flutter::EncodableValue>>(
+          [done](const flutter::EncodableValue*) { done(); },
+          [done](const std::string&, const std::string&,
+                 const flutter::EncodableValue*) { done(); },
+          [done]() { done(); }));
+}
+
+void FlutterWindow::FinishQuit(HWND hwnd) {
+  if (dart_ready_to_quit_) return;
+  dart_ready_to_quit_ = true;
+  quitting_ = true;
+  ::KillTimer(hwnd, kQuitTimeoutTimer);
+  // Posted, so the method reply (or timer) finishes before the window goes.
+  ::PostMessage(hwnd, WM_CLOSE, 0, 0);
+}
+
 void FlutterWindow::ShowTrayMenu() {
   constexpr UINT kOpen = 1;
   constexpr UINT kQuit = 2;
@@ -540,6 +571,17 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         // windows, so the real quit later won't.
         SavePlacement(hwnd);
         ::ShowWindow(hwnd, SW_HIDE);
+        return 0;
+      }
+      if (!dart_ready_to_quit_) {
+        // Really quitting: let Dart hang up first (see AskDartToQuit).
+        AskDartToQuit(hwnd);
+        return 0;
+      }
+      break;
+    case WM_TIMER:
+      if (wparam == kQuitTimeoutTimer) {
+        FinishQuit(hwnd);
         return 0;
       }
       break;

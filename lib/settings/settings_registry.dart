@@ -902,6 +902,26 @@ final List<SettingEntry> settingEntries = [
       'image packs',
     ],
   ),
+  const SettingEntry(
+    id: 'reactions.picker-resize',
+    section: 'reactions',
+    group: 'Emoji picker',
+    title: 'Resizing the picker',
+    description:
+        'Dragging the emoji picker bigger shows more emoji or makes them '
+        'bigger',
+    keywords: [
+      'resize',
+      'emoji picker',
+      'bigger',
+      'size',
+      'scale',
+      'zoom',
+      'drag',
+      'dialog',
+      'more emoji',
+    ],
+  ),
 
   // ── Media ──
   const SettingEntry(
@@ -987,10 +1007,10 @@ final List<SettingEntry> settingEntries = [
     ],
   ),
   SettingEntry(
-    id: 'media.emote-prefetch',
-    section: 'media',
+    id: 'reactions.emote-prefetch',
+    section: 'reactions',
     title: 'Download all custom emoji',
-    group: 'Custom emoji',
+    group: 'Custom emoji downloads',
     description: 'Save every custom emoji you can use on this device',
     keywords: const [
       'emote',
@@ -1003,10 +1023,10 @@ final List<SettingEntry> settingEntries = [
     available: () => EmoteCache.supported,
   ),
   SettingEntry(
-    id: 'media.emote-storage',
-    section: 'media',
+    id: 'reactions.emote-storage',
+    section: 'reactions',
     title: 'Custom emoji storage',
-    group: 'Custom emoji',
+    group: 'Custom emoji downloads',
     description: 'Space the saved custom emoji take, and clear them',
     keywords: const [
       'emote',
@@ -1041,6 +1061,25 @@ final List<SettingEntry> settingEntries = [
       'nvidia',
     ],
     available: () => BackgroundPause.supported,
+  ),
+  const SettingEntry(
+    id: 'media.pause-while-scrolling',
+    section: 'media',
+    title: 'Pause GIFs while scrolling',
+    description: 'GIFs hold still while you scroll through messages',
+    keywords: [
+      'pause',
+      'scroll',
+      'scrolling',
+      'animation',
+      'animated',
+      'gif',
+      'emoji',
+      'gpu',
+      'graphics',
+      'crash',
+      'nvidia',
+    ],
   ),
   const SettingEntry(
     id: 'media.music-previews',
@@ -1112,6 +1151,23 @@ final List<SettingEntry> settingEntries = [
     title: 'Show Instagram captions',
     description: 'Include the caption in Instagram previews',
     keywords: ['instagram', 'caption', 'text', 'embed'],
+  ),
+  const SettingEntry(
+    id: 'media.autoplay-embeds',
+    section: 'media',
+    title: 'Autoplay videos in link previews',
+    description: 'Start Reddit, X, Instagram and YouTube videos by themselves',
+    keywords: [
+      'autoplay',
+      'auto play',
+      'video',
+      'reddit',
+      'youtube',
+      'instagram',
+      'twitter',
+      'embed',
+      'muted',
+    ],
   ),
   const SettingEntry(
     id: 'media.link-previews',
@@ -1260,6 +1316,14 @@ final List<SettingEntry> settingEntries = [
     group: 'During calls',
     description: 'Play a sound for reactions and raised hands in calls',
     keywords: ['sound', 'noise', 'emoji', 'reaction', 'hand', 'mute', 'audio'],
+  ),
+  const SettingEntry(
+    id: 'calls.reaction-volume',
+    section: 'calls',
+    title: 'Reaction sound volume',
+    group: 'During calls',
+    description: 'How loud reaction and raised hand sounds play in calls',
+    keywords: ['volume', 'loud', 'quiet', 'sound', 'emoji', 'reaction'],
   ),
   SettingEntry(
     id: 'calls.headset-mute',

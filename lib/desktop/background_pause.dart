@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,12 +44,21 @@ abstract final class BackgroundPause {
   /// The current setting; false where unsupported.
   static final enabled = ValueNotifier<bool>(supported);
 
-  static final _paused = ValueNotifier<bool>(false);
+  static final _paused = ValueNotifier<bool>(false)..addListener(_syncLoops);
 
-  /// True while looping animations should hold still: the setting is on
-  /// and the window isn't active. Kept up to date by
-  /// [BackgroundAnimationPause].
+  /// True while the window is in the background and the setting is on.
+  /// Kept up to date by [BackgroundAnimationPause].
   static ValueListenable<bool> get paused => _paused;
+
+  static final _loopsPaused = ValueNotifier<bool>(false);
+
+  /// True while looping animations (GIFs, animated emoji and avatars,
+  /// typing dots) should hold still: the window is in the background
+  /// ([paused]) or a message list is scrolling ([ScrollPause]).
+  static ValueListenable<bool> get loopsPaused => _loopsPaused;
+
+  static void _syncLoops() =>
+      _loopsPaused.value = _paused.value || ScrollPause._scrolling;
 
   /// Reads the saved setting. Called once at startup.
   static Future<void> load() async {
@@ -65,6 +76,112 @@ abstract final class BackgroundPause {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_key, value);
   }
+}
+
+/// Settings > Media > Pause GIFs while scrolling.
+///
+/// While a message list scrolls (wheel, drag, fling, a jump to a message),
+/// GIFs and other looping animations hold their current frame, and carry
+/// on from it a moment after the list stops. On by default on desktop.
+///
+/// Why: the NVIDIA Direct3D driver on Windows (nvwgf2umx.dll) keeps
+/// crashing dampchat on its own worker threads. The crashes we could
+/// reproduce came from several GIFs animating while their layer moved (the
+/// GIF picker, see gif_provider_prefs.dart); scrolling the chat past GIFs is
+/// the same kind of work. A still frame that scrolls is just a texture
+/// moving, which never crashed in testing.
+abstract final class ScrollPause {
+  static const _key = 'media.pauseGifsWhileScrolling';
+
+  /// How long after the list stops before animations carry on. Mouse
+  /// wheels report each notch as its own short scroll, so this bridges
+  /// the gaps between notches.
+  static const settle = Duration(milliseconds: 300);
+
+  static bool get _defaultOn =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.linux ||
+          defaultTargetPlatform == TargetPlatform.macOS);
+
+  static final enabled = ValueNotifier<bool>(_defaultOn);
+
+  /// Lists that are scrolling now (or stopped less than [settle] ago).
+  static final _active = <Object>{};
+
+  static bool get _scrolling => enabled.value && _active.isNotEmpty;
+
+  static Future<void> load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      enabled.value = prefs.getBool(_key) ?? _defaultOn;
+    } catch (e, s) {
+      Logs().w('Could not read the pause GIFs while scrolling setting', e, s);
+    }
+  }
+
+  static Future<void> setEnabled(bool value) async {
+    enabled.value = value;
+    BackgroundPause._syncLoops();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_key, value);
+  }
+
+  static void _set(Object list, bool scrolling) {
+    final changed = scrolling ? _active.add(list) : _active.remove(list);
+    if (changed) BackgroundPause._syncLoops();
+  }
+}
+
+/// Wraps a message list's scroll view: while it scrolls, looping
+/// animations everywhere hold still (see [ScrollPause]). Scrolls inside it
+/// (a wide code block, say) count too.
+class PauseWhileScrolling extends StatefulWidget {
+  final Widget child;
+
+  const PauseWhileScrolling({required this.child, super.key});
+
+  @override
+  State<PauseWhileScrolling> createState() => _PauseWhileScrollingState();
+}
+
+class _PauseWhileScrollingState extends State<PauseWhileScrolling> {
+  /// Scrolls that have started and not ended yet.
+  int _running = 0;
+  Timer? _settle;
+
+  bool _onScroll(ScrollNotification n) {
+    if (n is ScrollStartNotification) {
+      _running++;
+      _settle?.cancel();
+      _settle = null;
+      ScrollPause._set(this, true);
+    } else if (n is ScrollEndNotification) {
+      if (_running > 0) _running--;
+      if (_running == 0) {
+        _settle?.cancel();
+        _settle = Timer(ScrollPause.settle, () {
+          _settle = null;
+          if (_running == 0) ScrollPause._set(this, false);
+        });
+      }
+    }
+    return false;
+  }
+
+  @override
+  void dispose() {
+    _settle?.cancel();
+    ScrollPause._set(this, false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: widget.child,
+      );
 }
 
 /// Keeps [BackgroundPause.paused] in step with the window's state, and
@@ -199,7 +316,8 @@ class _BackgroundAnimationPauseState extends State<BackgroundAnimationPause>
 }
 
 /// Holds [child]'s animations (tickers and [Image] animation) still while
-/// [BackgroundPause.paused] is set.
+/// [BackgroundPause.loopsPaused] is set (window in the background, or a
+/// message list scrolling).
 ///
 /// An [Image] under a paused [TickerMode] doesn't show at all until it
 /// unpauses if it hadn't loaded yet; use [PauseImageInBackground] for
@@ -211,7 +329,7 @@ class PauseInBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: BackgroundPause.paused,
+    valueListenable: BackgroundPause.loopsPaused,
     child: child,
     builder: (context, paused, child) =>
         TickerMode(enabled: !paused, child: child!),
@@ -252,7 +370,7 @@ class _PauseImageInBackgroundState extends State<PauseImageInBackground> {
   ) {
     if (frame != null && !_shown) {
       _shown = true;
-      if (BackgroundPause.paused.value) {
+      if (BackgroundPause.loopsPaused.value) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) setState(() {});
         });
@@ -269,7 +387,7 @@ class _PauseImageInBackgroundState extends State<PauseImageInBackground> {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: BackgroundPause.paused,
+    valueListenable: BackgroundPause.loopsPaused,
     builder: (context, paused, _) => TickerMode(
       enabled: !paused || !_shown,
       child: widget.builder(context, _frame),

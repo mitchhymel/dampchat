@@ -22,7 +22,20 @@ Element Web, Element X and Element Call can be in the same call.
   sends it to every other call device as an Olm-encrypted to-device message
   (`io.element.call.encryption_keys`). LiveKit encrypts frames with it. The
   key settings (HKDF, 256-slot key ring) match Element Call. When someone
-  leaves, we make a new key. Code: `lib/calls/call_keys.dart`.
+  leaves, we make a new key, send it, and two seconds later switch our
+  senders to it (`E2EEManager.setKeyIndex`: livekit_client, unlike
+  livekit-js, leaves existing encryptors on their first key). A member
+  whose membership `created_ts` changes (left and rejoined on the same
+  device between syncs) gets our key again, as in Element Call.
+  Code: `lib/calls/call_keys.dart`.
+- **Key recovery**: the key provider reports a track that fails to decrypt
+  10 times (`failureTolerance: 10`) or has no key. If a remote member's
+  media stays like that for 3 s, `CallKeys.recover` hands their stored keys
+  to LiveKit again and sends them a `com.dampchat.call.key_request`
+  to-device message (encrypted); dampchat devices answer with their current
+  key. At most every 10 s per member. Element Call ignores the request.
+  Before this (1.22.5), someone who rejoined could stay deaf to members
+  who had rotated their key, until everyone restarted the call.
 - **Reactions** are `io.element.call.reaction` room events pointing at the
   sender's membership event, shown on their tile for 3 seconds.
 - **Screen sharing** publishes a LiveKit track with source `screen_share`
@@ -149,8 +162,19 @@ process while the broadcast lasts:
 - **Reaction sounds** (`assets/sounds/call/`, from Element Call, credits in
   `assets/sounds/CREDITS.md`): `reactionSoundFor` maps a reaction to Element
   Call's sound (others play `generic`); someone else raising a hand plays
-  `raise_hand`. Played with the notification `SoundPlayer`; off with
+  `raise_hand`. Played with the notification `SoundPlayer` at
+  `CallPrefs.reactionVolume` (slider under the switch, also in the in-call
+  sheet; letting go plays `generic` as a sample); off with
   `CallPrefs.reactionSounds` (Settings > Voice & video).
+- **Speaking highlight** (`lib/calls/call_audio_levels.dart`): LiveKit's
+  `isSpeaking` comes from the SFU's active-speaker detection, which needs a
+  voice to stay above about -35 dBov for a while, so soft talking and short
+  noises never lit a tile. `RoomCall._measureLevels` polls WebRTC stats
+  every 200 ms (our mic sender's `media-source`, each remote audio
+  receiver's `inbound-rtp`), takes the level from the `totalAudioEnergy` /
+  `totalSamplesDuration` deltas (or `audioLevel`), and marks anyone above
+  0.003 (about -50 dBFS, above codec comfort noise) as `heard` for 600 ms.
+  `CallTile.speaking` is `heard` or the server's `isSpeaking`.
 - **Pre-join settings**: the gear on `CallPrejoinPage` opens the same sheet;
   the preview restarts when `CallPrefs.cameraId` changes.
 - **Ongoing call notification** (`lib/calls/call_notification.dart`, channel

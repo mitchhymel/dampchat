@@ -241,13 +241,22 @@ rooms.
   draws nothing and leaves the GPU alone. New messages, the room list and
   unread badges still update while it's in the background. Added after the
   NVIDIA driver crashed dampchat while it sat unfocused in the background.
+- **Pause GIFs while scrolling** (Settings > Media, on by default on
+  desktop, off on phones and web): while a message list scrolls, GIFs,
+  animated emoji and other looping animations hold their frame and carry on
+  a moment after it stops. Another guard against the NVIDIA driver crash.
 - **Reactions** with an emoji picker and recent emoji, **replies**,
   **pinned messages**, and **threads** (create, reply and view). On
   desktop, hovering a message shows your 3 most recently used emoji
   (Unicode or custom) in its toolbar for one-click reactions; on phones,
   long-pressing a message shows 6 at the top of its menu. In Settings >
   Reactions > Quick reactions you can instead pick your own 6 (synced to
-  your account): desktop shows the first 3, phones all 6.
+  your account): desktop shows the first 3, phones all 6. On wide windows
+  the reaction emoji picker can be resized by dragging its edges or
+  corners: the emoji grow with it (or, with Settings > Reactions >
+  Resizing the picker set to Show more emoji, more fit per row at the same
+  size), the size is remembered on that device, and double-clicking an
+  edge resets it.
 - **Message gestures** (Settings > Gestures): choose what double tap,
   triple tap, swipe right and swipe left do to a message: react with any
   emoji (Unicode or custom), reply, reply in a thread, edit your own
@@ -291,7 +300,7 @@ rooms.
   are in is downloaded ahead of time and kept on disk, so it shows straight
   away after a restart and offline. Failed downloads are retried, and an
   emoji that still can't load shows its `:shortcode:`, never its mxc://
-  address. Settings > Media > Custom emoji shows how much space they take
+  address. Settings > Reactions > Custom emoji downloads shows how much space they take
   (capped at 512 MB), with Clear and a "Download all custom emoji" switch.
 - **Emoji suggestions without a colon**: pause on a word of 3+ letters
   that starts an emoji name ("pizz", "thumb", a custom emoji's name) and the
@@ -345,7 +354,9 @@ rooms.
   website links get a card with the site, title, description and picture,
   fetched by your homeserver so the site never sees your IP. Each kind can
   be turned off in Settings > Media, and website previews separately for
-  encrypted rooms.
+  encrypted rooms. Settings > Media > Autoplay videos in link previews (off
+  by default) starts videos in Reddit, X and Instagram posts and YouTube
+  cards by themselves, muted (in the apps; on web only YouTube autoplays).
 - **Message styles**: Flat or Cards, from Settings > Appearance, with a
   live preview there that also follows card width, card tint, corner
   roundness and avatar shape as you change them. Cards take 80% of the width
@@ -630,8 +641,10 @@ including the Sygnal push gateway in [deploy/sygnal](deploy/sygnal).
 - **Chat beside the full-screen call**: the chat button in the call header
   opens the room's messages and composer next to the big call view.
 - **Reaction sounds**: call reactions and raised hands play the same sounds
-  as Element Call (a bark for 🐶, applause for 👏). Turn them off in
-  Settings > Voice & video.
+  as Element Call (a bark for 🐶, applause for 👏). Set how loud they are,
+  or turn them off, in Settings > Voice & video or the call's gear button.
+- **Speaking highlight**: a person's tile lights up green whenever any
+  sound from them comes through, however quiet, measured on your device.
 - **Headset mute button**: muting from a Bluetooth or USB headset mutes
   you in the call, and muting in the app mutes the headset too, on Windows
   (the microphone's mute switch), Android (the mute key and headset

@@ -10,7 +10,6 @@ import '../desktop/background_pause.dart';
 import '../media/gif_search.dart';
 import '../media/spotify_account.dart';
 import '../theme/dampchat_theme.dart';
-import 'emote_cache_settings.dart';
 import 'gif_provider_prefs.dart';
 import 'setting_anchor.dart';
 
@@ -21,7 +20,7 @@ import 'setting_anchor.dart';
 /// "tweet_previews": true, "reddit_previews": true,
 /// "instagram_previews": true, "instagram_captions": false,
 /// "link_previews": true, "link_previews_encrypted": true,
-/// "animate_emotes": true}`.
+/// "animate_emotes": true, "autoplay_embeds": false}`.
 const mediaPrefsType = 'com.dampchat.media';
 
 @immutable
@@ -69,6 +68,11 @@ class MediaPrefs {
   /// show their first frame.
   final bool animateEmotes;
 
+  /// Videos in link previews (Reddit, X and Instagram posts, YouTube
+  /// cards) start playing, muted, as soon as they show. Off by default:
+  /// then they wait for a tap.
+  final bool autoplayEmbeds;
+
   const MediaPrefs({
     this.inlineGifs = true,
     this.autoplayGifs = true,
@@ -81,6 +85,7 @@ class MediaPrefs {
     this.linkPreviews = true,
     this.linkPreviewsEncrypted = true,
     this.animateEmotes = true,
+    this.autoplayEmbeds = false,
   });
 
   static MediaPrefs of(Client client) {
@@ -99,6 +104,7 @@ class MediaPrefs {
       linkPreviewsEncrypted:
           content.tryGet<bool>('link_previews_encrypted') ?? true,
       animateEmotes: content.tryGet<bool>('animate_emotes') ?? true,
+      autoplayEmbeds: content.tryGet<bool>('autoplay_embeds') ?? false,
     );
   }
 
@@ -133,6 +139,7 @@ class MediaPrefs {
     bool? linkPreviews,
     bool? linkPreviewsEncrypted,
     bool? animateEmotes,
+    bool? autoplayEmbeds,
   }) => MediaPrefs(
     inlineGifs: inlineGifs ?? this.inlineGifs,
     autoplayGifs: autoplayGifs ?? this.autoplayGifs,
@@ -145,6 +152,7 @@ class MediaPrefs {
     linkPreviews: linkPreviews ?? this.linkPreviews,
     linkPreviewsEncrypted: linkPreviewsEncrypted ?? this.linkPreviewsEncrypted,
     animateEmotes: animateEmotes ?? this.animateEmotes,
+    autoplayEmbeds: autoplayEmbeds ?? this.autoplayEmbeds,
   );
 
   /// Whether website link cards show in [room].
@@ -169,6 +177,7 @@ class MediaPrefs {
         'link_previews': linkPreviews,
         'link_previews_encrypted': linkPreviewsEncrypted,
         'animate_emotes': animateEmotes,
+        'autoplay_embeds': autoplayEmbeds,
       });
     } catch (_) {
       n.value = before;
@@ -189,7 +198,8 @@ class MediaPrefs {
       other.instagramCaptions == instagramCaptions &&
       other.linkPreviews == linkPreviews &&
       other.linkPreviewsEncrypted == linkPreviewsEncrypted &&
-      other.animateEmotes == animateEmotes;
+      other.animateEmotes == animateEmotes &&
+      other.autoplayEmbeds == autoplayEmbeds;
 
   @override
   int get hashCode => Object.hash(
@@ -204,6 +214,7 @@ class MediaPrefs {
     linkPreviews,
     linkPreviewsEncrypted,
     animateEmotes,
+    autoplayEmbeds,
   );
 }
 
@@ -275,7 +286,6 @@ class MediaSettings extends StatelessWidget {
                 ),
               ),
             ),
-            const EmoteCacheSettings(),
             if (BackgroundPause.supported)
               SettingAnchor(
                 id: 'media.pause-in-background',
@@ -296,6 +306,23 @@ class MediaSettings extends StatelessWidget {
                   ),
                 ),
               ),
+            SettingAnchor(
+              id: 'media.pause-while-scrolling',
+              child: ValueListenableBuilder<bool>(
+                valueListenable: ScrollPause.enabled,
+                builder: (context, on, _) => SwitchListTile(
+                  value: on,
+                  onChanged: ScrollPause.setEnabled,
+                  title: const Text('Pause GIFs while scrolling'),
+                  subtitle: const Text(
+                    'While you scroll through messages, GIFs and animated '
+                    'emoji hold still and carry on when you stop. Some '
+                    'graphics drivers (seen with NVIDIA on Windows) can crash '
+                    'an app that scrolls many moving pictures at once.',
+                  ),
+                ),
+              ),
+            ),
             SettingAnchor(
               id: 'media.music-previews',
               child: SwitchListTile(
@@ -381,6 +408,20 @@ class MediaSettings extends StatelessWidget {
                 subtitle: const Text(
                   'Include the post\'s caption under the picture or video. '
                   'Long captions make the preview much taller.',
+                ),
+              ),
+            ),
+            SettingAnchor(
+              id: 'media.autoplay-embeds',
+              child: SwitchListTile(
+                value: p.autoplayEmbeds,
+                onChanged: (v) => _save(context, p.copyWith(autoplayEmbeds: v)),
+                title: const Text('Autoplay videos in link previews'),
+                subtitle: const Text(
+                  'Videos in Reddit, X and Instagram post previews and YouTube '
+                  'cards start playing, muted, as soon as they appear. Tap '
+                  'the video to turn the sound on. When off, they wait for '
+                  'you to press play.',
                 ),
               ),
             ),

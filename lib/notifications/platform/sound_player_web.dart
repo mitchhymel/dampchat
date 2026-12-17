@@ -11,16 +11,19 @@ class SoundPlayer {
 
   static web.HTMLAudioElement? _current;
 
-  /// Plays the bundled asset at [assetPath] (`assets/sounds/x.wav`).
-  static Future<void> playAsset(String assetPath) =>
-      _play(ui_web.assetManager.getAssetUrl(assetPath));
+  /// Plays the bundled asset at [assetPath] (`assets/sounds/x.wav`) at
+  /// [volume] (0 to 1).
+  static Future<void> playAsset(String assetPath, {double volume = 1}) =>
+      _play(ui_web.assetManager.getAssetUrl(assetPath), volume: volume);
 
   /// Plays the uploaded sound, kept as a data: URL.
   static Future<void> playFile(String dataUrl) => _play(dataUrl);
 
-  static Future<void> _play(String url) async {
+  static Future<void> _play(String url, {double volume = 1}) async {
     await stop();
-    final audio = web.HTMLAudioElement()..src = url;
+    final audio = web.HTMLAudioElement()
+      ..src = url
+      ..volume = volume.clamp(0, 1);
     _current = audio;
     try {
       // Browsers refuse to play before the user has interacted with the

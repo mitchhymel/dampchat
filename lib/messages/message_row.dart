@@ -1124,11 +1124,17 @@ class TextWithGifs extends StatelessWidget {
                 fallback: onlyLink ? text : null,
               ),
             for (final m in music) MusicCard(key: ValueKey(m.url), link: m),
-            for (final v in videos) YoutubeCard(key: ValueKey(v.url), link: v),
+            for (final v in videos)
+              YoutubeCard(
+                key: ValueKey(v.url),
+                link: v,
+                autoplay: prefs.autoplayEmbeds,
+              ),
             for (final p in posts)
               PostEmbedCard(
                 key: ValueKey('post ${p.site.name} ${p.id}'),
                 post: p,
+                autoplay: prefs.autoplayEmbeds,
                 // If the embed can't load (deleted, private, no webview),
                 // show the homeserver's website preview like other links.
                 fallback: websites
@@ -1140,6 +1146,7 @@ class TextWithGifs extends StatelessWidget {
                 key: ValueKey('reddit share $s'),
                 client: client,
                 url: s,
+                autoplay: prefs.autoplayEmbeds,
                 fallback: websites
                     ? LinkPreviewCard(client: client, url: Uri.parse(s))
                     : null,
