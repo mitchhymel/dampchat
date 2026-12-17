@@ -70,6 +70,14 @@ class EmojiPickerPrefs {
   static const _sortKey = 'emoji_picker.custom_sort';
   static const _wordKey = 'composer.emoji_without_colon';
   static const _recentSizingKey = 'emoji_picker.recent_sizing';
+  static const _widthKey = 'emoji_picker.dialog_width';
+  static const _heightKey = 'emoji_picker.dialog_height';
+
+  /// Size of the emoji picker dialog on wide windows until it's resized.
+  static const defaultDialogSize = Size(400, 460);
+
+  /// The smallest the picker dialog can be dragged to.
+  static const minDialogSize = Size(300, 320);
 
   static final _store = SharedPreferencesAsync();
   static ValueNotifier<int>? _custom;
@@ -77,6 +85,7 @@ class EmojiPickerPrefs {
   static ValueNotifier<EmoteSort>? _sort;
   static ValueNotifier<bool>? _word;
   static ValueNotifier<RecentEmojiSizing>? _recentSizing;
+  static Size? _dialogSize;
 
   static ValueNotifier<int> _load(String key, int fallback) {
     final n = ValueNotifier(fallback);
@@ -159,6 +168,26 @@ class EmojiPickerPrefs {
     suggestWithoutColon;
     _word!.value = value;
     await _store.setBool(_wordKey, value);
+  }
+
+  /// The size the emoji picker dialog was last dragged to on this device
+  /// (wide windows only), or [defaultDialogSize].
+  static Future<Size> dialogSize() async {
+    if (_dialogSize != null) return _dialogSize!;
+    try {
+      final w = await _store.getDouble(_widthKey);
+      final h = await _store.getDouble(_heightKey);
+      if (w != null && h != null) return _dialogSize = Size(w, h);
+    } catch (_) {
+      // Keep the default.
+    }
+    return _dialogSize = defaultDialogSize;
+  }
+
+  static Future<void> setDialogSize(Size size) async {
+    _dialogSize = size;
+    await _store.setDouble(_widthKey, size.width);
+    await _store.setDouble(_heightKey, size.height);
   }
 
   static Future<void> setCustomSort(EmoteSort value) async {
