@@ -7,6 +7,7 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:material_ui/material_ui.dart';
 
 import '../calls/call_prefs.dart';
+import '../calls/platform/headset_mute.dart';
 import '../calls/room_call.dart';
 import '../theme/dampchat_theme.dart';
 import 'setting_anchor.dart';
@@ -335,6 +336,29 @@ class _CallSettingsState extends State<CallSettings> {
         ),
       ),
     ),
+    const SettingAnchor(
+      id: 'calls.reaction-volume',
+      child: _ReactionVolumeSlider(),
+    ),
+    if (HeadsetMute.supported)
+      ValueListenableBuilder<bool>(
+        valueListenable: CallPrefs.headsetMute,
+        builder: (context, v, _) => SettingAnchor(
+          id: 'calls.headset-mute',
+          child: SwitchListTile(
+            value: v,
+            onChanged: CallPrefs.setHeadsetMute,
+            title: const Text('Headset mute button'),
+            subtitle: Text(
+              defaultTargetPlatform == TargetPlatform.android
+                  ? 'The mute or play/pause button on a Bluetooth or wired '
+                        'headset mutes and unmutes you in calls'
+                  : 'The mute button or gesture on your headset mutes and '
+                        'unmutes you in calls',
+            ),
+          ),
+        ),
+      ),
   ];
 
   Widget _header(BuildContext context, String text) => Padding(
@@ -870,5 +894,62 @@ class _Loopback {
       await receiver.close();
       await track.stop();
     } catch (_) {}
+  }
+}
+
+/// How loud reaction and raised hand sounds play in calls. Letting go of
+/// the slider plays a sample at the new volume.
+class _ReactionVolumeSlider extends StatelessWidget {
+  const _ReactionVolumeSlider();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return ValueListenableBuilder<bool>(
+      valueListenable: CallPrefs.reactionSounds,
+      builder: (context, on, _) => ValueListenableBuilder<double>(
+        valueListenable: CallPrefs.reactionVolume,
+        builder: (context, volume, _) {
+          final percent = (volume * 100).round();
+          return ListTile(
+            enabled: on,
+            leading: Icon(
+              volume == 0
+                  ? Icons.volume_off
+                  : volume < 0.5
+                  ? Icons.volume_down
+                  : Icons.volume_up,
+            ),
+            title: const Text('Reaction sound volume'),
+            subtitle: Row(
+              children: [
+                Expanded(
+                  child: Slider(
+                    value: volume,
+                    divisions: 20,
+                    label: '$percent%',
+                    onChanged: on
+                        ? (v) => CallPrefs.setReactionVolume(v, save: false)
+                        : null,
+                    onChangeEnd: (v) {
+                      CallPrefs.setReactionVolume(v);
+                      RoomCall.previewReactionSound();
+                    },
+                  ),
+                ),
+                SizedBox(
+                  width: 44,
+                  child: Text(
+                    '$percent%',
+                    textAlign: TextAlign.end,
+                    style: TextStyle(color: c.muted),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 }

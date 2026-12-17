@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../emotes/emote_cache.dart';
 import '../theme/dampchat_theme.dart';
 import 'emoji_picker_prefs.dart';
+import 'emote_cache_settings.dart';
 import 'emote_size_settings.dart';
 import 'reaction_bar_setting.dart';
 import 'recent_emoji_sizing_setting.dart';
@@ -112,6 +114,10 @@ class ReactionSettings extends StatelessWidget {
             id: 'reactions.picker-sort',
             child: EmoteSortSetting(),
           ),
+          const SettingAnchor(
+            id: 'reactions.picker-resize',
+            child: PickerResizeSetting(),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
@@ -120,6 +126,19 @@ class ReactionSettings extends StatelessWidget {
               style: TextStyle(color: c.muted, fontSize: 13),
             ),
           ),
+          if (EmoteCache.supported)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+              child: Text(
+                'Custom emoji downloads',
+                style: TextStyle(
+                  color: c.accent,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          const EmoteCacheSettings(),
         ],
       ),
     );

@@ -1,3 +1,4 @@
+import AVFAudio
 import Flutter
 import UIKit
 import UniformTypeIdentifiers
@@ -86,6 +87,9 @@ import flutter_local_notifications
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatCallNotification") {
       CallNotificationChannel.register(messenger: registrar.messenger())
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatHeadsetMute") {
+      HeadsetMuteChannel.register(messenger: registrar.messenger())
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatScreenShare") {
       ScreenShareChannel.register(messenger: registrar.messenger())
@@ -746,5 +750,80 @@ enum CallNotificationChannel {
     let center = UNUserNotificationCenter.current()
     center.removeDeliveredNotifications(withIdentifiers: [identifier])
     center.removePendingNotificationRequests(withIdentifiers: [identifier])
+  }
+}
+
+/// Headset mute gestures during calls (lib/calls/platform/headset_mute.dart).
+///
+/// iOS 17+ gives every app an input mute (AVAudioApplication) that AirPods
+/// and Beats mute gestures flip; the system silences the microphone itself.
+/// While a call is on it is kept equal to the call's mute both ways, and
+/// put back when the call ends. Older iOS has no such hook.
+enum HeadsetMuteChannel {
+  private static var channel: FlutterMethodChannel?
+  private static var observer: NSObjectProtocol?
+  private static var appMuted = false
+
+  static func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "dampchat/headset_mute", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      let args = call.arguments as? [String: Any] ?? [:]
+      let muted = args["muted"] as? Bool ?? false
+      guard #available(iOS 17.0, *) else {
+        result(nil)
+        return
+      }
+      switch call.method {
+      case "start":
+        start(muted: muted)
+        result(nil)
+      case "setMuted":
+        if observer != nil { apply(muted: muted) }
+        result(nil)
+      case "stop":
+        stop()
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    self.channel = channel
+  }
+
+  @available(iOS 17.0, *)
+  private static func start(muted: Bool) {
+    stop()
+    observer = NotificationCenter.default.addObserver(
+      forName: AVAudioApplication.inputMuteStateChangeNotification, object: nil, queue: .main
+    ) { note in
+      let value = note.userInfo?[AVAudioApplication.muteStateKey] as? NSNumber
+      let nowMuted = value?.boolValue ?? AVAudioApplication.shared.isInputMuted
+      // Our own change, or nothing new.
+      if nowMuted == appMuted { return }
+      appMuted = nowMuted
+      channel?.invokeMethod(
+        "muted", arguments: ["muted": nowMuted, "source": "AVAudioApplication input mute"])
+    }
+    apply(muted: muted)
+  }
+
+  @available(iOS 17.0, *)
+  private static func apply(muted: Bool) {
+    appMuted = muted
+    if AVAudioApplication.shared.isInputMuted == muted { return }
+    try? AVAudioApplication.shared.setInputMuted(muted)
+  }
+
+  @available(iOS 17.0, *)
+  private static func stop() {
+    if let observer = observer {
+      NotificationCenter.default.removeObserver(observer)
+    }
+    let wasWatching = observer != nil
+    observer = nil
+    // A call never leaves the microphone muted for other uses of the app.
+    if wasWatching && AVAudioApplication.shared.isInputMuted {
+      try? AVAudioApplication.shared.setInputMuted(false)
+    }
   }
 }

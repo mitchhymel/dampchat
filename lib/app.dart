@@ -7,6 +7,7 @@ import 'package:matrix/matrix.dart';
 import 'calls/call_notification.dart';
 import 'calls/call_pip.dart';
 import 'calls/call_prefs.dart';
+import 'calls/platform/headset_mute.dart';
 import 'desktop/background_pause.dart';
 import 'encryption/key_backup.dart';
 import 'encryption/key_verification_dialog.dart';
@@ -63,6 +64,7 @@ class _DampchatAppState extends State<DampchatApp> {
     AppUpdater.instance.start();
     CallPrefs.load();
     CallNotification.instance.start(_navigatorKey);
+    HeadsetMute.instance.start();
   }
 
   @override

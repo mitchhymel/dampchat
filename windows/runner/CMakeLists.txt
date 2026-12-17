@@ -9,6 +9,7 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME} WIN32
   "crash_recorder.cpp"
   "flutter_window.cpp"
+  "headset_mute.cpp"
   "main.cpp"
   "taskbar_badge.cpp"
   "tray_icon.cpp"

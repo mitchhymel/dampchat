@@ -11,6 +11,7 @@ import 'package:livekit_client/src/managers/broadcast_manager.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'call_audio_levels.dart';
 import 'call_connection.dart';
 import 'call_keys.dart';
 import 'call_prefs.dart';
@@ -70,7 +71,12 @@ class CallTile {
     this.isScreen = false,
     this.report,
     this.receiving,
+    this.heard = false,
   });
+
+  /// Some sound from them is reaching us (or, on our own tile, our
+  /// microphone is picking something up), however quiet.
+  final bool heard;
 
   /// How their connection is doing, as their own app measured and shared
   /// it (dampchat), or as we measured it (our own tile).
@@ -97,7 +103,9 @@ class CallTile {
     return null;
   }
 
-  bool get speaking => participant?.isSpeaking ?? false;
+  /// Lit up: they're making any sound we can hear, or the call server
+  /// rates them as speaking.
+  bool get speaking => heard || (participant?.isSpeaking ?? false);
   bool get micOn => participant?.isMicrophoneEnabled() ?? false;
 
   /// How well this member's connection to the call server is doing, as the
@@ -169,6 +177,10 @@ class RoomCall extends ChangeNotifier {
   /// How each remote participant's media reaches us, by LiveKit identity.
   final receiving = <String, ReceiveStats>{};
 
+  /// LiveKit identities (and [ownKey] for us) with sound coming through
+  /// right now, measured on this device.
+  final heard = <String>{};
+
   /// How loud each user plays on this device, 0 to 1 (default 1).
   final volumes = <String, double>{};
 
@@ -187,6 +199,9 @@ class RoomCall extends ChangeNotifier {
   Timer? _expiryTimer;
   Timer? _tick;
   Timer? _statsTimer;
+  Timer? _levelTimer;
+  bool _measuringLevels = false;
+  final _levelMeter = AudioLevelMeter();
   final _ownMeter = StatsMeter();
   final _peerMeter = StatsMeter();
   int _statsRound = 0;
@@ -258,6 +273,8 @@ class RoomCall extends ChangeNotifier {
           room: room,
           members: () => members.where((m) => m.key != ownKey).toList(),
           onChanged: _changed,
+          onOwnKeyInUse: (index) async =>
+              _home?.e2eeManager?.setKeyIndex(index),
         );
         await _keys!.start();
       }
@@ -289,6 +306,10 @@ class RoomCall extends ChangeNotifier {
       _statsTimer = Timer.periodic(
         const Duration(seconds: 3),
         (_) => _measureConnection(),
+      );
+      _levelTimer = Timer.periodic(
+        const Duration(milliseconds: 200),
+        (_) => _measureLevels(),
       );
       await _sendMembership(focus);
       if (existing.isEmpty) unawaited(_notifyCallStarted());
@@ -336,6 +357,7 @@ class RoomCall extends ChangeNotifier {
           _onScreenShareStopped();
         }
       })
+      ..on<lk.TrackE2EEStateEvent>(_onE2eeState)
       ..on<lk.DataReceivedEvent>((e) {
         if (e.topic != connectionReportTopic) return;
         final identity = e.participant?.identity ?? e.participantIdentity;
@@ -379,6 +401,54 @@ class RoomCall extends ChangeNotifier {
     reactions.removeWhere((_, r) => r.until.isBefore(now));
     if (reactions.length != before) _changed();
     if (now.second % 15 == 0) _onMembersChanged();
+    _recoverKeys(now);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Media keys that stop working
+
+  /// Remote participants (LiveKit identity) whose media can't be decrypted,
+  /// and since when.
+  final _undecryptable = <String, DateTime>{};
+
+  void _onE2eeState(lk.TrackE2EEStateEvent e) {
+    if (e.participant is! lk.RemoteParticipant) return;
+    final identity = e.participant.identity;
+    switch (e.state) {
+      case lk.E2EEState.kMissingKey || lk.E2EEState.kDecryptionFailed:
+        Logs().w(
+          '[Call] ${e.state.name} for ${e.publication.source.name} of '
+          '$identity',
+        );
+        _undecryptable.putIfAbsent(identity, DateTime.now);
+      case lk.E2EEState.kOk || lk.E2EEState.kKeyRatcheted:
+        if (_undecryptable.remove(identity) != null) {
+          Logs().i('[Call] Media from $identity decrypts again');
+        }
+      default:
+        break;
+    }
+  }
+
+  /// Someone's media hasn't decrypted for a few seconds (a key that never
+  /// arrived, or one LiveKit lost): re-apply their keys and ask them for
+  /// theirs, instead of leaving us deaf to them until everyone rejoins.
+  void _recoverKeys(DateTime now) {
+    final keys = _keys;
+    if (keys == null || _undecryptable.isEmpty) return;
+    final present = <String>{
+      for (final lkRoom in [_home, ..._remotes.values].nonNulls)
+        ...lkRoom.remoteParticipants.keys,
+    };
+    _undecryptable.removeWhere((identity, _) => !present.contains(identity));
+    for (final MapEntry(key: identity, value: since)
+        in _undecryptable.entries) {
+      if (now.difference(since) < const Duration(seconds: 3)) continue;
+      final member = members
+          .where((m) => m.backendIdentities.contains(identity))
+          .firstOrNull;
+      if (member != null) unawaited(keys.recover(member));
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -494,6 +564,7 @@ class RoomCall extends ChangeNotifier {
       }
     }
     _syncHands();
+    _keys?.noteMemberships(members);
     _keys?.shareWithNewMembers();
     _keys?.applyPendingKeys();
     _updateRemoteConnections();
@@ -582,6 +653,7 @@ class RoomCall extends ChangeNotifier {
       participant: local,
       hasKey: true,
       report: ownReport,
+      heard: heard.contains(ownKey),
     );
     tiles.add(own);
     addScreen(own);
@@ -603,6 +675,7 @@ class RoomCall extends ChangeNotifier {
         hasKey: _keys == null || _keys!.hasKeyFrom(member),
         report: report == null || report.isStale ? null : report,
         receiving: identity == null ? null : receiving[identity],
+        heard: identity != null && heard.contains(identity),
       );
       tiles.add(tile);
       addScreen(tile);
@@ -1031,12 +1104,19 @@ class RoomCall extends ChangeNotifier {
     _changed();
   }
 
-  /// Plays a call sound (`assets/sounds/call/<name>.mp3`) unless reaction
-  /// sounds are off.
+  /// Plays a call sound (`assets/sounds/call/<name>.mp3`) at the chosen
+  /// reaction volume, unless reaction sounds are off.
   static void _playSound(String name) {
     if (!CallPrefs.reactionSounds.value) return;
-    unawaited(SoundPlayer.playAsset('assets/sounds/call/$name.mp3'));
+    final volume = CallPrefs.reactionVolume.value;
+    if (volume <= 0) return;
+    unawaited(
+      SoundPlayer.playAsset('assets/sounds/call/$name.mp3', volume: volume),
+    );
   }
+
+  /// Plays a sample reaction sound, for trying the volume out.
+  static void previewReactionSound() => _playSound('generic');
 
   // ---------------------------------------------------------------------------
   // Connection quality
@@ -1047,6 +1127,73 @@ class RoomCall extends ChangeNotifier {
   // from WebRTC stats and shares it with everyone in the call over a
   // LiveKit data message; and measures how each person's media reaches us,
   // which works for Element Call users too.
+
+  /// Checks who has sound coming through, a few times a second, so tiles
+  /// light up for any audible sound rather than only once the call server
+  /// decides someone is speaking (see [AudioLevelMeter]).
+  Future<void> _measureLevels() async {
+    final home = _home;
+    final local = home?.localParticipant;
+    if (home == null || local == null || phase != CallPhase.connected) return;
+    if (_measuringLevels) return;
+    _measuringLevels = true;
+    try {
+      final now = DateTime.now();
+      final next = <String>{};
+      final seen = <String>{ownKey};
+
+      Future<List<rtc.StatsReport>> audioStats(
+        lk.Participant p, {
+        required bool sending,
+      }) async {
+        final reports = <rtc.StatsReport>[];
+        for (final pub in p.audioTrackPublications) {
+          final track = pub.track;
+          if (pub.muted || track == null) continue;
+          try {
+            final stats = sending
+                ? await track.sender?.getStats()
+                : await track.receiver?.getStats();
+            if (stats != null) reports.addAll(stats);
+          } catch (_) {
+            // The track went away mid-measure; next round.
+          }
+        }
+        return reports;
+      }
+
+      if (local.isMicrophoneEnabled() &&
+          _levelMeter.measure(
+            ownKey,
+            await audioStats(local, sending: true),
+            now,
+          )) {
+        next.add(ownKey);
+      }
+      for (final lkRoom in [home, ..._remotes.values]) {
+        for (final p in lkRoom.remoteParticipants.values) {
+          seen.add(p.identity);
+          if (_levelMeter.measure(
+            p.identity,
+            await audioStats(p, sending: false),
+            now,
+          )) {
+            next.add(p.identity);
+          }
+        }
+      }
+      _levelMeter.retain(seen);
+      if (phase != CallPhase.connected) return;
+      if (!setEquals(next, heard)) {
+        heard
+          ..clear()
+          ..addAll(next);
+        _changed();
+      }
+    } finally {
+      _measuringLevels = false;
+    }
+  }
 
   Future<void> _measureConnection() async {
     final home = _home;
@@ -1322,6 +1469,7 @@ class RoomCall extends ChangeNotifier {
 
     _tick?.cancel();
     _statsTimer?.cancel();
+    _levelTimer?.cancel();
     _unwatchPrefs();
     _unwatchBroadcast();
     if (_iOS && BroadcastManager().isBroadcasting) {

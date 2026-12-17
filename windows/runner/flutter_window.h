@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 
+#include "headset_mute.h"
 #include "taskbar_badge.h"
 #include "tray_icon.h"
 #include "win32_window.h"
@@ -57,6 +58,9 @@ class FlutterWindow : public Win32Window {
 
   TaskbarBadge taskbar_badge_;
 
+  // dampchat/headset_mute: a headset's mute button mutes the call.
+  std::unique_ptr<HeadsetMute> headset_mute_;
+
   // Shows the window again from the tray (or wherever it is).
   void ShowFromTray();
   // Really closes the window and exits, even with close to tray on.
@@ -70,6 +74,16 @@ class FlutterWindow : public Win32Window {
   // Set once the app should truly exit (Quit in the tray menu, closeWindow
   // for an update, Windows signing out).
   bool quitting_ = false;
+  // Before the window (and with it the engine and every plugin) goes, Dart
+  // is asked to leave any call: tearing down flutter_webrtc with a call
+  // still connected aborts inside libwebrtc. Set while waiting for Dart's
+  // answer, and once it came (or the timeout below fired).
+  bool asked_dart_to_quit_ = false;
+  bool dart_ready_to_quit_ = false;
+  // Closes anyway if Dart hasn't answered in time.
+  static constexpr UINT_PTR kQuitTimeoutTimer = 0xD4C1;
+  void AskDartToQuit(HWND hwnd);
+  void FinishQuit(HWND hwnd);
   // Display on/off notifications, noted for crash reports.
   HPOWERNOTIFY display_notify_ = nullptr;
 };
