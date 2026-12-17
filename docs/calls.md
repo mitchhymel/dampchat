@@ -149,8 +149,19 @@ process while the broadcast lasts:
 - **Reaction sounds** (`assets/sounds/call/`, from Element Call, credits in
   `assets/sounds/CREDITS.md`): `reactionSoundFor` maps a reaction to Element
   Call's sound (others play `generic`); someone else raising a hand plays
-  `raise_hand`. Played with the notification `SoundPlayer`; off with
+  `raise_hand`. Played with the notification `SoundPlayer` at
+  `CallPrefs.reactionVolume` (slider under the switch, also in the in-call
+  sheet; letting go plays `generic` as a sample); off with
   `CallPrefs.reactionSounds` (Settings > Voice & video).
+- **Speaking highlight** (`lib/calls/call_audio_levels.dart`): LiveKit's
+  `isSpeaking` comes from the SFU's active-speaker detection, which needs a
+  voice to stay above about -35 dBov for a while, so soft talking and short
+  noises never lit a tile. `RoomCall._measureLevels` polls WebRTC stats
+  every 200 ms (our mic sender's `media-source`, each remote audio
+  receiver's `inbound-rtp`), takes the level from the `totalAudioEnergy` /
+  `totalSamplesDuration` deltas (or `audioLevel`), and marks anyone above
+  0.003 (about -50 dBFS, above codec comfort noise) as `heard` for 600 ms.
+  `CallTile.speaking` is `heard` or the server's `isSpeaking`.
 - **Pre-join settings**: the gear on `CallPrejoinPage` opens the same sheet;
   the preview restarts when `CallPrefs.cameraId` changes.
 - **Ongoing call notification** (`lib/calls/call_notification.dart`, channel

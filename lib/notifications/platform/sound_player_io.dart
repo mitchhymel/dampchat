@@ -14,16 +14,22 @@ class SoundPlayer {
   static VideoPlayerController? _current;
   static Timer? _cleanup;
 
-  /// Plays the bundled asset at [assetPath] (`assets/sounds/x.wav`).
-  static Future<void> playAsset(String assetPath) {
+  /// Plays the bundled asset at [assetPath] (`assets/sounds/x.wav`) at
+  /// [volume] (0 to 1).
+  static Future<void> playAsset(String assetPath, {double volume = 1}) {
+    volume = volume.clamp(0, 1);
     if (_usesAssetFiles) {
-      return _play(() => _controllerForFile(_assetFile(assetPath)));
+      return _play(
+        () => _controllerForFile(_assetFile(assetPath), volume: volume),
+        volume: volume,
+      );
     }
     return _play(
       () => VideoPlayerController.asset(
         assetPath,
         videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
       ),
+      volume: volume,
     );
   }
 
@@ -44,10 +50,13 @@ class SoundPlayer {
     assetPath,
   );
 
-  static VideoPlayerController? _controllerForFile(String path) {
+  static VideoPlayerController? _controllerForFile(
+    String path, {
+    double volume = 1,
+  }) {
     if (defaultTargetPlatform == TargetPlatform.linux) {
       // video_player has no Linux implementation; use the sound server.
-      _playOnLinux(path);
+      _playOnLinux(path, volume);
       return null;
     }
     return VideoPlayerController.file(
@@ -56,10 +65,15 @@ class SoundPlayer {
     );
   }
 
-  static Future<void> _playOnLinux(String path) async {
+  static Future<void> _playOnLinux(String path, double volume) async {
     for (final command in const ['paplay', 'pw-play', 'aplay']) {
       try {
-        final args = command == 'aplay' ? ['-q', path] : [path];
+        // aplay can't set a volume; the other two can.
+        final args = switch (command) {
+          'paplay' => ['--volume=${(volume * 65536).round()}', path],
+          'pw-play' => ['--volume=${volume.toStringAsFixed(2)}', path],
+          _ => ['-q', path],
+        };
         await Process.start(command, args, mode: ProcessStartMode.detached);
         return;
       } catch (_) {
@@ -68,7 +82,10 @@ class SoundPlayer {
     }
   }
 
-  static Future<void> _play(VideoPlayerController? Function() create) async {
+  static Future<void> _play(
+    VideoPlayerController? Function() create, {
+    double volume = 1,
+  }) async {
     await stop();
     VideoPlayerController? controller;
     try {
@@ -80,7 +97,7 @@ class SoundPlayer {
         await controller.dispose();
         return;
       }
-      await controller.setVolume(1);
+      await controller.setVolume(volume);
       await controller.play();
       // Free the player once the sound is over (with a cap, in case the
       // player never reports the end).

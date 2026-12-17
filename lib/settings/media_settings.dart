@@ -10,7 +10,6 @@ import '../desktop/background_pause.dart';
 import '../media/gif_search.dart';
 import '../media/spotify_account.dart';
 import '../theme/dampchat_theme.dart';
-import 'emote_cache_settings.dart';
 import 'gif_provider_prefs.dart';
 import 'setting_anchor.dart';
 
@@ -275,7 +274,6 @@ class MediaSettings extends StatelessWidget {
                 ),
               ),
             ),
-            const EmoteCacheSettings(),
             if (BackgroundPause.supported)
               SettingAnchor(
                 id: 'media.pause-in-background',

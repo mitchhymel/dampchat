@@ -19,6 +19,7 @@ class CallPrefs {
   static const _autoGain = 'calls.autoGain';
   static const _pip = 'calls.pip';
   static const _reactionSounds = 'calls.reactionSounds';
+  static const _reactionVolume = 'calls.reactionVolume';
 
   static final cameraId = ValueNotifier<String?>(null);
   static final micId = ValueNotifier<String?>(null);
@@ -38,6 +39,9 @@ class CallPrefs {
   /// Play a sound for reactions and raised hands in calls.
   static final reactionSounds = ValueNotifier<bool>(true);
 
+  /// How loud those sounds play, 0 to 1.
+  static final reactionVolume = ValueNotifier<double>(1);
+
   static bool _loaded = false;
 
   static Future<void> load() async {
@@ -53,6 +57,7 @@ class CallPrefs {
     autoGain.value = p.getBool(_autoGain) ?? true;
     pip.value = p.getBool(_pip) ?? true;
     reactionSounds.value = p.getBool(_reactionSounds) ?? true;
+    reactionVolume.value = (p.getDouble(_reactionVolume) ?? 1).clamp(0, 1);
   }
 
   static Future<void> _setString(
@@ -94,6 +99,15 @@ class CallPrefs {
   static Future<void> setPip(bool v) => _setBool(_pip, pip, v);
   static Future<void> setReactionSounds(bool v) =>
       _setBool(_reactionSounds, reactionSounds, v);
+
+  /// Sets the reaction sound volume right away; [save] stores it (call it
+  /// once a slider is let go, not on every step).
+  static Future<void> setReactionVolume(double v, {bool save = true}) async {
+    reactionVolume.value = v.clamp(0, 1);
+    if (!save) return;
+    final p = await SharedPreferences.getInstance();
+    await p.setDouble(_reactionVolume, reactionVolume.value);
+  }
 
   /// Phones route audio between earpiece and loudspeaker; computers and
   /// browsers pick an output device instead.

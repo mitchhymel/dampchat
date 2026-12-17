@@ -70,6 +70,15 @@ class EmojiPickerPrefs {
   static const _sortKey = 'emoji_picker.custom_sort';
   static const _wordKey = 'composer.emoji_without_colon';
   static const _recentSizingKey = 'emoji_picker.recent_sizing';
+  static const _widthKey = 'emoji_picker.dialog_width';
+  static const _heightKey = 'emoji_picker.dialog_height';
+  static const _growKey = 'emoji_picker.resize_grows_emoji';
+
+  /// Size of the emoji picker dialog on wide windows until it's resized.
+  static const defaultDialogSize = Size(400, 460);
+
+  /// The smallest the picker dialog can be dragged to.
+  static const minDialogSize = Size(300, 320);
 
   static final _store = SharedPreferencesAsync();
   static ValueNotifier<int>? _custom;
@@ -77,6 +86,8 @@ class EmojiPickerPrefs {
   static ValueNotifier<EmoteSort>? _sort;
   static ValueNotifier<bool>? _word;
   static ValueNotifier<RecentEmojiSizing>? _recentSizing;
+  static Size? _dialogSize;
+  static ValueNotifier<bool>? _grow;
 
   static ValueNotifier<int> _load(String key, int fallback) {
     final n = ValueNotifier(fallback);
@@ -161,6 +172,47 @@ class EmojiPickerPrefs {
     await _store.setBool(_wordKey, value);
   }
 
+  /// The size the emoji picker dialog was last dragged to on this device
+  /// (wide windows only), or [defaultDialogSize].
+  static Future<Size> dialogSize() async {
+    if (_dialogSize != null) return _dialogSize!;
+    try {
+      final w = await _store.getDouble(_widthKey);
+      final h = await _store.getDouble(_heightKey);
+      if (w != null && h != null) return _dialogSize = Size(w, h);
+    } catch (_) {
+      // Keep the default.
+    }
+    return _dialogSize = defaultDialogSize;
+  }
+
+  static Future<void> setDialogSize(Size size) async {
+    _dialogSize = size;
+    await _store.setDouble(_widthKey, size.width);
+    await _store.setDouble(_heightKey, size.height);
+  }
+
+  /// Whether resizing the picker dialog makes the emoji bigger or smaller
+  /// (the same number per row at any size) instead of fitting more or
+  /// fewer of them per row at the same size. Kept on this device.
+  static ValueListenable<bool> get resizeGrowsEmoji => _grow ??= () {
+    final n = ValueNotifier(true);
+    () async {
+      try {
+        n.value = await _store.getBool(_growKey) ?? n.value;
+      } catch (_) {
+        // Keep the default.
+      }
+    }();
+    return n;
+  }();
+
+  static Future<void> setResizeGrowsEmoji(bool value) async {
+    resizeGrowsEmoji;
+    _grow!.value = value;
+    await _store.setBool(_growKey, value);
+  }
+
   static Future<void> setCustomSort(EmoteSort value) async {
     customSort;
     _sort!.value = value;
@@ -210,6 +262,38 @@ class EmoteSortSetting extends StatelessWidget {
           ],
           onChanged: (s) {
             if (s != null) EmojiPickerPrefs.setCustomSort(s);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Settings › Reactions: what resizing the emoji picker does.
+class PickerResizeSetting extends StatelessWidget {
+  const PickerResizeSetting({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: EmojiPickerPrefs.resizeGrowsEmoji,
+      builder: (context, grow, _) => ListTile(
+        title: const Text('Resizing the picker'),
+        subtitle: const Text(
+          'On wide windows, drag the emoji picker\'s edges to resize it. '
+          'Bigger emoji keeps the emoji per row above and scales them with '
+          'the picker; Show more emoji keeps them the same size and fits '
+          'more in each row.',
+        ),
+        trailing: DropdownButton<bool>(
+          value: grow,
+          underline: const SizedBox.shrink(),
+          items: const [
+            DropdownMenuItem(value: true, child: Text('Bigger emoji')),
+            DropdownMenuItem(value: false, child: Text('Show more emoji')),
+          ],
+          onChanged: (v) {
+            if (v != null) EmojiPickerPrefs.setResizeGrowsEmoji(v);
           },
         ),
       ),

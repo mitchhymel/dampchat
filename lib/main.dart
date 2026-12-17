@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import 'app.dart';
+import 'desktop/app_quit.dart';
 import 'desktop/background_pause.dart';
 import 'desktop/close_to_tray.dart';
 import 'desktop/desktop_prefs_store.dart';
@@ -71,6 +72,8 @@ Future<void> _main(List<String> args) async {
   await EmojiFont.load();
   // Windows: whether the close button hides to the tray.
   unawaited(CloseToTray.load());
+  // Windows: leave any call before the window closes (see AppQuit).
+  AppQuit.start();
   // Desktop: whether animations stop while the window isn't active.
   unawaited(BackgroundPause.load());
   // Whether GIFs hold still while a message list scrolls.
