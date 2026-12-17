@@ -249,9 +249,10 @@ rooms.
   Reactions > Quick reactions you can instead pick your own 6 (synced to
   your account): desktop shows the first 3, phones all 6. On wide windows
   the reaction emoji picker can be resized by dragging its edges or
-  corners: bigger shows more emoji at the same size (or makes them bigger,
-  Settings > Reactions > Resizing the picker), the size is remembered on
-  that device, and double-clicking an edge resets it.
+  corners: the emoji grow with it (or, with Settings > Reactions >
+  Resizing the picker set to Show more emoji, more fit per row at the same
+  size), the size is remembered on that device, and double-clicking an
+  edge resets it.
 - **Message gestures** (Settings > Gestures): choose what double tap,
   triple tap, swipe right and swipe left do to a message: react with any
   emoji (Unicode or custom), reply, reply in a thread, edit your own
@@ -295,7 +296,7 @@ rooms.
   are in is downloaded ahead of time and kept on disk, so it shows straight
   away after a restart and offline. Failed downloads are retried, and an
   emoji that still can't load shows its `:shortcode:`, never its mxc://
-  address. Settings > Media > Custom emoji shows how much space they take
+  address. Settings > Reactions > Custom emoji downloads shows how much space they take
   (capped at 512 MB), with Clear and a "Download all custom emoji" switch.
 - **Emoji suggestions without a colon**: pause on a word of 3+ letters
   that starts an emoji name ("pizz", "thumb", a custom emoji's name) and the

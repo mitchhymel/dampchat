@@ -39,7 +39,10 @@ void main() {
   Size dialogSize(WidgetTester tester) => tester.getSize(find.byType(Dialog));
 
   testWidgets('dragging the corner resizes the picker, remembers the size '
-      'and shows more emoji per row at the same size', (tester) async {
+      'and with "Show more emoji" fits more per row at the same size', (
+    tester,
+  ) async {
+    await EmojiPickerPrefs.setResizeGrowsEmoji(false);
     final ctx = await pumpHost(tester);
     showEmojiPicker(ctx, client: _FakeClient());
     await tester.pumpAndSettle();
@@ -85,11 +88,10 @@ void main() {
     expect(dialogSize(tester), Size(EmojiPickerPrefs.minDialogSize.width, 540));
   });
 
-  testWidgets('with "Bigger emoji" the emoji grow with the picker', (
+  testWidgets('by default ("Bigger emoji") the emoji grow with the picker', (
     tester,
   ) async {
     await EmojiPickerPrefs.setResizeGrowsEmoji(true);
-    addTearDown(() => EmojiPickerPrefs.setResizeGrowsEmoji(false));
     await EmojiPickerPrefs.setDialogSize(EmojiPickerPrefs.defaultDialogSize);
     final ctx = await pumpHost(tester);
     showEmojiPicker(ctx, client: _FakeClient());

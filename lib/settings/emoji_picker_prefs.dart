@@ -196,7 +196,7 @@ class EmojiPickerPrefs {
   /// (the same number per row at any size) instead of fitting more or
   /// fewer of them per row at the same size. Kept on this device.
   static ValueListenable<bool> get resizeGrowsEmoji => _grow ??= () {
-    final n = ValueNotifier(false);
+    final n = ValueNotifier(true);
     () async {
       try {
         n.value = await _store.getBool(_growKey) ?? n.value;
@@ -281,16 +281,16 @@ class PickerResizeSetting extends StatelessWidget {
         title: const Text('Resizing the picker'),
         subtitle: const Text(
           'On wide windows, drag the emoji picker\'s edges to resize it. '
-          'Show more emoji keeps them the same size and fits more in each '
-          'row; Bigger emoji keeps the emoji per row above and scales them '
-          'with the picker.',
+          'Bigger emoji keeps the emoji per row above and scales them with '
+          'the picker; Show more emoji keeps them the same size and fits '
+          'more in each row.',
         ),
         trailing: DropdownButton<bool>(
           value: grow,
           underline: const SizedBox.shrink(),
           items: const [
-            DropdownMenuItem(value: false, child: Text('Show more emoji')),
             DropdownMenuItem(value: true, child: Text('Bigger emoji')),
+            DropdownMenuItem(value: false, child: Text('Show more emoji')),
           ],
           onChanged: (v) {
             if (v != null) EmojiPickerPrefs.setResizeGrowsEmoji(v);

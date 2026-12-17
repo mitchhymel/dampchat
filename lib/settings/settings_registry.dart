@@ -1006,10 +1006,10 @@ final List<SettingEntry> settingEntries = [
     ],
   ),
   SettingEntry(
-    id: 'media.emote-prefetch',
-    section: 'media',
+    id: 'reactions.emote-prefetch',
+    section: 'reactions',
     title: 'Download all custom emoji',
-    group: 'Custom emoji',
+    group: 'Custom emoji downloads',
     description: 'Save every custom emoji you can use on this device',
     keywords: const [
       'emote',
@@ -1022,10 +1022,10 @@ final List<SettingEntry> settingEntries = [
     available: () => EmoteCache.supported,
   ),
   SettingEntry(
-    id: 'media.emote-storage',
-    section: 'media',
+    id: 'reactions.emote-storage',
+    section: 'reactions',
     title: 'Custom emoji storage',
-    group: 'Custom emoji',
+    group: 'Custom emoji downloads',
     description: 'Space the saved custom emoji take, and clear them',
     keywords: const [
       'emote',
