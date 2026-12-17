@@ -632,6 +632,11 @@ including the Sygnal push gateway in [deploy/sygnal](deploy/sygnal).
 - **Reaction sounds**: call reactions and raised hands play the same sounds
   as Element Call (a bark for 🐶, applause for 👏). Turn them off in
   Settings > Voice & video.
+- **Headset mute button**: muting from a Bluetooth or USB headset mutes
+  you in the call, and muting in the app mutes the headset too, on Windows
+  (the microphone's mute switch), Android (the mute key and headset
+  play/pause or hook buttons) and iOS 17+ (AirPods and Beats mute
+  gestures). Turn it off in Settings > Voice & video.
 - **Settings before joining**: the gear on the pre-join screen opens Voice
   & video, and a camera picked there shows in the preview straight away.
 - **Speaker or earpiece** on phones, switchable in a call; the default is

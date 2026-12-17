@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 
+#include "headset_mute.h"
 #include "taskbar_badge.h"
 #include "tray_icon.h"
 #include "win32_window.h"
@@ -56,6 +57,9 @@ class FlutterWindow : public Win32Window {
       app_channel_;
 
   TaskbarBadge taskbar_badge_;
+
+  // dampchat/headset_mute: a headset's mute button mutes the call.
+  std::unique_ptr<HeadsetMute> headset_mute_;
 
   // Shows the window again from the tray (or wherever it is).
   void ShowFromTray();

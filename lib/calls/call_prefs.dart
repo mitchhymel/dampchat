@@ -19,6 +19,7 @@ class CallPrefs {
   static const _autoGain = 'calls.autoGain';
   static const _pip = 'calls.pip';
   static const _reactionSounds = 'calls.reactionSounds';
+  static const _headsetMute = 'calls.headsetMute';
 
   static final cameraId = ValueNotifier<String?>(null);
   static final micId = ValueNotifier<String?>(null);
@@ -38,6 +39,10 @@ class CallPrefs {
   /// Play a sound for reactions and raised hands in calls.
   static final reactionSounds = ValueNotifier<bool>(true);
 
+  /// A headset's mute button mutes you in calls, and muting in the app
+  /// mutes the headset too (lib/calls/platform/headset_mute.dart).
+  static final headsetMute = ValueNotifier<bool>(true);
+
   static bool _loaded = false;
 
   static Future<void> load() async {
@@ -53,6 +58,7 @@ class CallPrefs {
     autoGain.value = p.getBool(_autoGain) ?? true;
     pip.value = p.getBool(_pip) ?? true;
     reactionSounds.value = p.getBool(_reactionSounds) ?? true;
+    headsetMute.value = p.getBool(_headsetMute) ?? true;
   }
 
   static Future<void> _setString(
@@ -94,6 +100,8 @@ class CallPrefs {
   static Future<void> setPip(bool v) => _setBool(_pip, pip, v);
   static Future<void> setReactionSounds(bool v) =>
       _setBool(_reactionSounds, reactionSounds, v);
+  static Future<void> setHeadsetMute(bool v) =>
+      _setBool(_headsetMute, headsetMute, v);
 
   /// Phones route audio between earpiece and loudspeaker; computers and
   /// browsers pick an output device instead.

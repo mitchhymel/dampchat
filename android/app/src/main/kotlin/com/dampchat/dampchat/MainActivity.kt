@@ -23,6 +23,7 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     private var callChannel: MethodChannel? = null
+    private var headsetMute: HeadsetMute? = null
 
     /** The call notification was tapped before Dart was listening. */
     private var openCallPending = false
@@ -159,6 +160,7 @@ class MainActivity : FlutterActivity() {
         // call is over, so don't leave its notification behind.
         CallService.onAction = null
         CallService.hide(this)
+        headsetMute?.release()
         super.onDestroy()
     }
 
@@ -358,6 +360,17 @@ class MainActivity : FlutterActivity() {
         }
         this.callChannel = callChannel
         if (intent?.action == CallService.ACTION_OPEN) openCallPending = true
+        // Headset mute buttons in calls (lib/calls/platform/headset_mute.dart).
+        val headsetChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "dampchat/headset_mute",
+        )
+        headsetMute?.release()
+        val headsetMute = HeadsetMute(applicationContext, headsetChannel)
+        headsetChannel.setMethodCallHandler { call, result ->
+            headsetMute.handle(call.method, call.argument<Boolean>("muted"), result)
+        }
+        this.headsetMute = headsetMute
         // Screen sharing in calls (lib/calls/platform/screen_share_service.dart).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dampchat/screen_share")
             .setMethodCallHandler { call, result ->

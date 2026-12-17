@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../calls/call_prefs.dart';
+import '../calls/platform/headset_mute.dart';
 import '../desktop/background_pause.dart';
 import '../desktop/close_to_tray.dart';
 import '../emotes/emote_cache.dart';
@@ -1259,6 +1260,24 @@ final List<SettingEntry> settingEntries = [
     group: 'During calls',
     description: 'Play a sound for reactions and raised hands in calls',
     keywords: ['sound', 'noise', 'emoji', 'reaction', 'hand', 'mute', 'audio'],
+  ),
+  SettingEntry(
+    id: 'calls.headset-mute',
+    section: 'calls',
+    title: 'Headset mute button',
+    group: 'During calls',
+    description: 'Mute and unmute calls from your headset',
+    keywords: const [
+      'bluetooth',
+      'headset',
+      'headphones',
+      'airpods',
+      'earbuds',
+      'mute',
+      'button',
+      'microphone',
+    ],
+    available: () => HeadsetMute.supported,
   ),
 
   // ── Privacy ──
