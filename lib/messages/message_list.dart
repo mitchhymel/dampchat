@@ -117,6 +117,11 @@ class MessageList extends StatelessWidget {
 
   Widget _list(bool cards) {
     final items = _items();
+    // GIFs hold still while the list moves (Settings > Media).
+    return PauseWhileScrolling(child: _listView(items, cards));
+  }
+
+  Widget _listView(List<List<Event>> items, bool cards) {
     return ListView.builder(
       controller: controller,
       reverse: true,

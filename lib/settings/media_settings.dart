@@ -10,7 +10,6 @@ import '../desktop/background_pause.dart';
 import '../media/gif_search.dart';
 import '../media/spotify_account.dart';
 import '../theme/dampchat_theme.dart';
-import 'emote_cache_settings.dart';
 import 'gif_provider_prefs.dart';
 import 'setting_anchor.dart';
 
@@ -287,7 +286,6 @@ class MediaSettings extends StatelessWidget {
                 ),
               ),
             ),
-            const EmoteCacheSettings(),
             if (BackgroundPause.supported)
               SettingAnchor(
                 id: 'media.pause-in-background',
@@ -308,6 +306,23 @@ class MediaSettings extends StatelessWidget {
                   ),
                 ),
               ),
+            SettingAnchor(
+              id: 'media.pause-while-scrolling',
+              child: ValueListenableBuilder<bool>(
+                valueListenable: ScrollPause.enabled,
+                builder: (context, on, _) => SwitchListTile(
+                  value: on,
+                  onChanged: ScrollPause.setEnabled,
+                  title: const Text('Pause GIFs while scrolling'),
+                  subtitle: const Text(
+                    'While you scroll through messages, GIFs and animated '
+                    'emoji hold still and carry on when you stop. Some '
+                    'graphics drivers (seen with NVIDIA on Windows) can crash '
+                    'an app that scrolls many moving pictures at once.',
+                  ),
+                ),
+              ),
+            ),
             SettingAnchor(
               id: 'media.music-previews',
               child: SwitchListTile(

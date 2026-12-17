@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../desktop/app_quit.dart';
 import 'linux_desktop_entry.dart';
 
 /// One downloadable file of a release.
@@ -372,6 +373,9 @@ class AppUpdater extends ChangeNotifier {
       if (file.existsSync()) file.deleteSync();
       _fail("Couldn't install the update: $e");
     }
+    // Hang up first: Linux has no prepareToQuit from the window, and
+    // exit(0) below skips it everywhere.
+    await AppQuit.prepare();
     // Close the window normally (saves its placement); the installer (or,
     // on Linux, the relaunch script) waits for the app to exit, then
     // starts it again.
