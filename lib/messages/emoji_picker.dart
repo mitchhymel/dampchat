@@ -9,6 +9,7 @@ import '../settings/emoji_picker_prefs.dart';
 import '../theme/dampchat_theme.dart';
 import 'recent_emoji.dart';
 import '../widgets/hover_ink.dart';
+import '../widgets/resizable_dialog.dart';
 
 /// One choice in the picker. Unicode emoji use the emoji itself as [key];
 /// custom image emotes (MSC2545 image packs) use their mxc:// URI as the
@@ -147,29 +148,36 @@ List<PickerItem> sortEmotes(
   return sorted;
 }
 
-/// Opens the emoji picker and returns the choice, or null. A dialog on
-/// wide windows, a sheet from the bottom on phones. Custom emoji come from
-/// [packs] (see [availablePacks]).
+/// Opens the emoji picker and returns the choice, or null. On wide windows
+/// a dialog whose edges and corners can be dragged to resize it (the size
+/// is remembered on this device); a sheet from the bottom on phones. Custom
+/// emoji come from [packs] (see [availablePacks]).
 Future<PickerItem?> showEmojiPicker(
   BuildContext context, {
   required Client client,
   List<PackRef> packs = const [],
-}) {
+}) async {
   final c = DampColors.of(context);
   final wide = MediaQuery.sizeOf(context).width >= 600;
   final extra = packSections(packs);
   if (wide) {
+    final size = await EmojiPickerPrefs.dialogSize();
+    if (!context.mounted) return null;
     return showDialog<PickerItem>(
       context: context,
-      builder: (context) => Dialog(
+      builder: (context) => ResizableDialog(
+        initialSize: size,
+        defaultSize: EmojiPickerPrefs.defaultDialogSize,
+        minSize: EmojiPickerPrefs.minDialogSize,
+        onResized: EmojiPickerPrefs.setDialogSize,
         backgroundColor: c.sidebar,
-        clipBehavior: Clip.antiAlias,
-        child: SizedBox(
-          width: 400,
-          height: 460,
-          child: EmojiPicker(
+        child: ValueListenableBuilder<bool>(
+          valueListenable: EmojiPickerPrefs.resizeGrowsEmoji,
+          builder: (context, grow, _) => EmojiPicker(
             client: client,
             extraSections: extra,
+            // Settings › Reactions › Resizing the picker.
+            baseWidth: grow ? null : EmojiPickerPrefs.defaultDialogSize.width,
             onPicked: (item) => Navigator.pop(context, item),
           ),
         ),
@@ -206,10 +214,17 @@ class EmojiPicker extends StatefulWidget {
   /// Custom emoji packs, shown first after "Recently used".
   final List<PickerSection> extraSections;
 
+  /// The width at which the emoji-per-row settings apply exactly. Set for
+  /// the resizable dialog: wider (or narrower) than this fits more (or
+  /// fewer) per row, so the emoji keep their size and resizing shows more
+  /// of them. Null: always the set number per row.
+  final double? baseWidth;
+
   const EmojiPicker({
     required this.client,
     required this.onPicked,
     this.extraSections = const [],
+    this.baseWidth,
     super.key,
   });
 
@@ -409,13 +424,21 @@ class _EmojiPickerState extends State<EmojiPicker> {
           // Settings › Reactions › "Recently used sizes" says.
           child: ValueListenableBuilder<int>(
             valueListenable: EmojiPickerPrefs.customColumns,
-            builder: (context, customColumns, _) => ValueListenableBuilder<int>(
+            builder: (context, customPerRow, _) => ValueListenableBuilder<int>(
               valueListenable: EmojiPickerPrefs.systemColumns,
-              builder: (context, systemColumns, _) =>
+              builder: (context, systemPerRow, _) =>
                   ValueListenableBuilder<RecentEmojiSizing>(
                     valueListenable: EmojiPickerPrefs.recentSizing,
                     builder: (context, sizing, _) => LayoutBuilder(
                       builder: (context, constraints) {
+                        final base = widget.baseWidth;
+                        int fit(int n) => base == null
+                            ? n
+                            : (n * (constraints.maxWidth - 16) / (base - 16))
+                                  .round()
+                                  .clamp(EmojiPickerPrefs.minColumns, 1000);
+                        final customColumns = fit(customPerRow);
+                        final systemColumns = fit(systemPerRow);
                         if (isRecent) {
                           return SingleChildScrollView(
                             key: ValueKey((searching, _selected)),
