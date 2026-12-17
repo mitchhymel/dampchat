@@ -273,6 +273,8 @@ class RoomCall extends ChangeNotifier {
           room: room,
           members: () => members.where((m) => m.key != ownKey).toList(),
           onChanged: _changed,
+          onOwnKeyInUse: (index) async =>
+              _home?.e2eeManager?.setKeyIndex(index),
         );
         await _keys!.start();
       }
@@ -355,6 +357,7 @@ class RoomCall extends ChangeNotifier {
           _onScreenShareStopped();
         }
       })
+      ..on<lk.TrackE2EEStateEvent>(_onE2eeState)
       ..on<lk.DataReceivedEvent>((e) {
         if (e.topic != connectionReportTopic) return;
         final identity = e.participant?.identity ?? e.participantIdentity;
@@ -398,6 +401,54 @@ class RoomCall extends ChangeNotifier {
     reactions.removeWhere((_, r) => r.until.isBefore(now));
     if (reactions.length != before) _changed();
     if (now.second % 15 == 0) _onMembersChanged();
+    _recoverKeys(now);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Media keys that stop working
+
+  /// Remote participants (LiveKit identity) whose media can't be decrypted,
+  /// and since when.
+  final _undecryptable = <String, DateTime>{};
+
+  void _onE2eeState(lk.TrackE2EEStateEvent e) {
+    if (e.participant is! lk.RemoteParticipant) return;
+    final identity = e.participant.identity;
+    switch (e.state) {
+      case lk.E2EEState.kMissingKey || lk.E2EEState.kDecryptionFailed:
+        Logs().w(
+          '[Call] ${e.state.name} for ${e.publication.source.name} of '
+          '$identity',
+        );
+        _undecryptable.putIfAbsent(identity, DateTime.now);
+      case lk.E2EEState.kOk || lk.E2EEState.kKeyRatcheted:
+        if (_undecryptable.remove(identity) != null) {
+          Logs().i('[Call] Media from $identity decrypts again');
+        }
+      default:
+        break;
+    }
+  }
+
+  /// Someone's media hasn't decrypted for a few seconds (a key that never
+  /// arrived, or one LiveKit lost): re-apply their keys and ask them for
+  /// theirs, instead of leaving us deaf to them until everyone rejoins.
+  void _recoverKeys(DateTime now) {
+    final keys = _keys;
+    if (keys == null || _undecryptable.isEmpty) return;
+    final present = <String>{
+      for (final lkRoom in [_home, ..._remotes.values].nonNulls)
+        ...lkRoom.remoteParticipants.keys,
+    };
+    _undecryptable.removeWhere((identity, _) => !present.contains(identity));
+    for (final MapEntry(key: identity, value: since)
+        in _undecryptable.entries) {
+      if (now.difference(since) < const Duration(seconds: 3)) continue;
+      final member = members
+          .where((m) => m.backendIdentities.contains(identity))
+          .firstOrNull;
+      if (member != null) unawaited(keys.recover(member));
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -513,6 +564,7 @@ class RoomCall extends ChangeNotifier {
       }
     }
     _syncHands();
+    _keys?.noteMemberships(members);
     _keys?.shareWithNewMembers();
     _keys?.applyPendingKeys();
     _updateRemoteConnections();

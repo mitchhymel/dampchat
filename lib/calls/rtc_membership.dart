@@ -13,6 +13,11 @@ const callMemberType = 'org.matrix.msc3401.call.member';
 const callKeysType = 'io.element.call.encryption_keys';
 const rtcKeyType = 'm.rtc.encryption_key';
 
+/// dampchat only: "I can't decrypt your media, send me your key again".
+/// Sent encrypted to one call device; dampchat answers with its current
+/// key. Other clients ignore it.
+const callKeyRequestType = 'com.dampchat.call.key_request';
+
 /// A short-lived reaction shown on the sender's call tile (Element Call).
 const callReactionType = 'io.element.call.reaction';
 
