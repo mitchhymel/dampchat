@@ -36,10 +36,12 @@ void _openOutside(String url) {
 
 /// [post]'s embed page in a webview. Fills its parent; reports the height
 /// the post needs through [onHeight], so the card can size itself to it.
-/// Links in the post open in the browser.
+/// Links in the post open in the browser. With [autoplay], videos in the
+/// post start by themselves, muted.
 class PostEmbedView extends StatelessWidget {
   final PostEmbed post;
   final bool dark;
+  final bool autoplay;
   final ValueChanged<double> onHeight;
   final VoidCallback onFailed;
 
@@ -48,6 +50,7 @@ class PostEmbedView extends StatelessWidget {
     required this.dark,
     required this.onHeight,
     required this.onFailed,
+    this.autoplay = false,
     super.key,
   });
 
@@ -55,6 +58,7 @@ class PostEmbedView extends StatelessWidget {
   Widget build(BuildContext context) => WebEmbedView(
     src: post.embedUri(dark: dark),
     prefix: post.embedPrefix,
+    autoplay: autoplay,
     onHeight: onHeight,
     onFailed: onFailed,
   );
@@ -71,11 +75,13 @@ class PostEmbedView extends StatelessWidget {
 /// [onLoaded] runs once the page has loaded, [onFailed] if it can't load.
 /// [onNavigate] sees links that would leave [prefix] first; returning true
 /// means it handled the link (it isn't opened in the browser). [onUrl]
-/// gets every page address the webview goes to.
+/// gets every page address the webview goes to. With [autoplay], videos
+/// in the page start by themselves, muted ([embedAutoplayScript]).
 class WebEmbedView extends StatelessWidget {
   final Uri src;
   final String prefix;
   final bool measure;
+  final bool autoplay;
   final ValueChanged<double>? onHeight;
   final VoidCallback? onLoaded;
   final VoidCallback onFailed;
@@ -87,6 +93,7 @@ class WebEmbedView extends StatelessWidget {
     required this.prefix,
     required this.onFailed,
     this.measure = true,
+    this.autoplay = false,
     this.onHeight,
     this.onLoaded,
     this.onNavigate,
@@ -175,9 +182,15 @@ class _SystemEmbedState extends State<_SystemEmbed> {
     var params = const wf.PlatformWebViewControllerCreationParams();
     if (wf.WebViewPlatform.instance is WebKitWebViewPlatform) {
       // Players (Spotify) play in the card, not iOS's full-screen player.
-      params = WebKitWebViewControllerCreationParams(
-        allowsInlineMediaPlayback: true,
-      );
+      // With autoplay on, videos may also start without a tap.
+      params = view.autoplay
+          ? WebKitWebViewControllerCreationParams(
+              allowsInlineMediaPlayback: true,
+              mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
+            )
+          : WebKitWebViewControllerCreationParams(
+              allowsInlineMediaPlayback: true,
+            );
     }
     _ctl =
         wf.WebViewController.fromPlatformCreationParams(
@@ -229,14 +242,19 @@ class _SystemEmbedState extends State<_SystemEmbed> {
                 if (view.measure) {
                   _ctl.runJavaScript(embedMeasureScript('DampEmbed'));
                 }
+                if (view.autoplay) _ctl.runJavaScript(embedAutoplayScript);
                 if (mounted) view.onLoaded?.call();
               },
               onWebResourceError: (e) {
                 if (e.isForMainFrame ?? false) view.onFailed();
               },
             ),
-          )
-          ..loadRequest(view.src);
+          );
+    final platform = _ctl.platform;
+    if (view.autoplay && platform is AndroidWebViewController) {
+      platform.setMediaPlaybackRequiresUserGesture(false);
+    }
+    _ctl.loadRequest(view.src);
   }
 
   @override
@@ -289,6 +307,11 @@ class _WindowsEmbedState extends State<_WindowsEmbed> {
         await _ctl.addScriptToExecuteOnDocumentCreated(
           embedMeasureScript(null),
         );
+      }
+      // WebView2 already lets videos start without a click
+      // (ensureWebView2Environment).
+      if (view.autoplay) {
+        await _ctl.addScriptToExecuteOnDocumentCreated(embedAutoplayScript);
       }
       _subs
         ..add(

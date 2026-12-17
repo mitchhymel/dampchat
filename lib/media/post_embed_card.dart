@@ -13,12 +13,19 @@ const _loadingHeight = 180.0;
 /// (the same post box it gives other websites), in a webview, grown to the
 /// post's height once it has loaded. Where there's no webview (Linux,
 /// Windows without WebView2), or the embed fails or never reports its size,
-/// [fallback] shows instead (the website preview card, or nothing).
+/// [fallback] shows instead (the website preview card, or nothing). With
+/// [autoplay], videos in the post start by themselves, muted.
 class PostEmbedCard extends StatefulWidget {
   final PostEmbed post;
   final Widget? fallback;
+  final bool autoplay;
 
-  const PostEmbedCard({required this.post, this.fallback, super.key});
+  const PostEmbedCard({
+    required this.post,
+    this.fallback,
+    this.autoplay = false,
+    super.key,
+  });
 
   @override
   State<PostEmbedCard> createState() => _PostEmbedCardState();
@@ -71,8 +78,11 @@ class _PostEmbedCardState extends State<PostEmbedCard> {
                     child: Opacity(
                       opacity: h == null ? 0 : 1,
                       child: PostEmbedView(
+                        // Reloads the page when autoplay is switched.
+                        key: ValueKey(widget.autoplay),
                         post: widget.post,
                         dark: dark,
+                        autoplay: widget.autoplay,
                         onHeight: (v) {
                           if (v != _height) setState(() => _height = v);
                         },
@@ -120,11 +130,13 @@ class RedditShareCard extends StatefulWidget {
   final Client client;
   final String url;
   final Widget? fallback;
+  final bool autoplay;
 
   const RedditShareCard({
     required this.client,
     required this.url,
     this.fallback,
+    this.autoplay = false,
     super.key,
   });
 
@@ -163,6 +175,7 @@ class _RedditShareCardState extends State<RedditShareCard> {
       key: ValueKey('post ${post.site.name} ${post.id}'),
       post: post,
       fallback: widget.fallback,
+      autoplay: widget.autoplay,
     );
   }
 }
