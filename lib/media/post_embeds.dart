@@ -399,3 +399,65 @@ const embedAutoplayScript = '''
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', begin); else begin();
 })();
 ''';
+
+/// Script run in an embed page in native webviews when autoplay for link
+/// previews is off. Some embeds (Reddit's player) start their video by
+/// themselves, muted, as soon as it is on screen; this stops that, so a
+/// video only plays after the user presses play.
+///
+/// It takes the `autoplay` attribute off videos and players (also inside
+/// the page's web components), and pauses any video that starts without a
+/// click, tap or key press just before. Once the user has started a video,
+/// the page may play and resume it as it likes.
+const embedNoAutoplayScript = '''
+(function(){
+  if (window.__dampNoAutoplay) return; window.__dampNoAutoplay = true;
+  var lastInput = 0, allowed = new WeakSet(), watched = new WeakSet();
+  function input(){ lastInput = Date.now(); }
+  ['pointerdown','mousedown','touchstart','keydown','click'].forEach(function(t){
+    window.addEventListener(t, input, true);
+  });
+  function byUser(){ return Date.now() - lastInput < 1500; }
+  function stop(v){
+    if (allowed.has(v)) return;
+    if (byUser()) { allowed.add(v); return; }
+    try { v.pause(); } catch (_) {}
+  }
+  var play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function(){
+    if (this.tagName === 'VIDEO' && !allowed.has(this)) {
+      if (byUser()) allowed.add(this);
+      else return Promise.reject(new DOMException('Autoplay is off', 'NotAllowedError'));
+    }
+    return play.apply(this, arguments);
+  };
+  function fix(v){
+    if (!allowed.has(v)) {
+      v.autoplay = false; v.removeAttribute('autoplay');
+      if (!v.paused) stop(v);
+    }
+    if (watched.has(v)) return;
+    watched.add(v);
+    v.addEventListener('play', function(){ stop(v); });
+    v.addEventListener('playing', function(){ stop(v); });
+  }
+  function scan(root){
+    var all = root.querySelectorAll('*');
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (el.tagName === 'VIDEO') fix(el);
+      else if (el.tagName.toLowerCase().indexOf('shreddit-player') === 0 &&
+          el.hasAttribute('autoplay')) el.removeAttribute('autoplay');
+      if (el.shadowRoot) scan(el.shadowRoot);
+    }
+  }
+  var queued = 0;
+  function soon(){ if (queued) return; queued = setTimeout(function(){ queued = 0; scan(document); }, 100); }
+  function begin(){
+    scan(document);
+    new MutationObserver(soon).observe(document.documentElement, {childList:true, subtree:true, attributes:true, attributeFilter:['autoplay']});
+    var n = 0, h = setInterval(function(){ scan(document); if (++n >= 60) clearInterval(h); }, 500);
+  }
+  if (document.documentElement) begin(); else document.addEventListener('DOMContentLoaded', begin);
+})();
+''';

@@ -230,6 +230,12 @@ void main() {
     expect(embedAutoplayScript, contains('playsinline'));
   });
 
+  test('no-autoplay script holds back videos the page starts itself', () {
+    expect(embedNoAutoplayScript, contains("removeAttribute('autoplay')"));
+    expect(embedNoAutoplayScript, contains('shadowRoot'));
+    expect(embedNoAutoplayScript, contains('HTMLMediaElement.prototype.play'));
+  });
+
   test('link preview autoplay is off unless turned on', () {
     expect(const MediaPrefs().autoplayEmbeds, isFalse);
     final on = const MediaPrefs().copyWith(autoplayEmbeds: true);
