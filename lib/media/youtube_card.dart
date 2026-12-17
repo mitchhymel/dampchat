@@ -16,10 +16,15 @@ const _youtubeRed = Color(0xFFFF0033);
 /// in the card; the expand button plays it filling the window. Where the
 /// app can't host the player (Linux, Windows without WebView2), play opens
 /// the video in the browser.
+///
+/// With [autoplay] (Settings > Media > Autoplay videos in link previews),
+/// the card starts playing by itself, muted, when it appears and no other
+/// card is playing. Once the user stops it, it waits for a tap again.
 class YoutubeCard extends StatefulWidget {
   final YoutubeLink link;
+  final bool autoplay;
 
-  const YoutubeCard({required this.link, super.key});
+  const YoutubeCard({required this.link, this.autoplay = false, super.key});
 
   @override
   State<YoutubeCard> createState() => _YoutubeCardState();
@@ -33,6 +38,12 @@ class _YoutubeCardState extends State<YoutubeCard> {
   YoutubeInlineSupport? _support;
 
   bool _playing = false;
+
+  /// Playing because of autoplay, so with the sound off.
+  bool _autoStarted = false;
+
+  /// The user stopped this card: autoplay leaves it alone from then on.
+  bool _stoppedByUser = false;
 
   /// Where to start next time: the link's own time, then wherever the
   /// video was when it last stopped.
@@ -54,14 +65,38 @@ class _YoutubeCardState extends State<YoutubeCard> {
     if (old.link != widget.link) {
       _stop();
       _resumeAt = widget.link.start;
+      _stoppedByUser = false;
       _load();
+    } else if (old.autoplay != widget.autoplay) {
+      if (widget.autoplay) {
+        _autoStart();
+      } else if (_autoStarted) {
+        _stop();
+      }
     }
   }
 
   void _load() {
     if (!kIsWeb) _info = YoutubeInfoCache.load(widget.link);
     youtubeInlineSupport().then((s) {
-      if (mounted) setState(() => _support = s);
+      if (!mounted) return;
+      setState(() => _support = s);
+      _autoStart();
+    });
+  }
+
+  /// Starts playing muted when autoplay is on, the player can show in the
+  /// card, and nothing else is playing.
+  void _autoStart() {
+    if (!widget.autoplay || _playing || _stoppedByUser) return;
+    final support = _support;
+    if (support == null || support == YoutubeInlineSupport.none) return;
+    if (_active != null && !identical(_active, this)) return;
+    _active = this;
+    setState(() {
+      _playing = true;
+      _autoStarted = true;
+      _playerGeneration++;
     });
   }
 
@@ -81,8 +116,15 @@ class _YoutubeCardState extends State<YoutubeCard> {
     _active = this;
     setState(() {
       _playing = true;
+      _autoStarted = false;
       _playerGeneration++;
     });
+  }
+
+  /// The Stop button: also keeps autoplay from starting it again.
+  void _stopPressed() {
+    _stoppedByUser = true;
+    _stop();
   }
 
   void _stop() {
@@ -90,6 +132,7 @@ class _YoutubeCardState extends State<YoutubeCard> {
     if (!mounted || !_playing) return;
     setState(() {
       _playing = false;
+      _autoStarted = false;
       _handle = null;
     });
   }
@@ -172,6 +215,7 @@ class _YoutubeCardState extends State<YoutubeCard> {
                               key: ValueKey(_playerGeneration),
                               link: link,
                               start: _resumeAt,
+                              muted: _autoStarted,
                               onCreated: (h) => _handle = h,
                             )
                           : _Thumbnail(
@@ -245,7 +289,7 @@ class _YoutubeCardState extends State<YoutubeCard> {
                               visualDensity: VisualDensity.compact,
                               iconSize: 20,
                               color: c.muted,
-                              onPressed: _stop,
+                              onPressed: _stopPressed,
                               icon: const Icon(Icons.stop_rounded),
                             ),
                           if (canExpand)

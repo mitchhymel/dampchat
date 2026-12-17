@@ -11,10 +11,12 @@ Future<bool> postEmbedSupported() async => true;
 
 /// [post]'s embed page in an iframe. The embed page tells its parent how
 /// tall it is (X: `twttr.private.resize`, Reddit: `resize.embed`), which
-/// goes to [onHeight].
+/// goes to [onHeight]. [autoplay] is for the native version: the app
+/// can't reach into another site's iframe to start its videos.
 class PostEmbedView extends StatefulWidget {
   final PostEmbed post;
   final bool dark;
+  final bool autoplay;
   final ValueChanged<double> onHeight;
   final VoidCallback onFailed;
 
@@ -23,6 +25,7 @@ class PostEmbedView extends StatefulWidget {
     required this.dark,
     required this.onHeight,
     required this.onFailed,
+    this.autoplay = false,
     super.key,
   });
 
@@ -98,6 +101,7 @@ class WebEmbedView extends StatelessWidget {
   final Uri src;
   final String prefix;
   final bool measure;
+  final bool autoplay;
   final ValueChanged<double>? onHeight;
   final VoidCallback? onLoaded;
   final VoidCallback onFailed;
@@ -109,6 +113,7 @@ class WebEmbedView extends StatelessWidget {
     required this.prefix,
     required this.onFailed,
     this.measure = true,
+    this.autoplay = false,
     this.onHeight,
     this.onLoaded,
     this.onNavigate,
