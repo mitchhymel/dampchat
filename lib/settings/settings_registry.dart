@@ -901,6 +901,26 @@ final List<SettingEntry> settingEntries = [
       'image packs',
     ],
   ),
+  const SettingEntry(
+    id: 'reactions.picker-resize',
+    section: 'reactions',
+    group: 'Emoji picker',
+    title: 'Resizing the picker',
+    description:
+        'Dragging the emoji picker bigger shows more emoji or makes them '
+        'bigger',
+    keywords: [
+      'resize',
+      'emoji picker',
+      'bigger',
+      'size',
+      'scale',
+      'zoom',
+      'drag',
+      'dialog',
+      'more emoji',
+    ],
+  ),
 
   // ── Media ──
   const SettingEntry(
@@ -986,10 +1006,10 @@ final List<SettingEntry> settingEntries = [
     ],
   ),
   SettingEntry(
-    id: 'media.emote-prefetch',
-    section: 'media',
+    id: 'reactions.emote-prefetch',
+    section: 'reactions',
     title: 'Download all custom emoji',
-    group: 'Custom emoji',
+    group: 'Custom emoji downloads',
     description: 'Save every custom emoji you can use on this device',
     keywords: const [
       'emote',
@@ -1002,10 +1022,10 @@ final List<SettingEntry> settingEntries = [
     available: () => EmoteCache.supported,
   ),
   SettingEntry(
-    id: 'media.emote-storage',
-    section: 'media',
+    id: 'reactions.emote-storage',
+    section: 'reactions',
     title: 'Custom emoji storage',
-    group: 'Custom emoji',
+    group: 'Custom emoji downloads',
     description: 'Space the saved custom emoji take, and clear them',
     keywords: const [
       'emote',

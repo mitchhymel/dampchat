@@ -5,7 +5,7 @@ import '../media/media_info.dart';
 import '../theme/dampchat_theme.dart';
 import 'setting_anchor.dart';
 
-/// Settings › Media › Custom emoji: whether every custom emoji the user
+/// Settings › Reactions › Custom emoji downloads: whether every custom emoji the user
 /// can use is downloaded ahead of time, and how much space the saved
 /// emoji take on this device. Not shown on web, which keeps no files.
 class EmoteCacheSettings extends StatelessWidget {
@@ -47,7 +47,7 @@ class EmoteCacheSettings extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingAnchor(
-          id: 'media.emote-prefetch',
+          id: 'reactions.emote-prefetch',
           child: ValueListenableBuilder<bool>(
             valueListenable: EmoteCache.prefetchEnabled,
             builder: (context, on, _) => SwitchListTile(
@@ -64,7 +64,7 @@ class EmoteCacheSettings extends StatelessWidget {
           ),
         ),
         SettingAnchor(
-          id: 'media.emote-storage',
+          id: 'reactions.emote-storage',
           child: ListenableBuilder(
             listenable: Listenable.merge([
               EmoteCache.disk,
