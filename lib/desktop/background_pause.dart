@@ -153,6 +153,12 @@ enum GifPlaybackLevel {
   /// click.
   emojiOnly('Emoji play, GIFs on hover'),
 
+  /// Animated emoji play, and one GIF in messages plays by itself: the one
+  /// lowest on screen (the newest), or the one under the mouse or last
+  /// clicked. Others hold still. Stickers and animated avatars play on
+  /// hover only.
+  oneGif('Emoji play, one GIF at a time'),
+
   /// Everything plays, holding still while a message list scrolls.
   pauseWhileScrolling('Play, pause while scrolling'),
 
@@ -176,7 +182,7 @@ enum GifPlaybackLevel {
 /// Elsewhere this is always [GifPlaybackLevel.always] for the getters below,
 /// and the separate Pause GIFs while scrolling switch applies.
 abstract final class GifPlayback {
-  static const _key = 'media.gifPlaybackLevel';
+  static const _key = 'media.gifPlayback';
 
   static bool get supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
@@ -199,6 +205,9 @@ abstract final class GifPlayback {
   static bool get inlinePlay =>
       _effective.index >= GifPlaybackLevel.pauseWhileScrolling.index;
 
+  /// Only one GIF in messages plays at a time ([GifPlaybackLevel.oneGif]).
+  static bool get oneAtATime => _effective == GifPlaybackLevel.oneGif;
+
   /// Pointing at a still GIF or emoji plays it (only where the slider
   /// exists, so other platforms keep their behaviour).
   static bool get hoverToPlay => supported;
@@ -207,11 +216,9 @@ abstract final class GifPlayback {
     if (!supported) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getInt(_key);
-      if (saved != null &&
-          saved >= 0 &&
-          saved < GifPlaybackLevel.values.length) {
-        level.value = GifPlaybackLevel.values[saved];
+      final saved = prefs.getString(_key);
+      for (final l in GifPlaybackLevel.values) {
+        if (l.name == saved) level.value = l;
       }
       BackgroundPause._syncLoops();
     } catch (e, s) {
@@ -223,7 +230,8 @@ abstract final class GifPlayback {
     level.value = value;
     BackgroundPause._syncLoops();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_key, value.index);
+    // By name, so adding steps later doesn't shift saved choices.
+    await prefs.setString(_key, value.name);
   }
 }
 

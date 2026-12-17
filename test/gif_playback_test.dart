@@ -49,8 +49,14 @@ void main() {
       GifPlayback.level.value = GifPlaybackLevel.emojiOnly;
       expect(GifPlayback.emojiPlay, isTrue);
       expect(GifPlayback.inlinePlay, isFalse);
+      expect(GifPlayback.oneAtATime, isFalse);
+      GifPlayback.level.value = GifPlaybackLevel.oneGif;
+      expect(GifPlayback.emojiPlay, isTrue);
+      expect(GifPlayback.inlinePlay, isFalse);
+      expect(GifPlayback.oneAtATime, isTrue);
       GifPlayback.level.value = GifPlaybackLevel.pauseWhileScrolling;
       expect(GifPlayback.inlinePlay, isTrue);
+      expect(GifPlayback.oneAtATime, isFalse);
     });
   });
 
@@ -150,5 +156,64 @@ void main() {
     GifPlayback.level.value = GifPlaybackLevel.always;
     await tester.pump();
     expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
+  }, variant: windows);
+
+  testWidgets('one at a time: the lowest GIF plays, hover moves it', (
+    tester,
+  ) async {
+    GifPlayback.level.value = GifPlaybackLevel.oneGif;
+    final top = GlobalKey();
+    final bottom = GlobalKey();
+    RawImage raw(GlobalKey k) => tester.widget<RawImage>(
+      find.descendant(of: find.byKey(k), matching: find.byType(RawImage)),
+    );
+    Future<void> real(Future<void> Function() f) async {
+      await tester.runAsync(() async {
+        await f();
+        for (var i = 0; i < 6; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 40));
+          await tester.pump();
+        }
+      });
+    }
+
+    await real(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              SizedBox(
+                width: 80,
+                height: 60,
+                child: GifPlayer(key: top, bytes: _gif),
+              ),
+              SizedBox(
+                width: 80,
+                height: 60,
+                child: GifPlayer(key: bottom, bytes: _gif),
+              ),
+            ],
+          ),
+        ),
+      );
+    });
+    var topFrame = raw(top).image;
+    var bottomFrame = raw(bottom).image;
+    await real(() async {});
+    expect(raw(top).image, same(topFrame), reason: 'upper one holds still');
+    expect(raw(bottom).image, isNot(same(bottomFrame)), reason: 'lowest plays');
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await real(() async {
+      await mouse.addPointer(location: tester.getCenter(find.byKey(top)));
+      await tester.pump();
+    });
+    topFrame = raw(top).image;
+    bottomFrame = raw(bottom).image;
+    await real(() async {});
+    expect(raw(top).image, isNot(same(topFrame)), reason: 'hovered plays');
+    expect(raw(bottom).image, same(bottomFrame), reason: 'only one plays');
+    await mouse.removePointer();
   }, variant: windows);
 }

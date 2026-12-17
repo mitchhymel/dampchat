@@ -497,6 +497,10 @@ class GifPlaybackSlider extends StatelessWidget {
       'Animated emoji play in reactions, messages and the room list. GIFs, '
           'stickers and avatars play while the mouse is over them, or click '
           'a GIF to keep it playing.',
+    GifPlaybackLevel.oneGif =>
+      'Animated emoji play. Only one GIF plays at a time: the newest on '
+          'screen, or the one under the mouse or that you clicked. Stickers '
+          'and avatars play while the mouse is over them.',
     GifPlaybackLevel.pauseWhileScrolling =>
       'GIFs and animated emoji play, and hold still while you scroll '
           'through messages.',

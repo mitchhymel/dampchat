@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../desktop/background_pause.dart';
@@ -63,13 +64,40 @@ class _GifPlayerState extends State<GifPlayer> {
 
   bool get _autoplay => widget.autoplay && GifPlayback.inlinePlay;
 
-  bool get _showing => _playing || (_hovered && !_hoverMuted);
+  /// One GIF at a time ([GifPlaybackLevel.oneGif]): clicked to pause, so
+  /// it isn't picked to play by itself.
+  bool _userPaused = false;
+
+  bool get _oneMode => GifPlayback.oneAtATime;
+
+  bool get _showing => _oneMode
+      ? identical(_GifSlot.owner.value, this)
+      : _playing || (_hovered && !_hoverMuted);
 
   void _onPlaybackLevel() {
     if (!mounted) return;
-    setState(() => _playing = _autoplay);
+    _GifSlot.forget(this);
+    setState(() {
+      _playing = _autoplay;
+      _userPaused = false;
+      _hoverMuted = false;
+    });
+    if (_oneMode && _hovered) _GifSlot.hovered = this;
+    _syncCandidate();
     _schedule();
   }
+
+  void _onOwner() {
+    if (!mounted) return;
+    setState(() {});
+    _schedule();
+  }
+
+  /// In one-at-a-time mode, offers this GIF to play by itself.
+  void _syncCandidate() => _GifSlot.setCandidate(
+    this,
+    mounted && _oneMode && widget.autoplay && !_userPaused && _animated,
+  );
 
   void _setHovered(bool v) {
     if (_hovered == v || !mounted) return;
@@ -77,6 +105,14 @@ class _GifPlayerState extends State<GifPlayer> {
       _hovered = v;
       if (!v) _hoverMuted = false;
     });
+    if (_oneMode) {
+      if (v && !_hoverMuted) {
+        _GifSlot.hovered = this;
+      } else if (identical(_GifSlot.hovered, this)) {
+        _GifSlot.hovered = null;
+      }
+      _GifSlot.update();
+    }
     _schedule();
   }
 
@@ -91,6 +127,8 @@ class _GifPlayerState extends State<GifPlayer> {
 
   void _onBackgroundPause() {
     _updateEnabled();
+    // A scroll settled: the newest GIF on screen may have changed.
+    if (_oneMode && !BackgroundPause.loopsPaused.value) _GifSlot.update();
     _schedule();
   }
 
@@ -104,13 +142,16 @@ class _GifPlayerState extends State<GifPlayer> {
     super.initState();
     BackgroundPause.loopsPaused.addListener(_onBackgroundPause);
     GifPlayback.level.addListener(_onPlaybackLevel);
+    _GifSlot.owner.addListener(_onOwner);
     _open();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _tickerOn = TickerMode.valuesOf(context).enabled;
+    final on = TickerMode.valuesOf(context).enabled;
+    if (on != _tickerOn && _oneMode) _GifSlot.update();
+    _tickerOn = on;
     _updateEnabled();
     _schedule();
   }
@@ -124,6 +165,7 @@ class _GifPlayerState extends State<GifPlayer> {
     }
     if (old.autoplay != widget.autoplay) {
       _playing = _autoplay;
+      _syncCandidate();
       _schedule();
     }
   }
@@ -174,6 +216,7 @@ class _GifPlayerState extends State<GifPlayer> {
         _frameDuration = info.duration;
       });
       if (first) {
+        _syncCandidate();
         widget.onSize?.call(
           Size(info.image.width.toDouble(), info.image.height.toDouble()),
         );
@@ -203,6 +246,24 @@ class _GifPlayerState extends State<GifPlayer> {
   }
 
   void _toggle() {
+    if (_oneMode) {
+      setState(() {
+        if (_showing) {
+          // Pause; another GIF can take its turn.
+          _userPaused = true;
+          _hoverMuted = _hovered;
+          _GifSlot.forget(this);
+        } else {
+          _userPaused = false;
+          _hoverMuted = false;
+          _GifSlot.pinned = this;
+          _GifSlot.update();
+        }
+      });
+      _syncCandidate();
+      _schedule();
+      return;
+    }
     setState(() {
       if (_playing) {
         // Pause, and stay paused while the mouse is still over it.
@@ -222,6 +283,8 @@ class _GifPlayerState extends State<GifPlayer> {
   void dispose() {
     BackgroundPause.loopsPaused.removeListener(_onBackgroundPause);
     GifPlayback.level.removeListener(_onPlaybackLevel);
+    _GifSlot.owner.removeListener(_onOwner);
+    _GifSlot.forget(this);
     _generation++;
     _close();
     _activity.dispose();
@@ -243,7 +306,7 @@ class _GifPlayerState extends State<GifPlayer> {
     if (!_animated) return SizedBox.expand(child: image);
     return Semantics(
       button: true,
-      label: _playing ? 'Pause GIF' : 'Play GIF',
+      label: (_oneMode ? _showing : _playing) ? 'Pause GIF' : 'Play GIF',
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: GifPlayback.hoverToPlay ? (_) => _setHovered(true) : null,
@@ -276,5 +339,67 @@ class _GifPlayerState extends State<GifPlayer> {
         ),
       ),
     );
+  }
+}
+
+/// Settings > Media > GIF playback > "Emoji play, one GIF at a time": which
+/// GIF in messages may play. The one under the mouse, else the one last
+/// clicked, else the one lowest on screen (the newest message), so at most
+/// one animates.
+abstract final class _GifSlot {
+  static final owner = ValueNotifier<_GifPlayerState?>(null);
+  static final _candidates = <_GifPlayerState>{};
+  static _GifPlayerState? hovered;
+  static _GifPlayerState? pinned;
+  static bool _queued = false;
+
+  static void setCandidate(_GifPlayerState s, bool on) {
+    final changed = on ? _candidates.add(s) : _candidates.remove(s);
+    if (changed) update();
+  }
+
+  static void forget(_GifPlayerState s) {
+    _candidates.remove(s);
+    if (identical(hovered, s)) hovered = null;
+    if (identical(pinned, s)) pinned = null;
+    if (identical(owner.value, s)) owner.value = null;
+    update();
+  }
+
+  /// Picks the owner after the next layout, when positions are known.
+  static void update() {
+    if (_queued) return;
+    _queued = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _queued = false;
+      owner.value = GifPlayback.oneAtATime
+          ? hovered ?? pinned ?? _pick()
+          : null;
+    });
+    SchedulerBinding.instance.ensureVisualUpdate();
+  }
+
+  static _GifPlayerState? _pick() {
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isEmpty) return null;
+    final view = views.first;
+    final screen = Offset.zero & (view.physicalSize / view.devicePixelRatio);
+    _GifPlayerState? best;
+    var bestBottom = double.negativeInfinity;
+    for (final s in _candidates) {
+      if (!s.mounted || !s._tickerOn) continue;
+      final box = s.context.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+      final rect = MatrixUtils.transformRect(
+        box.getTransformTo(null),
+        Offset.zero & box.size,
+      );
+      if (!rect.overlaps(screen)) continue;
+      if (rect.bottom > bestBottom) {
+        bestBottom = rect.bottom;
+        best = s;
+      }
+    }
+    return best;
   }
 }
