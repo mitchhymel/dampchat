@@ -73,6 +73,8 @@ Future<void> _main(List<String> args) async {
   unawaited(CloseToTray.load());
   // Desktop: whether animations stop while the window isn't active.
   unawaited(BackgroundPause.load());
+  // Whether GIFs hold still while a message list scrolls.
+  unawaited(ScrollPause.load());
   // The user's keyboard shortcuts (defaults until read).
   unawaited(ShortcutBindings.instance.load());
   // Android/iOS: files and links shared from other apps.

@@ -297,6 +297,23 @@ class MediaSettings extends StatelessWidget {
                 ),
               ),
             SettingAnchor(
+              id: 'media.pause-while-scrolling',
+              child: ValueListenableBuilder<bool>(
+                valueListenable: ScrollPause.enabled,
+                builder: (context, on, _) => SwitchListTile(
+                  value: on,
+                  onChanged: ScrollPause.setEnabled,
+                  title: const Text('Pause GIFs while scrolling'),
+                  subtitle: const Text(
+                    'While you scroll through messages, GIFs and animated '
+                    'emoji hold still and carry on when you stop. Some '
+                    'graphics drivers (seen with NVIDIA on Windows) can crash '
+                    'an app that scrolls many moving pictures at once.',
+                  ),
+                ),
+              ),
+            ),
+            SettingAnchor(
               id: 'media.music-previews',
               child: SwitchListTile(
                 value: p.musicPreviews,

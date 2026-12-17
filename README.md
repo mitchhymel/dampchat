@@ -241,6 +241,10 @@ rooms.
   draws nothing and leaves the GPU alone. New messages, the room list and
   unread badges still update while it's in the background. Added after the
   NVIDIA driver crashed dampchat while it sat unfocused in the background.
+- **Pause GIFs while scrolling** (Settings > Media, on by default on
+  desktop, off on phones and web): while a message list scrolls, GIFs,
+  animated emoji and other looping animations hold their frame and carry on
+  a moment after it stops. Another guard against the NVIDIA driver crash.
 - **Reactions** with an emoji picker and recent emoji, **replies**,
   **pinned messages**, and **threads** (create, reply and view). On
   desktop, hovering a message shows your 3 most recently used emoji

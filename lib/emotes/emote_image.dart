@@ -90,10 +90,10 @@ class _EmoteFramesState extends State<EmoteFrames> {
   bool _tickerOn = true;
   final _activity = MediaActivityToken(ActiveMediaKind.emote);
 
-  /// Loops hold still while the window is in the background
-  /// (Settings > Media > Pause animations in the background).
+  /// Loops hold still while the window is in the background or a message
+  /// list scrolls (Settings > Media).
   void _updateEnabled() =>
-      _tickerEnabled = _tickerOn && !BackgroundPause.paused.value;
+      _tickerEnabled = _tickerOn && !BackgroundPause.loopsPaused.value;
 
   void _onBackgroundPause() {
     _updateEnabled();
@@ -110,7 +110,7 @@ class _EmoteFramesState extends State<EmoteFrames> {
   @override
   void initState() {
     super.initState();
-    BackgroundPause.paused.addListener(_onBackgroundPause);
+    BackgroundPause.loopsPaused.addListener(_onBackgroundPause);
   }
 
   @override
@@ -218,7 +218,7 @@ class _EmoteFramesState extends State<EmoteFrames> {
 
   @override
   void dispose() {
-    BackgroundPause.paused.removeListener(_onBackgroundPause);
+    BackgroundPause.loopsPaused.removeListener(_onBackgroundPause);
     _close();
     _activity.dispose();
     super.dispose();
