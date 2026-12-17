@@ -901,6 +901,26 @@ final List<SettingEntry> settingEntries = [
       'image packs',
     ],
   ),
+  const SettingEntry(
+    id: 'reactions.picker-resize',
+    section: 'reactions',
+    group: 'Emoji picker',
+    title: 'Resizing the picker',
+    description:
+        'Dragging the emoji picker bigger shows more emoji or makes them '
+        'bigger',
+    keywords: [
+      'resize',
+      'emoji picker',
+      'bigger',
+      'size',
+      'scale',
+      'zoom',
+      'drag',
+      'dialog',
+      'more emoji',
+    ],
+  ),
 
   // ── Media ──
   const SettingEntry(

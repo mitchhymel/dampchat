@@ -249,8 +249,9 @@ rooms.
   Reactions > Quick reactions you can instead pick your own 6 (synced to
   your account): desktop shows the first 3, phones all 6. On wide windows
   the reaction emoji picker can be resized by dragging its edges or
-  corners: bigger shows more emoji at the same size, the size is
-  remembered on that device, and double-clicking an edge resets it.
+  corners: bigger shows more emoji at the same size (or makes them bigger,
+  Settings > Reactions > Resizing the picker), the size is remembered on
+  that device, and double-clicking an edge resets it.
 - **Message gestures** (Settings > Gestures): choose what double tap,
   triple tap, swipe right and swipe left do to a message: react with any
   emoji (Unicode or custom), reply, reply in a thread, edit your own

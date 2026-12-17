@@ -84,6 +84,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(dialogSize(tester), Size(EmojiPickerPrefs.minDialogSize.width, 540));
   });
+
+  testWidgets('with "Bigger emoji" the emoji grow with the picker', (
+    tester,
+  ) async {
+    await EmojiPickerPrefs.setResizeGrowsEmoji(true);
+    addTearDown(() => EmojiPickerPrefs.setResizeGrowsEmoji(false));
+    await EmojiPickerPrefs.setDialogSize(EmojiPickerPrefs.defaultDialogSize);
+    final ctx = await pumpHost(tester);
+    showEmojiPicker(ctx, client: _FakeClient());
+    await tester.pumpAndSettle();
+    final cell = find.byWidgetPredicate(
+      (w) => w.runtimeType.toString() == '_EmojiCell',
+    );
+    final before = tester.getSize(cell.first).width;
+    await tester.drag(
+      find.byKey(const ValueKey('resize-grip-1.0-0.0')),
+      const Offset(100, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    // 400 -> 600 wide: same emoji per row, so each cell is ~1.5x wider.
+    expect(
+      tester.getSize(cell.first).width,
+      moreOrLessEquals(before * 584 / 384, epsilon: 1),
+    );
+  });
 }
 
 class _FakeClient extends Fake implements Client {

@@ -112,6 +112,10 @@ class ReactionSettings extends StatelessWidget {
             id: 'reactions.picker-sort',
             child: EmoteSortSetting(),
           ),
+          const SettingAnchor(
+            id: 'reactions.picker-resize',
+            child: PickerResizeSetting(),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(

@@ -171,11 +171,15 @@ Future<PickerItem?> showEmojiPicker(
         minSize: EmojiPickerPrefs.minDialogSize,
         onResized: EmojiPickerPrefs.setDialogSize,
         backgroundColor: c.sidebar,
-        child: EmojiPicker(
-          client: client,
-          extraSections: extra,
-          baseWidth: EmojiPickerPrefs.defaultDialogSize.width,
-          onPicked: (item) => Navigator.pop(context, item),
+        child: ValueListenableBuilder<bool>(
+          valueListenable: EmojiPickerPrefs.resizeGrowsEmoji,
+          builder: (context, grow, _) => EmojiPicker(
+            client: client,
+            extraSections: extra,
+            // Settings › Reactions › Resizing the picker.
+            baseWidth: grow ? null : EmojiPickerPrefs.defaultDialogSize.width,
+            onPicked: (item) => Navigator.pop(context, item),
+          ),
         ),
       ),
     );
