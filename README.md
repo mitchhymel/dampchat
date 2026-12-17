@@ -354,7 +354,9 @@ rooms.
   website links get a card with the site, title, description and picture,
   fetched by your homeserver so the site never sees your IP. Each kind can
   be turned off in Settings > Media, and website previews separately for
-  encrypted rooms.
+  encrypted rooms. Settings > Media > Autoplay videos in link previews (off
+  by default) starts videos in Reddit, X and Instagram posts and YouTube
+  cards by themselves, muted (in the apps; on web only YouTube autoplays).
 - **Message styles**: Flat or Cards, from Settings > Appearance, with a
   live preview there that also follows card width, card tint, corner
   roundness and avatar shape as you change them. Cards take 80% of the width

@@ -1,5 +1,6 @@
 import 'package:dampchat/media/link_previews.dart';
 import 'package:dampchat/media/post_embeds.dart';
+import 'package:dampchat/settings/media_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -221,5 +222,19 @@ void main() {
   test('measure script uses the given channel', () {
     expect(embedMeasureScript('DampEmbed'), contains('window["DampEmbed"]'));
     expect(embedMeasureScript(null), contains('chrome.webview.postMessage'));
+  });
+
+  test('autoplay script starts videos muted, also in shadow roots', () {
+    expect(embedAutoplayScript, contains('v.muted = true'));
+    expect(embedAutoplayScript, contains('shadowRoot'));
+    expect(embedAutoplayScript, contains('playsinline'));
+  });
+
+  test('link preview autoplay is off unless turned on', () {
+    expect(const MediaPrefs().autoplayEmbeds, isFalse);
+    final on = const MediaPrefs().copyWith(autoplayEmbeds: true);
+    expect(on.autoplayEmbeds, isTrue);
+    expect(on, isNot(const MediaPrefs()));
+    expect(on.copyWith(autoplayEmbeds: false), const MediaPrefs());
   });
 }

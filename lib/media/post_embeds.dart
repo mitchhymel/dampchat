@@ -346,3 +346,56 @@ String embedMeasureScript(String? channel) {
 })();
 ''';
 }
+
+/// Script run in an embed page in native webviews when the user has
+/// turned on autoplay for link previews: starts each video in the post
+/// (also inside the page's web components, like Reddit's player), muted
+/// and inline, once. A video the user pauses or unmutes afterwards is left
+/// alone. Players that only make their video after a while are found by
+/// looking again for the first half minute.
+const embedAutoplayScript = '''
+(function(){
+  if (window.__dampAutoplay) return; window.__dampAutoplay = true;
+  var started = new WeakSet(), tries = new WeakMap();
+  function videos(root, out){
+    var all = root.querySelectorAll('*');
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (el.tagName === 'VIDEO') out.push(el);
+      var tag = el.tagName.toLowerCase();
+      if (tag.indexOf('shreddit-player') === 0 && !el.hasAttribute('autoplay')) {
+        el.setAttribute('autoplay', '');
+      }
+      if (el.shadowRoot) videos(el.shadowRoot, out);
+    }
+    return out;
+  }
+  function start(v){
+    if (started.has(v)) return;
+    var n = tries.get(v) || 0;
+    if (n >= 5) return;
+    tries.set(v, n + 1);
+    v.muted = true; v.defaultMuted = true;
+    v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
+    if (!v.paused) { started.add(v); return; }
+    try {
+      var p = v.play();
+      if (p && p.then) p.then(function(){ started.add(v); }, function(){});
+      else started.add(v);
+    } catch (_) {}
+  }
+  function scan(){ var b = document.body; if (b) videos(document, []).forEach(start); }
+  var queued = 0;
+  function soon(){ if (queued) return; queued = setTimeout(function(){ queued = 0; scan(); }, 250); }
+  function begin(){
+    scan();
+    var watch = new MutationObserver(soon);
+    watch.observe(document.documentElement, {childList:true, subtree:true});
+    var n = 0, h = setInterval(function(){
+      scan();
+      if (++n >= 30) { clearInterval(h); watch.disconnect(); }
+    }, 1000);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', begin); else begin();
+})();
+''';

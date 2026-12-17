@@ -14,12 +14,16 @@ class YoutubeView extends StatelessWidget {
   final YoutubeLink link;
   final Duration start;
   final bool autoplay;
+
+  /// Starts with the sound off (videos that start by themselves).
+  final bool muted;
   final ValueChanged<YoutubePlayerHandle>? onCreated;
 
   const YoutubeView({
     required this.link,
     this.start = Duration.zero,
     this.autoplay = true,
+    this.muted = false,
     this.onCreated,
     super.key,
   });
@@ -31,6 +35,7 @@ class YoutubeView extends StatelessWidget {
     final src = link.embedUri(
       start: start,
       autoplay: autoplay,
+      muted: muted,
       fullscreenButton: true,
     );
     final viewType = 'dampchat-youtube:$src';

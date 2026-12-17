@@ -90,5 +90,7 @@ void main() {
     final html = youtubePlayerHtml(src: uri);
     expect(html, contains('"$uri"'));
     expect(youtubePlayerHtml(), contains('var src = null ||'));
+    expect(uri.queryParameters.containsKey('mute'), isFalse);
+    expect(link.embedUri(muted: true).queryParameters['mute'], '1');
   });
 }

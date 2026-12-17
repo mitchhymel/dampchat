@@ -1152,6 +1152,23 @@ final List<SettingEntry> settingEntries = [
     keywords: ['instagram', 'caption', 'text', 'embed'],
   ),
   const SettingEntry(
+    id: 'media.autoplay-embeds',
+    section: 'media',
+    title: 'Autoplay videos in link previews',
+    description: 'Start Reddit, X, Instagram and YouTube videos by themselves',
+    keywords: [
+      'autoplay',
+      'auto play',
+      'video',
+      'reddit',
+      'youtube',
+      'instagram',
+      'twitter',
+      'embed',
+      'muted',
+    ],
+  ),
+  const SettingEntry(
     id: 'media.link-previews',
     section: 'media',
     title: 'Website link previews',

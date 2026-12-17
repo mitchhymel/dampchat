@@ -42,10 +42,12 @@ class YoutubeLink {
   Uri embedUri({
     Duration start = Duration.zero,
     bool autoplay = true,
+    bool muted = false,
     bool fullscreenButton = false,
     String? origin,
   }) => Uri.https('www.youtube-nocookie.com', '/embed/$id', {
     'autoplay': autoplay ? '1' : '0',
+    if (muted) 'mute': '1',
     'playsinline': '1',
     'rel': '0',
     'fs': fullscreenButton ? '1' : '0',
