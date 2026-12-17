@@ -484,6 +484,8 @@ bool FlutterWindow::OnCreate() {
           result->NotImplemented();
         }
       });
+  headset_mute_ = std::make_unique<HeadsetMute>(
+      flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -514,6 +516,7 @@ void FlutterWindow::OnDestroy() {
   tray_icon_.Remove();
   clipboard_channel_ = nullptr;
   app_channel_ = nullptr;
+  headset_mute_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -541,6 +544,15 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
   if (message == tray_icon_.taskbar_created_message()) {
     tray_icon_.Readd();
+    return 0;
+  }
+  if (message == HeadsetMute::Message()) {
+    if (headset_mute_) {
+      headset_mute_->HandleMessage(wparam, lparam);
+    } else if (wparam != 0 && lparam != 0) {
+      // A mute event posted as the window was closing.
+      HeadsetMute::Discard(wparam, lparam);
+    }
     return 0;
   }
   if (message == ShowWindowMessage()) {

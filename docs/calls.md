@@ -194,3 +194,31 @@ process while the broadcast lasts:
   processing switches, used for every call's capture options. The mic test in
   Settings sends the microphone over a local WebRTC loopback, reads
   `audioLevel` from its stats and can play the far end back.
+
+## Headset mute buttons
+
+`lib/calls/platform/headset_mute.dart` (channel `dampchat/headset_mute`)
+starts a native watcher once a call is connected and Settings > Voice &
+video > Headset mute button is on. Headsets don't send one standard mute
+signal, so each platform listens where its system reports one, and keeps
+that system mute equal to the call's mute both ways so the next press
+always flips the call. The system mute is put back when the call ends.
+
+- Windows (`windows/runner/headset_mute.cpp`): the mute switch
+  (IAudioEndpointVolume) of the capture endpoints this process has an
+  audio session on, falling back to the default microphones. Bluetooth
+  hands-free headsets report their mute button with AT+VGM and USB headsets
+  through their audio control, and Windows turns both into that switch.
+  Devices connecting mid-call are picked up (IMMNotificationClient).
+- Android (`HeadsetMute.kt`): the system microphone mute
+  (ACTION_MICROPHONE_MUTE_CHANGED; the system flips it for KEYCODE_MUTE),
+  plus a media session during the call that turns hook / play-pause
+  buttons into a mute toggle. WebRTC's audio routing unmutes the system
+  microphone as it starts, so changes in the first 1.5 s are undone, not
+  passed on.
+- iOS 17+ (`HeadsetMuteChannel` in `AppDelegate.swift`): AVAudioApplication
+  input mute, which AirPods and Beats mute gestures flip.
+
+Each headset press is written to the diagnostic log ("[Call] Headset ...")
+with where it came from, which helps when a headset does nothing.
+

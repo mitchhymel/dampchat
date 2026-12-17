@@ -7,6 +7,7 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:material_ui/material_ui.dart';
 
 import '../calls/call_prefs.dart';
+import '../calls/platform/headset_mute.dart';
 import '../calls/room_call.dart';
 import '../theme/dampchat_theme.dart';
 import 'setting_anchor.dart';
@@ -339,6 +340,25 @@ class _CallSettingsState extends State<CallSettings> {
       id: 'calls.reaction-volume',
       child: _ReactionVolumeSlider(),
     ),
+    if (HeadsetMute.supported)
+      ValueListenableBuilder<bool>(
+        valueListenable: CallPrefs.headsetMute,
+        builder: (context, v, _) => SettingAnchor(
+          id: 'calls.headset-mute',
+          child: SwitchListTile(
+            value: v,
+            onChanged: CallPrefs.setHeadsetMute,
+            title: const Text('Headset mute button'),
+            subtitle: Text(
+              defaultTargetPlatform == TargetPlatform.android
+                  ? 'The mute or play/pause button on a Bluetooth or wired '
+                        'headset mutes and unmutes you in calls'
+                  : 'The mute button or gesture on your headset mutes and '
+                        'unmutes you in calls',
+            ),
+          ),
+        ),
+      ),
   ];
 
   Widget _header(BuildContext context, String text) => Padding(
