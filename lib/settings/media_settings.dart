@@ -306,23 +306,30 @@ class MediaSettings extends StatelessWidget {
                   ),
                 ),
               ),
-            SettingAnchor(
-              id: 'media.pause-while-scrolling',
-              child: ValueListenableBuilder<bool>(
-                valueListenable: ScrollPause.enabled,
-                builder: (context, on, _) => SwitchListTile(
-                  value: on,
-                  onChanged: ScrollPause.setEnabled,
-                  title: const Text('Pause GIFs while scrolling'),
-                  subtitle: const Text(
-                    'While you scroll through messages, GIFs and animated '
-                    'emoji hold still and carry on when you stop. Some '
-                    'graphics drivers (seen with NVIDIA on Windows) can crash '
-                    'an app that scrolls many moving pictures at once.',
+            if (GifPlayback.supported)
+              const SettingAnchor(
+                id: 'media.gif-playback',
+                child: GifPlaybackSlider(),
+              ),
+            // On Windows the GIF playback slider covers this.
+            if (!GifPlayback.supported)
+              SettingAnchor(
+                id: 'media.pause-while-scrolling',
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: ScrollPause.enabled,
+                  builder: (context, on, _) => SwitchListTile(
+                    value: on,
+                    onChanged: ScrollPause.setEnabled,
+                    title: const Text('Pause GIFs while scrolling'),
+                    subtitle: const Text(
+                      'While you scroll through messages, GIFs and animated '
+                      'emoji hold still and carry on when you stop. Some '
+                      'graphics drivers (seen with NVIDIA on Windows) can crash '
+                      'an app that scrolls many moving pictures at once.',
+                    ),
                   ),
                 ),
               ),
-            ),
             SettingAnchor(
               id: 'media.music-previews',
               child: SwitchListTile(
@@ -467,6 +474,89 @@ class MediaSettings extends StatelessWidget {
                 'encrypted either way.',
                 style: TextStyle(color: c.muted, fontSize: 13),
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Settings › Media › GIF playback (Windows): a slider from "only when I
+/// point at them" to "always play" for GIFs and animated emoji in the
+/// timeline and room list. Per device.
+class GifPlaybackSlider extends StatelessWidget {
+  const GifPlaybackSlider({super.key});
+
+  static String describe(GifPlaybackLevel level) => switch (level) {
+    GifPlaybackLevel.hoverOnly =>
+      'Nothing moves by itself. GIFs, animated emoji (in reactions, '
+          'messages and the room list), stickers and avatars play while '
+          'the mouse is over them. Click a GIF to keep it playing.',
+    GifPlaybackLevel.emojiOnly =>
+      'Animated emoji play in reactions, messages and the room list. GIFs, '
+          'stickers and avatars play while the mouse is over them, or click '
+          'a GIF to keep it playing.',
+    GifPlaybackLevel.oneGif =>
+      'Animated emoji play. Only one GIF plays at a time: the newest on '
+          'screen, or the one under the mouse or that you clicked. Stickers '
+          'and avatars play while the mouse is over them.',
+    GifPlaybackLevel.pauseWhileScrolling =>
+      'GIFs and animated emoji play, and hold still while you scroll '
+          'through messages.',
+    GifPlaybackLevel.always =>
+      'GIFs and animated emoji play all the time, even while scrolling.',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DampColors.of(context);
+    return ValueListenableBuilder<GifPlaybackLevel>(
+      valueListenable: GifPlayback.level,
+      builder: (context, level, _) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('GIF playback', style: TextStyle(color: c.text, fontSize: 16)),
+            const SizedBox(height: 2),
+            Text(
+              'How much moves on screen. Some graphics drivers (seen with '
+              'NVIDIA on Windows) can crash dampchat while GIFs play, so '
+              'slide left if it keeps crashing. Saved on this device only.',
+              style: TextStyle(color: c.muted, fontSize: 13),
+            ),
+            Slider(
+              value: level.index.toDouble(),
+              min: 0,
+              max: (GifPlaybackLevel.values.length - 1).toDouble(),
+              divisions: GifPlaybackLevel.values.length - 1,
+              label: level.label,
+              semanticFormatterCallback: (v) =>
+                  GifPlaybackLevel.values[v.round()].label,
+              onChanged: (v) =>
+                  GifPlayback.setLevel(GifPlaybackLevel.values[v.round()]),
+            ),
+            Row(
+              children: [
+                Text('Fewer', style: TextStyle(color: c.muted, fontSize: 12)),
+                const Spacer(),
+                Text('More', style: TextStyle(color: c.muted, fontSize: 12)),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              level.label,
+              style: TextStyle(
+                color: c.text,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              describe(level),
+              style: TextStyle(color: c.muted, fontSize: 13),
             ),
           ],
         ),

@@ -208,6 +208,7 @@ class ChatBackgroundView extends StatelessWidget {
               final bytes = snap.data;
               if (bytes == null) return const SizedBox.shrink();
               Widget img = PauseImageInBackground(
+                followsGifPlayback: false,
                 builder: (context, frameBuilder) => Image.memory(
                   bytes,
                   fit: BoxFit.cover,

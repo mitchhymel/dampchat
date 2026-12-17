@@ -7,6 +7,7 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../desktop/background_pause.dart';
 import '../emotes/big_emoji.dart';
 import '../emotes/emote_image.dart';
 import '../settings/emote_size_prefs.dart';
@@ -818,7 +819,7 @@ class _Blocks {
 
 /// A small mxc:// image shown in a line of text, like a custom emote.
 /// Animated emoji (GIFs) play while Settings › Media › "Play animated
-/// emoji" is on.
+/// emoji" is on (and, on Windows, as GIF playback allows).
 class InlineMxcImage extends StatefulWidget {
   final Client client;
   final Uri mxc;
@@ -905,13 +906,22 @@ class _InlineMxcImageState extends State<InlineMxcImage> {
         if (snap.hasError) return fallback(context);
         final bytes = snap.data;
         if (bytes == null) return SizedBox.square(dimension: widget.height);
-        return ValueListenableBuilder<MediaPrefs>(
-          valueListenable: MediaPrefs.listenable(widget.client),
-          builder: (context, prefs, _) => EmoteFrames(
-            bytes: bytes,
-            height: widget.height,
-            animate: prefs.animateEmotes,
-            errorBuilder: fallback,
+        // On Windows, Settings › Media › GIF playback can hold emoji still
+        // until the mouse is over them.
+        return HoverToPlay(
+          builder: (context, hovered) => ListenableBuilder(
+            listenable: Listenable.merge([
+              MediaPrefs.listenable(widget.client),
+              GifPlayback.level,
+            ]),
+            builder: (context, _) => EmoteFrames(
+              bytes: bytes,
+              height: widget.height,
+              animate:
+                  MediaPrefs.listenable(widget.client).value.animateEmotes &&
+                  (GifPlayback.emojiPlay || hovered),
+              errorBuilder: fallback,
+            ),
           ),
         );
       },
