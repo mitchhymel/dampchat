@@ -109,7 +109,13 @@ abstract final class ScrollPause {
   /// Lists that are scrolling now (or stopped less than [settle] ago).
   static final _active = <Object>{};
 
-  static bool get _scrolling => enabled.value && _active.isNotEmpty;
+  /// On Windows the GIF playback slider decides instead (every step but
+  /// "Always play" pauses while scrolling).
+  static bool get _on => GifPlayback.supported
+      ? GifPlayback.level.value != GifPlaybackLevel.always
+      : enabled.value;
+
+  static bool get _scrolling => _on && _active.isNotEmpty;
 
   static Future<void> load() async {
     try {
@@ -130,6 +136,123 @@ abstract final class ScrollPause {
   static void _set(Object list, bool scrolling) {
     final changed = scrolling ? _active.add(list) : _active.remove(list);
     if (changed) BackgroundPause._syncLoops();
+  }
+}
+
+/// Steps of Settings > Media > GIF playback (Windows), from most to least
+/// restrictive.
+enum GifPlaybackLevel {
+  /// Nothing animates by itself. GIFs, animated emoji (reaction chips,
+  /// message text, the room list, the emoji picker), stickers and avatars
+  /// show a still frame; they play while the mouse is over them, and a GIF
+  /// in a message also plays when clicked.
+  hoverOnly('Only when I point at them'),
+
+  /// Animated emoji play (reaction chips, message text, room list, emoji
+  /// picker). GIFs, stickers and animated avatars only play on hover or
+  /// click.
+  emojiOnly('Emoji play, GIFs on hover'),
+
+  /// Everything plays, holding still while a message list scrolls.
+  pauseWhileScrolling('Play, pause while scrolling'),
+
+  /// Everything plays all the time.
+  always('Always play');
+
+  final String label;
+
+  const GifPlaybackLevel(this.label);
+}
+
+/// Settings > Media > GIF playback: a slider (Windows only, per device)
+/// for where and when GIFs and animated emoji play in the timeline and the
+/// room list.
+///
+/// Why: the NVIDIA Direct3D driver on Windows (nvwgf2umx.dll) still crashes
+/// dampchat with GIFs on screen after the background and scrolling pauses
+/// (see [BackgroundPause], [ScrollPause]). Fewer things animating means less
+/// of the work it crashes on, so users can trade animation for stability.
+///
+/// Elsewhere this is always [GifPlaybackLevel.always] for the getters below,
+/// and the separate Pause GIFs while scrolling switch applies.
+abstract final class GifPlayback {
+  static const _key = 'media.gifPlaybackLevel';
+
+  static bool get supported =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
+  /// Defaults to how Windows behaved before the slider existed.
+  static const defaultLevel = GifPlaybackLevel.pauseWhileScrolling;
+
+  static final level = ValueNotifier<GifPlaybackLevel>(defaultLevel);
+
+  static GifPlaybackLevel get _effective =>
+      supported ? level.value : GifPlaybackLevel.always;
+
+  /// Animated custom emoji (reaction chips, message text, room list
+  /// previews, the emoji picker) play by themselves.
+  static bool get emojiPlay =>
+      _effective.index >= GifPlaybackLevel.emojiOnly.index;
+
+  /// GIFs in messages, animated stickers, avatars and link preview pictures
+  /// play by themselves.
+  static bool get inlinePlay =>
+      _effective.index >= GifPlaybackLevel.pauseWhileScrolling.index;
+
+  /// Pointing at a still GIF or emoji plays it (only where the slider
+  /// exists, so other platforms keep their behaviour).
+  static bool get hoverToPlay => supported;
+
+  static Future<void> load() async {
+    if (!supported) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getInt(_key);
+      if (saved != null &&
+          saved >= 0 &&
+          saved < GifPlaybackLevel.values.length) {
+        level.value = GifPlaybackLevel.values[saved];
+      }
+      BackgroundPause._syncLoops();
+    } catch (e, s) {
+      Logs().w('Could not read the GIF playback setting', e, s);
+    }
+  }
+
+  static Future<void> setLevel(GifPlaybackLevel value) async {
+    level.value = value;
+    BackgroundPause._syncLoops();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_key, value.index);
+  }
+}
+
+/// Plays [builder]'s animation while the mouse is over it, where
+/// [GifPlayback.hoverToPlay] allows. [builder] gets whether it's hovered.
+class HoverToPlay extends StatefulWidget {
+  final Widget Function(BuildContext context, bool hovered) builder;
+
+  const HoverToPlay({required this.builder, super.key});
+
+  @override
+  State<HoverToPlay> createState() => _HoverToPlayState();
+}
+
+class _HoverToPlayState extends State<HoverToPlay> {
+  bool _hovered = false;
+
+  void _set(bool v) {
+    if (_hovered != v && mounted) setState(() => _hovered = v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!GifPlayback.hoverToPlay) return widget.builder(context, false);
+    return MouseRegion(
+      onEnter: (_) => _set(true),
+      onExit: (_) => _set(false),
+      child: widget.builder(context, _hovered),
+    );
   }
 }
 
@@ -349,9 +472,15 @@ class PauseImageInBackground extends StatefulWidget {
   builder;
   final ImageFrameBuilder? frameBuilder;
 
+  /// Also hold still where Settings > Media > GIF playback keeps inline
+  /// GIFs still (Windows), playing while the mouse is over it. Off for
+  /// images that fill a large area, like a chat background.
+  final bool followsGifPlayback;
+
   const PauseImageInBackground({
     required this.builder,
     this.frameBuilder,
+    this.followsGifPlayback = true,
     super.key,
   });
 
@@ -370,11 +499,11 @@ class _PauseImageInBackgroundState extends State<PauseImageInBackground> {
   ) {
     if (frame != null && !_shown) {
       _shown = true;
-      if (BackgroundPause.loopsPaused.value) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) setState(() {});
-        });
-      }
+      // Rebuild so a hold (background, scrolling, GIF playback) applies now
+      // that the first frame is on screen.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
     }
     return widget.frameBuilder?.call(
           context,
@@ -385,12 +514,24 @@ class _PauseImageInBackgroundState extends State<PauseImageInBackground> {
         child;
   }
 
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: BackgroundPause.loopsPaused,
-    builder: (context, paused, _) => TickerMode(
-      enabled: !paused || !_shown,
-      child: widget.builder(context, _frame),
-    ),
+  Widget _paused(BuildContext context, bool hovered) => ListenableBuilder(
+    listenable: Listenable.merge([
+      BackgroundPause.loopsPaused,
+      GifPlayback.level,
+    ]),
+    builder: (context, _) {
+      final held =
+          BackgroundPause.loopsPaused.value ||
+          (widget.followsGifPlayback && !GifPlayback.inlinePlay && !hovered);
+      return TickerMode(
+        enabled: !held || !_shown,
+        child: widget.builder(context, _frame),
+      );
+    },
   );
+
+  @override
+  Widget build(BuildContext context) => widget.followsGifPlayback
+      ? HoverToPlay(builder: _paused)
+      : _paused(context, false);
 }

@@ -245,6 +245,13 @@ rooms.
   desktop, off on phones and web): while a message list scrolls, GIFs,
   animated emoji and other looping animations hold their frame and carry on
   a moment after it stops. Another guard against the NVIDIA driver crash.
+- **GIF playback slider** (Windows, Settings > Media, per device): four
+  steps from "Only when I point at them" (GIFs, animated emoji in reactions,
+  messages and the room list, stickers and avatars hold still and play on
+  hover; click a GIF to keep it playing), through "Emoji play, GIFs on
+  hover" and "Play, pause while scrolling" (the default), to "Always play".
+  It replaces the Pause GIFs while scrolling switch on Windows, for users
+  whose NVIDIA driver still crashes with GIFs on screen.
 - **Reactions** with an emoji picker and recent emoji, **replies**,
   **pinned messages**, and **threads** (create, reply and view). On
   desktop, hovering a message shows your 3 most recently used emoji

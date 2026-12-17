@@ -78,6 +78,7 @@ Future<void> _main(List<String> args) async {
   unawaited(BackgroundPause.load());
   // Whether GIFs hold still while a message list scrolls.
   unawaited(ScrollPause.load());
+  unawaited(GifPlayback.load());
   // The user's keyboard shortcuts (defaults until read).
   unawaited(ShortcutBindings.instance.load());
   // Android/iOS: files and links shared from other apps.

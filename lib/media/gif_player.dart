@@ -14,10 +14,14 @@ import '../diagnostics/media_activity.dart';
 /// Decodes one frame at a time like [Image] does, but keeps playback in
 /// our hands so it can be paused on the current frame and always loops.
 /// Stops while its route is covered or scrolled out of a [TickerMode].
+///
+/// On Windows, Settings > Media > GIF playback can keep it still until the
+/// mouse is over it or it's clicked ([GifPlayback.inlinePlay]).
 class GifPlayer extends StatefulWidget {
   final Uint8List bytes;
 
-  /// Start playing straight away. Changing it plays or pauses.
+  /// Start playing straight away (if [GifPlayback] allows). Changing it
+  /// plays or pauses.
   final bool autoplay;
 
   final BoxFit fit;
@@ -48,7 +52,34 @@ class _GifPlayerState extends State<GifPlayer> {
   Timer? _timer;
   bool _decoding = false;
   bool _failed = false;
-  late bool _playing = widget.autoplay;
+  late bool _playing = _autoplay;
+
+  /// The mouse is over it and [GifPlayback.hoverToPlay] is on.
+  bool _hovered = false;
+
+  /// Clicked to pause while hovered: don't play again until the mouse
+  /// leaves.
+  bool _hoverMuted = false;
+
+  bool get _autoplay => widget.autoplay && GifPlayback.inlinePlay;
+
+  bool get _showing => _playing || (_hovered && !_hoverMuted);
+
+  void _onPlaybackLevel() {
+    if (!mounted) return;
+    setState(() => _playing = _autoplay);
+    _schedule();
+  }
+
+  void _setHovered(bool v) {
+    if (_hovered == v || !mounted) return;
+    setState(() {
+      _hovered = v;
+      if (!v) _hoverMuted = false;
+    });
+    _schedule();
+  }
+
   bool _tickerEnabled = true;
   bool _tickerOn = true;
   final _activity = MediaActivityToken(ActiveMediaKind.gif);
@@ -72,6 +103,7 @@ class _GifPlayerState extends State<GifPlayer> {
   void initState() {
     super.initState();
     BackgroundPause.loopsPaused.addListener(_onBackgroundPause);
+    GifPlayback.level.addListener(_onPlaybackLevel);
     _open();
   }
 
@@ -91,7 +123,7 @@ class _GifPlayerState extends State<GifPlayer> {
       _open();
     }
     if (old.autoplay != widget.autoplay) {
-      _playing = widget.autoplay;
+      _playing = _autoplay;
       _schedule();
     }
   }
@@ -161,7 +193,7 @@ class _GifPlayerState extends State<GifPlayer> {
   void _schedule() {
     _timer?.cancel();
     _timer = null;
-    final live = _playing && _tickerEnabled && _animated && _frame != null;
+    final live = _showing && _tickerEnabled && _animated && _frame != null;
     _activity.active = live;
     if (!live) return;
     // Browsers treat very short delays (often 0 in old GIFs) as 100 ms.
@@ -171,13 +203,25 @@ class _GifPlayerState extends State<GifPlayer> {
   }
 
   void _toggle() {
-    setState(() => _playing = !_playing);
+    setState(() {
+      if (_playing) {
+        // Pause, and stay paused while the mouse is still over it.
+        _playing = false;
+        _hoverMuted = _hovered;
+      } else {
+        // Playing only because it's hovered (or not at all): keep it
+        // playing after the mouse leaves.
+        _playing = true;
+        _hoverMuted = false;
+      }
+    });
     _schedule();
   }
 
   @override
   void dispose() {
     BackgroundPause.loopsPaused.removeListener(_onBackgroundPause);
+    GifPlayback.level.removeListener(_onPlaybackLevel);
     _generation++;
     _close();
     _activity.dispose();
@@ -202,6 +246,8 @@ class _GifPlayerState extends State<GifPlayer> {
       label: _playing ? 'Pause GIF' : 'Play GIF',
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
+        onEnter: GifPlayback.hoverToPlay ? (_) => _setHovered(true) : null,
+        onExit: GifPlayback.hoverToPlay ? (_) => _setHovered(false) : null,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _toggle,
@@ -209,7 +255,7 @@ class _GifPlayerState extends State<GifPlayer> {
             fit: StackFit.expand,
             children: [
               image,
-              if (!_playing)
+              if (!_showing)
                 Center(
                   child: Container(
                     width: 48,

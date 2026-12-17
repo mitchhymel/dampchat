@@ -1062,12 +1062,36 @@ final List<SettingEntry> settingEntries = [
     ],
     available: () => BackgroundPause.supported,
   ),
-  const SettingEntry(
+  SettingEntry(
+    id: 'media.gif-playback',
+    section: 'media',
+    title: 'GIF playback',
+    description: 'Where and when GIFs and animated emoji play',
+    keywords: const [
+      'gif',
+      'gifs',
+      'play',
+      'autoplay',
+      'hover',
+      'animation',
+      'animated',
+      'emoji',
+      'reaction',
+      'pause',
+      'scroll',
+      'still',
+      'crash',
+      'nvidia',
+      'graphics',
+    ],
+    available: () => GifPlayback.supported,
+  ),
+  SettingEntry(
     id: 'media.pause-while-scrolling',
     section: 'media',
     title: 'Pause GIFs while scrolling',
     description: 'GIFs hold still while you scroll through messages',
-    keywords: [
+    keywords: const [
       'pause',
       'scroll',
       'scrolling',
@@ -1080,6 +1104,8 @@ final List<SettingEntry> settingEntries = [
       'crash',
       'nvidia',
     ],
+    // On Windows the GIF playback slider covers it.
+    available: () => !GifPlayback.supported,
   ),
   const SettingEntry(
     id: 'media.music-previews',
