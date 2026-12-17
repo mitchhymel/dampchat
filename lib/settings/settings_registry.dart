@@ -1280,6 +1280,14 @@ final List<SettingEntry> settingEntries = [
     description: 'Play a sound for reactions and raised hands in calls',
     keywords: ['sound', 'noise', 'emoji', 'reaction', 'hand', 'mute', 'audio'],
   ),
+  const SettingEntry(
+    id: 'calls.reaction-volume',
+    section: 'calls',
+    title: 'Reaction sound volume',
+    group: 'During calls',
+    description: 'How loud reaction and raised hand sounds play in calls',
+    keywords: ['volume', 'loud', 'quiet', 'sound', 'emoji', 'reaction'],
+  ),
 
   // ── Privacy ──
   const SettingEntry(

@@ -635,8 +635,10 @@ including the Sygnal push gateway in [deploy/sygnal](deploy/sygnal).
 - **Chat beside the full-screen call**: the chat button in the call header
   opens the room's messages and composer next to the big call view.
 - **Reaction sounds**: call reactions and raised hands play the same sounds
-  as Element Call (a bark for 🐶, applause for 👏). Turn them off in
-  Settings > Voice & video.
+  as Element Call (a bark for 🐶, applause for 👏). Set how loud they are,
+  or turn them off, in Settings > Voice & video or the call's gear button.
+- **Speaking highlight**: a person's tile lights up green whenever any
+  sound from them comes through, however quiet, measured on your device.
 - **Settings before joining**: the gear on the pre-join screen opens Voice
   & video, and a camera picked there shows in the preview straight away.
 - **Speaker or earpiece** on phones, switchable in a call; the default is
