@@ -584,14 +584,33 @@ class _MessageRowState extends State<MessageRow>
   /// Width the hover toolbar needs beside a card, with a small gap.
   static const _toolbarRoom = 330.0;
 
+  /// The body row of a Flat message, which the hover toolbar sits above.
+  final _flatBodyKey = GlobalKey();
+
+  /// Height the hover toolbar takes above a Flat message's body.
+  static const _toolbarHeight = 44.0;
+
+  /// Whether the list shows enough above the Flat message body for the
+  /// hover toolbar, so it isn't pushed over whatever is above the list.
+  bool _roomAboveFlatBody() {
+    final body = _flatBodyKey.currentContext?.findRenderObject();
+    final list = Scrollable.maybeOf(context)?.context.findRenderObject();
+    if (body is! RenderBox || list is! RenderBox) return true;
+    if (!body.attached || !list.attached) return true;
+    final bodyTop = body.localToGlobal(Offset.zero).dy;
+    final listTop = list.localToGlobal(Offset.zero).dy;
+    return bodyTop - listTop >= _toolbarHeight;
+  }
+
   /// Set while laying out a card: whether the space beside it fits the
   /// hover toolbar.
   bool _toolbarBesideCard = true;
 
   /// The hover toolbar, above everything else in the list.
   ///
-  /// Flat style: at the row's top right (a little above it for a follow-up
-  /// message).
+  /// Flat style: just above the message body at its right end, so it covers
+  /// the name line or the message before, never this message's text. Near
+  /// the top of the list, where there's no room above, just below the body.
   ///
   /// Cards style: right next to the card, level with its top, in the space
   /// the card leaves free: after the card for other people's messages
@@ -607,9 +626,19 @@ class _MessageRowState extends State<MessageRow>
     final Alignment follower;
     final Offset offset;
     if (!card) {
-      target = Alignment.topRight;
-      follower = Alignment.topRight;
-      offset = Offset(-16, startsGroup ? 0 : -14);
+      if (_roomAboveFlatBody()) {
+        // Above the body: over the right end of the name line, or over the
+        // message before it. A few pixels overlap keeps the mouse path from
+        // the message to the toolbar unbroken.
+        target = Alignment.topRight;
+        follower = Alignment.bottomRight;
+        offset = const Offset(-16, 4);
+      } else {
+        // At the top of the list: just below the body instead.
+        target = Alignment.bottomRight;
+        follower = Alignment.topRight;
+        offset = const Offset(-16, -4);
+      }
     } else if (_toolbarBesideCard) {
       target = own ? Alignment.topLeft : Alignment.topRight;
       follower = own ? Alignment.topRight : Alignment.topLeft;
@@ -922,12 +951,18 @@ class _MessageRowState extends State<MessageRow>
                             padding: const EdgeInsets.only(bottom: 2),
                             child: header,
                           ),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: body),
-                            if (!textInCard) ...trailing,
-                          ],
+                        // The hover toolbar sits just above this, so it
+                        // never covers the message's own text.
+                        CompositedTransformTarget(
+                          link: _toolbarLink,
+                          child: Row(
+                            key: _flatBodyKey,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: body),
+                              if (!textInCard) ...trailing,
+                            ],
+                          ),
                         ),
                         ReactionRow(event: event, timeline: timeline),
                         if (thread != null && thread.count > 0)
@@ -1000,13 +1035,9 @@ class _MessageRowState extends State<MessageRow>
                       // Faded until the server has it.
                       Opacity(
                         opacity: event.status.isSent ? 1 : 0.5,
-                        // Cards place the toolbar's anchor on the card itself.
-                        child: card
-                            ? content
-                            : CompositedTransformTarget(
-                                link: _toolbarLink,
-                                child: content,
-                              ),
+                        // The toolbar's anchor is on the card (Cards) or
+                        // the message body (Flat), inside [content].
+                        child: content,
                       ),
                       // Why it failed, with Retry and Delete, not faded.
                       if (event.status.isError)
