@@ -75,13 +75,16 @@ class PostEmbedView extends StatelessWidget {
 /// [onLoaded] runs once the page has loaded, [onFailed] if it can't load.
 /// [onNavigate] sees links that would leave [prefix] first; returning true
 /// means it handled the link (it isn't opened in the browser). [onUrl]
-/// gets every page address the webview goes to. With [autoplay], videos
-/// in the page start by themselves, muted ([embedAutoplayScript]).
+/// gets every page address the webview goes to. With [autoplay] true,
+/// videos in the page start by themselves, muted ([embedAutoplayScript]);
+/// false, they only play once the user presses play, even if the page
+/// would start them ([embedNoAutoplayScript]); null leaves the page as it
+/// is (players).
 class WebEmbedView extends StatelessWidget {
   final Uri src;
   final String prefix;
   final bool measure;
-  final bool autoplay;
+  final bool? autoplay;
   final ValueChanged<double>? onHeight;
   final VoidCallback? onLoaded;
   final VoidCallback onFailed;
@@ -93,7 +96,7 @@ class WebEmbedView extends StatelessWidget {
     required this.prefix,
     required this.onFailed,
     this.measure = true,
-    this.autoplay = false,
+    this.autoplay,
     this.onHeight,
     this.onLoaded,
     this.onNavigate,
@@ -105,6 +108,14 @@ class WebEmbedView extends StatelessWidget {
   Widget build(BuildContext context) =>
       Platform.isWindows ? _WindowsEmbed(view: this) : _SystemEmbed(view: this);
 }
+
+/// The script that starts ([embedAutoplayScript]) or holds back
+/// ([embedNoAutoplayScript]) videos for a [WebEmbedView.autoplay] value.
+String? _playScript(bool? autoplay) => switch (autoplay) {
+  true => embedAutoplayScript,
+  false => embedNoAutoplayScript,
+  null => null,
+};
 
 /// Which ways the page under the mouse can still scroll, from
 /// [_scrollWatchScript]'s messages: `{s: 'ud'}` means up and down, `''`
@@ -183,7 +194,7 @@ class _SystemEmbedState extends State<_SystemEmbed> {
     if (wf.WebViewPlatform.instance is WebKitWebViewPlatform) {
       // Players (Spotify) play in the card, not iOS's full-screen player.
       // With autoplay on, videos may also start without a tap.
-      params = view.autoplay
+      params = view.autoplay == true
           ? WebKitWebViewControllerCreationParams(
               allowsInlineMediaPlayback: true,
               mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
@@ -242,7 +253,8 @@ class _SystemEmbedState extends State<_SystemEmbed> {
                 if (view.measure) {
                   _ctl.runJavaScript(embedMeasureScript('DampEmbed'));
                 }
-                if (view.autoplay) _ctl.runJavaScript(embedAutoplayScript);
+                final play = _playScript(view.autoplay);
+                if (play != null) _ctl.runJavaScript(play);
                 if (mounted) view.onLoaded?.call();
               },
               onWebResourceError: (e) {
@@ -251,7 +263,7 @@ class _SystemEmbedState extends State<_SystemEmbed> {
             ),
           );
     final platform = _ctl.platform;
-    if (view.autoplay && platform is AndroidWebViewController) {
+    if (view.autoplay == true && platform is AndroidWebViewController) {
       platform.setMediaPlaybackRequiresUserGesture(false);
     }
     _ctl.loadRequest(view.src);
@@ -309,10 +321,10 @@ class _WindowsEmbedState extends State<_WindowsEmbed> {
         );
       }
       // WebView2 already lets videos start without a click
-      // (ensureWebView2Environment).
-      if (view.autoplay) {
-        await _ctl.addScriptToExecuteOnDocumentCreated(embedAutoplayScript);
-      }
+      // (ensureWebView2Environment), so with autoplay off a script stops
+      // videos that start by themselves (Reddit's player does).
+      final play = _playScript(view.autoplay);
+      if (play != null) await _ctl.addScriptToExecuteOnDocumentCreated(play);
       _subs
         ..add(
           _ctl.webMessage.listen((m) {

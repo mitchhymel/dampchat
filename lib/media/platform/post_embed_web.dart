@@ -101,7 +101,7 @@ class WebEmbedView extends StatelessWidget {
   final Uri src;
   final String prefix;
   final bool measure;
-  final bool autoplay;
+  final bool? autoplay;
   final ValueChanged<double>? onHeight;
   final VoidCallback? onLoaded;
   final VoidCallback onFailed;
@@ -113,7 +113,7 @@ class WebEmbedView extends StatelessWidget {
     required this.prefix,
     required this.onFailed,
     this.measure = true,
-    this.autoplay = false,
+    this.autoplay,
     this.onHeight,
     this.onLoaded,
     this.onNavigate,
