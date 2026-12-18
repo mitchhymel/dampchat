@@ -184,7 +184,8 @@ rooms.
   iOS the release build needs the Share Extension's provisioning profile
   ([docs/releases.md](docs/releases.md#4d-share-sheet-share-extension-app-id-and-profile)).
   Attachments show an upload progress bar while they're sent, with
-  **Cancel** to stop the upload and take the message out. Images, GIFs and videos show inline, with a zoomable image
+  **Cancel** to stop the upload and take the message out. Images, GIFs and videos show inline (HEIC photos from iPhones too, also on
+  Windows and Linux, which decode them with a bundled libheif), with a zoomable image
   viewer (click or tap the black around the image to close it) and a video
   player. GIF links show as GIFs, with tap to play or
   pause.

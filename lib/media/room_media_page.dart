@@ -514,7 +514,7 @@ class _MediaTileState extends State<_MediaTile> {
       _file = null;
       return;
     }
-    _file = MediaCache.load(e, thumbnail: e.hasThumbnail && !e.isGif);
+    _file = MediaCache.loadImage(e, thumbnail: e.hasThumbnail && !e.isGif);
   }
 
   void _open() => MediaPagerPage.open(context, widget.loader, widget.event);
