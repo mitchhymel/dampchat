@@ -4,6 +4,7 @@ import 'package:matrix/matrix.dart';
 import 'package:video_player/video_player.dart';
 
 import '../desktop/background_pause.dart';
+import '../diagnostics/app_log.dart';
 import '../diagnostics/media_activity.dart';
 import '../formatting/formatted_body.dart';
 import '../settings/media_settings.dart';
@@ -336,6 +337,7 @@ class _ImagePreviewState extends State<_ImagePreview> {
         future: _file,
         builder: (context, snap) {
           if (snap.hasError) {
+            logImageFailure(e, 'download', snap.error);
             return MediaErrorTile(
               message: "Couldn't load image",
               onRetry: _retry,
@@ -366,8 +368,12 @@ class _ImagePreviewState extends State<_ImagePreview> {
                     fit: e.type == EventTypes.Sticker
                         ? BoxFit.contain
                         : BoxFit.cover,
-                    errorBuilder: (_) =>
-                        const MediaErrorTile(message: "Can't show this image"),
+                    errorBuilder: (_) {
+                      logImageFailure(e, 'decode', null, file.bytes);
+                      return const MediaErrorTile(
+                        message: "Can't show this image",
+                      );
+                    },
                   ),
                   const Positioned(
                     left: 6,
@@ -397,8 +403,10 @@ class _ImagePreviewState extends State<_ImagePreview> {
               fit: e.type == EventTypes.Sticker ? BoxFit.contain : BoxFit.cover,
               gaplessPlayback: true,
               frameBuilder: frameBuilder,
-              errorBuilder: (_, _, _) =>
-                  MediaErrorTile(message: "Can't show this image"),
+              errorBuilder: (_, error, _) {
+                logImageFailure(e, 'decode', error, file.bytes);
+                return const MediaErrorTile(message: "Can't show this image");
+              },
             ),
           );
           return Stack(
@@ -756,4 +764,36 @@ class GifCornerButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Events whose image failure is already in the log, so rebuilds don't
+/// repeat it.
+final _loggedImageFailures = <String>{};
+
+/// Notes in the diagnostics log that an image message couldn't be shown,
+/// with what helps tell why (type, extension, size, first bytes) and
+/// nothing about who sent it or what it shows.
+@visibleForTesting
+void logImageFailure(
+  Event e,
+  String stage,
+  Object? error, [
+  Uint8List? bytes,
+]) {
+  if (!_loggedImageFailures.add('${e.eventId}/$stage')) return;
+  final name = e.mediaFileName;
+  final dot = name.lastIndexOf('.');
+  final ext = dot >= 0 && name.length - dot <= 6
+      ? name.substring(dot).toLowerCase()
+      : 'none';
+  final head = bytes == null
+      ? ''
+      : ', starts ${bytes.take(12).map((b) => b.toRadixString(16).padLeft(2, '0')).join(' ')}'
+            ' (${bytes.length} bytes)';
+  AppLog.instance.warn(
+    'Image not shown ($stage): type ${e.attachmentMimetype.isEmpty ? 'unknown' : e.attachmentMimetype}, '
+    'extension $ext, encrypted ${e.isAttachmentEncrypted}, '
+    'thumbnail ${e.hasThumbnail}$head',
+    error,
+  );
 }
