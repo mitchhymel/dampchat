@@ -590,16 +590,30 @@ class _MessageRowState extends State<MessageRow>
   /// Height the hover toolbar takes above a Flat message's body.
   static const _toolbarHeight = 44.0;
 
+  /// Whether the list showed enough above the Flat message body for the
+  /// hover toolbar, measured when the toolbar was last shown.
+  bool _flatToolbarAbove = true;
+
   /// Whether the list shows enough above the Flat message body for the
   /// hover toolbar, so it isn't pushed over whatever is above the list.
+  ///
+  /// Reads layout, so call it only after a frame's layout (a post-frame
+  /// callback), never while building: mid-build the list may hold this row
+  /// without a position yet (an image above it just loaded or was hidden),
+  /// and localToGlobal then throws. Any failure keeps the toolbar above.
   bool _roomAboveFlatBody() {
-    final body = _flatBodyKey.currentContext?.findRenderObject();
-    final list = Scrollable.maybeOf(context)?.context.findRenderObject();
-    if (body is! RenderBox || list is! RenderBox) return true;
-    if (!body.attached || !list.attached) return true;
-    final bodyTop = body.localToGlobal(Offset.zero).dy;
-    final listTop = list.localToGlobal(Offset.zero).dy;
-    return bodyTop - listTop >= _toolbarHeight;
+    try {
+      final body = _flatBodyKey.currentContext?.findRenderObject();
+      final list = Scrollable.maybeOf(context)?.context.findRenderObject();
+      if (body is! RenderBox || list is! RenderBox) return true;
+      if (!body.attached || !list.attached) return true;
+      if (!body.hasSize || !list.hasSize) return true;
+      final bodyTop = body.localToGlobal(Offset.zero).dy;
+      final listTop = list.localToGlobal(Offset.zero).dy;
+      return bodyTop - listTop >= _toolbarHeight;
+    } catch (_) {
+      return true;
+    }
   }
 
   /// Set while laying out a card: whether the space beside it fits the
@@ -626,7 +640,7 @@ class _MessageRowState extends State<MessageRow>
     final Alignment follower;
     final Offset offset;
     if (!card) {
-      if (_roomAboveFlatBody()) {
+      if (_flatToolbarAbove) {
         // Above the body: over the right end of the name line, or over the
         // message before it. A few pixels overlap keeps the mouse path from
         // the message to the toolbar unbroken.
@@ -989,7 +1003,13 @@ class _MessageRowState extends State<MessageRow>
             (_hover || _toolbarHover) &&
             !touchFirst &&
             widget.event.status.isSent;
-        show ? _toolbarPortal.show() : _toolbarPortal.hide();
+        if (show) {
+          // Layout is done here, so the row's position is safe to read.
+          _flatToolbarAbove = _roomAboveFlatBody();
+          _toolbarPortal.show();
+        } else {
+          _toolbarPortal.hide();
+        }
       });
     }
 
