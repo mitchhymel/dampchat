@@ -1,5 +1,7 @@
 import 'package:matrix/matrix.dart';
 
+import 'platform/heic.dart';
+
 /// Keeps recently downloaded (and, in encrypted rooms, decrypted)
 /// attachments in memory so scrolling back over a message or opening the
 /// viewer doesn't fetch and decrypt the same file again.
@@ -42,6 +44,50 @@ class MediaCache {
       },
     );
     return future;
+  }
+
+  /// Like [load], for showing the file as a picture: HEIC/HEIF photos
+  /// (what iPhones send) come back as PNG on platforms whose Flutter can't
+  /// decode HEIC (Windows, Linux). Use [load] to save or copy the original
+  /// file.
+  static Future<MatrixFile> loadImage(Event event, {bool thumbnail = false}) {
+    final key = '${event.room.id}|${event.eventId}|${thumbnail ? 't' : 'f'}|png';
+    final hit = _entries.remove(key);
+    if (hit != null) {
+      _entries[key] = hit;
+      return hit;
+    }
+    return load(event, thumbnail: thumbnail).then((file) async {
+      if (!needsHeicConversion(file.bytes)) return file;
+      final converted = _entries.remove(key);
+      if (converted != null) {
+        _entries[key] = converted;
+        return converted;
+      }
+      final future = heicToPng(file.bytes).then(
+        (png) => MatrixFile(
+          bytes: png,
+          name: _pngName(file.name),
+          mimeType: 'image/png',
+        ),
+      );
+      _entries[key] = future;
+      future.then(
+        (png) {
+          if (!_entries.containsKey(key)) return;
+          _sizes[key] = png.bytes.length;
+          _total += png.bytes.length;
+          _evict();
+        },
+        onError: (_) => _entries.remove(key),
+      );
+      return future;
+    });
+  }
+
+  static String _pngName(String name) {
+    final dot = name.lastIndexOf('.');
+    return '${dot > 0 ? name.substring(0, dot) : name}.png';
   }
 
   static void _evict() {

@@ -308,7 +308,7 @@ class _ImagePreviewState extends State<_ImagePreview> {
     final e = widget.event;
     // Thumbnails of GIFs are usually a still frame, so animate the original.
     final thumb = e.hasThumbnail && !e.isGif;
-    _file = MediaCache.load(e, thumbnail: thumb);
+    _file = MediaCache.loadImage(e, thumbnail: thumb);
   }
 
   void _retry() => setState(_load);
@@ -457,7 +457,7 @@ class _VideoPreviewState extends State<_VideoPreview> {
   void _load() {
     final e = widget.event;
     if (e.hasThumbnail) {
-      _thumb = MediaCache.load(e, thumbnail: true);
+      _thumb = MediaCache.loadImage(e, thumbnail: true);
       return;
     }
     _thumb = null;

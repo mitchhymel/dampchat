@@ -112,9 +112,9 @@ class _ImageViewerPageState extends State<ImageViewerPage>
         });
     _transform.addListener(_onTransform);
     if (event.hasThumbnail && !event.isGif) {
-      _thumb = MediaCache.load(event, thumbnail: true);
+      _thumb = MediaCache.loadImage(event, thumbnail: true);
     }
-    _full = MediaCache.load(event);
+    _full = MediaCache.loadImage(event);
   }
 
   @override
@@ -319,7 +319,7 @@ class _ImageViewerPageState extends State<ImageViewerPage>
             icon: Icons.error_outline,
             text: "Couldn't load the image.",
             action: TextButton(
-              onPressed: () => setState(() => _full = MediaCache.load(event)),
+              onPressed: () => setState(() => _full = MediaCache.loadImage(event)),
               child: const Text('Retry'),
             ),
           );

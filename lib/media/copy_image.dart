@@ -27,7 +27,7 @@ class CopyableImage {
     final type = event.messageType;
     if (type == MessageTypes.Image || event.type == EventTypes.Sticker) {
       return CopyableImage(
-        load: () async => (await MediaCache.load(event)).bytes,
+        load: () async => (await MediaCache.loadImage(event)).bytes,
         name: _stem(event.body),
       );
     }

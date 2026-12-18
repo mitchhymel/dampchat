@@ -532,6 +532,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.0"
+  heic_native:
+    dependency: "direct main"
+    description:
+      name: heic_native
+      sha256: d312ad1d1675232caba398ded7b6ba70fc9a94e69f0e4247d312b693abf35250
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.2.0"
   hooks:
     dependency: transitive
     description:
