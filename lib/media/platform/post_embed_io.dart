@@ -11,6 +11,7 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import '../../diagnostics/media_activity.dart';
 import '../post_embeds.dart';
+import 'block_motion_io.dart';
 import 'webview2_env.dart';
 
 Future<bool>? _supported;
@@ -266,7 +267,12 @@ class _SystemEmbedState extends State<_SystemEmbed> {
     if (view.autoplay == true && platform is AndroidWebViewController) {
       platform.setMediaPlaybackRequiresUserGesture(false);
     }
-    _ctl.loadRequest(view.src);
+    _load();
+  }
+
+  Future<void> _load() async {
+    await blockMotion(_ctl);
+    if (mounted) await _ctl.loadRequest(widget.view.src);
   }
 
   @override
@@ -314,6 +320,7 @@ class _WindowsEmbedState extends State<_WindowsEmbed> {
       await _ctl.setDefaultContextMenusEnabled(false);
       await _ctl.setZoomControlEnabled(false);
       final view = widget.view;
+      await blockMotionWindows(_ctl);
       await _ctl.addScriptToExecuteOnDocumentCreated(_scrollWatchScript);
       if (view.measure) {
         await _ctl.addScriptToExecuteOnDocumentCreated(
@@ -391,7 +398,10 @@ class _WindowsEmbedState extends State<_WindowsEmbed> {
 
   @override
   Widget build(BuildContext context) => _ready
-      ? Listener(onPointerSignal: _onPointerSignal, child: win.Webview(_ctl))
+      ? Listener(
+          onPointerSignal: _onPointerSignal,
+          child: win.Webview(_ctl, permissionRequested: denySensors),
+        )
       : const SizedBox.expand();
 }
 
