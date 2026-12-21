@@ -16,9 +16,12 @@ import android.view.WindowInsets
 import android.webkit.MimeTypeMap
 import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugins.webviewflutter.WebViewFlutterAndroidExternalApi
 import java.io.File
 
 class MainActivity : FlutterActivity() {
@@ -371,6 +374,36 @@ class MainActivity : FlutterActivity() {
             headsetMute.handle(call.method, call.argument<Boolean>("muted"), result)
         }
         this.headsetMute = headsetMute
+        // Runs a script in every page and frame of a webview before the
+        // page's own code (lib/media/platform/block_motion_io.dart).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dampchat/webview")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "addStartScript" -> try {
+                        val id = call.argument<Number>("id")!!.toLong()
+                        // The replacement needs a plugin binding, which an
+                        // activity doesn't have.
+                        @Suppress("DEPRECATION")
+                        val webView = WebViewFlutterAndroidExternalApi.getWebView(flutterEngine, id)
+                        if (webView == null) {
+                            result.error("no_webview", "No webview $id", null)
+                        } else if (!WebViewFeature.isFeatureSupported(
+                                WebViewFeature.DOCUMENT_START_SCRIPT,
+                            )
+                        ) {
+                            result.error("unsupported", "This webview is too old", null)
+                        } else {
+                            WebViewCompat.addDocumentStartJavaScript(
+                                webView, call.argument<String>("script")!!, setOf("*"),
+                            )
+                            result.success(null)
+                        }
+                    } catch (e: Exception) {
+                        result.error("script_failed", e.message, null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         // Screen sharing in calls (lib/calls/platform/screen_share_service.dart).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dampchat/screen_share")
             .setMethodCallHandler { call, result ->
