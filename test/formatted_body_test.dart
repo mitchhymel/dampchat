@@ -106,6 +106,36 @@ void main() {
     expect(spans.any((s) => s.text!.contains('quoted')), isFalse);
   });
 
+  testWidgets('quote text matches the quote bar', (tester) async {
+    await _pump(
+      tester,
+      _event(
+        room,
+        'x',
+        '<blockquote><p>said <b>before</b> '
+            '<a href="https://x.org">link</a> '
+            '<font color="#ff0000">red</font></p></blockquote><p>reply</p>',
+      ),
+    );
+    final bar = tester
+        .widgetList<Container>(find.byType(Container))
+        .map((w) => w.decoration)
+        .whereType<BoxDecoration>()
+        .map((d) => d.border)
+        .whereType<Border>()
+        .single
+        .left
+        .color;
+    Color? colorOf(String text) =>
+        _spans(tester).firstWhere((s) => s.text!.trim() == text).style!.color;
+    expect(colorOf('said'), bar);
+    expect(colorOf('before'), bar);
+    expect(colorOf('link'), DampColors.dark.link);
+    expect(colorOf('red'), const Color(0xFFFF0000));
+    // The rest of the message keeps the normal text colour.
+    expect(colorOf('reply'), isNot(bar));
+  });
+
   testWidgets('tapping a mention pill opens that user', (tester) async {
     final opened = <String>[];
     await tester.pumpWidget(

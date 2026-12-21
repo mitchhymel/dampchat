@@ -461,7 +461,12 @@ class _Renderer {
             decoration: BoxDecoration(
               border: Border(left: BorderSide(color: colors.muted, width: 4)),
             ),
-            child: _column(_renderInner(el.nodes, f, d)),
+            // The text takes the bar's colour, so a quote reads apart from
+            // the message around it. Links, mentions and colours the sender
+            // chose inside it keep their own.
+            child: _column(
+              _renderInner(el.nodes, f.copyWith(color: colors.muted), d),
+            ),
           ),
         );
       case 'pre':
