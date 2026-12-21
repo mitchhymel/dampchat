@@ -13,6 +13,7 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 import '../../diagnostics/media_activity.dart';
 import '../youtube_links.dart';
 import '../youtube_player_html.dart';
+import 'block_motion_io.dart';
 import 'webview2_env.dart';
 import 'youtube_view_api.dart';
 
@@ -131,11 +132,17 @@ class _SystemWebViewPlayerState extends State<_SystemWebViewPlayer>
     if (platform is AndroidWebViewController) {
       platform.setMediaPlaybackRequiresUserGesture(false);
     }
-    _ctl.loadHtmlString(
+    _load();
+    widget.onCreated?.call(this);
+  }
+
+  Future<void> _load() async {
+    await blockMotion(_ctl);
+    if (!mounted) return;
+    await _ctl.loadHtmlString(
       youtubePlayerHtml(src: widget.src),
       baseUrl: '$playerOrigin/',
     );
-    widget.onCreated?.call(this);
   }
 
   @override
@@ -210,6 +217,7 @@ class _WindowsPlayerState extends State<_WindowsPlayer>
       await _ctl.initialize();
       if (_disposed) return;
       await _ctl.setBackgroundColor(Colors.black);
+      await blockMotionWindows(_ctl);
       await _ctl.setPopupWindowPolicy(win.WebviewPopupWindowPolicy.deny);
       await _ctl.setDefaultContextMenusEnabled(false);
       await _ctl.addVirtualHostNameMapping(
@@ -284,6 +292,6 @@ class _WindowsPlayerState extends State<_WindowsPlayer>
         ),
       );
     }
-    return win.Webview(_ctl);
+    return win.Webview(_ctl, permissionRequested: denySensors);
   }
 }

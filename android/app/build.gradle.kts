@@ -81,6 +81,8 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // FileProvider, for Copy image.
     implementation("androidx.core:core:1.16.0")
+    // Scripts that run before a page's own in webviews (dampchat/webview).
+    implementation("androidx.webkit:webkit:1.15.0")
 }
 
 // flutter_secure_storage brings in tink-android and the UnifiedPush

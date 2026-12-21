@@ -369,6 +369,8 @@ rooms.
   cards by themselves, muted (in the apps; on web only YouTube autoplays).
   When it's off, the apps also stop posts that would start their own video
   (Reddit's player), so videos wait for you to press play.
+  In the apps, embedded pages can't read the device's motion and
+  orientation sensors.
 - **Message styles**: Flat or Cards, from Settings > Appearance, with a
   live preview there that also follows card width, card tint, corner
   roundness and avatar shape as you change them. Cards take 80% of the width

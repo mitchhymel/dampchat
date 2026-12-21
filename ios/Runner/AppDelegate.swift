@@ -3,8 +3,11 @@ import Flutter
 import UIKit
 import UniformTypeIdentifiers
 import UserNotifications
+import WebKit
 // For setPluginRegistrantCallback: notification buttons run Dart in their own isolate.
 import flutter_local_notifications
+// For finding a plugin webview by its id (WebViewChannel).
+import webview_flutter_wkwebview
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -96,6 +99,37 @@ import flutter_local_notifications
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatShare") {
       ShareChannel.register(messenger: registrar.messenger())
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DampchatWebView") {
+      WebViewChannel.register(registrar: registrar)
+    }
+  }
+}
+
+/// dampchat/webview: runs a script in every page and frame of a webview
+/// before the page's own code (lib/media/platform/block_motion_io.dart).
+enum WebViewChannel {
+  static func register(registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "dampchat/webview", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "addStartScript":
+        guard let args = call.arguments as? [String: Any],
+              let id = args["id"] as? NSNumber,
+              let script = args["script"] as? String,
+              let webView = FWFWebViewFlutterWKWebViewExternalAPI.webView(
+                forIdentifier: id.int64Value, withPluginRegistrar: registrar)
+        else {
+          result(FlutterError(code: "no_webview", message: "No such webview", details: nil))
+          return
+        }
+        webView.configuration.userContentController.addUserScript(
+          WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
     }
   }
 }
