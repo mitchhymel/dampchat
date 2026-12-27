@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../widgets/motion.dart';
+import '../widgets/swipe_to_dismiss.dart';
 import 'image_viewer_page.dart';
 import 'media_cache.dart';
 import 'room_media_page.dart';
@@ -13,8 +15,9 @@ import 'video_player_page.dart';
 
 /// The image viewer and video player for a room's photos and videos, with
 /// swiping (or the arrow buttons / keys on desktop) to the next or previous
-/// one. Opened from [RoomMediaPage]; newer items are to the left, as in the
-/// grid. Pages back through older history as the user nears the end.
+/// one. Newer items are to the left, as in the Media grid. Opened from there
+/// or from a picture in the chat; pages through more of the history as the
+/// user nears either end. On phones, dragging up or down closes it.
 class MediaPagerPage extends StatefulWidget {
   final RoomMediaLoader loader;
   final int initialIndex;
@@ -22,8 +25,23 @@ class MediaPagerPage extends StatefulWidget {
   const MediaPagerPage({
     required this.loader,
     required this.initialIndex,
+    this.ownsLoader = false,
+    this.lookAhead = 30,
+    this.heroTag,
+    this.placeholder,
     super.key,
   });
+
+  /// Whether the page made [loader] for itself and disposes of it.
+  final bool ownsLoader;
+
+  /// How many more items to look for when the user nears the end.
+  final int lookAhead;
+
+  /// The [Hero] tag of the picture in the chat the viewer was opened from,
+  /// and the bytes it shows; see [ImageViewerPage].
+  final Object? heroTag;
+  final Uint8List? placeholder;
 
   static Future<void> open(
     BuildContext context,
@@ -43,6 +61,47 @@ class MediaPagerPage extends StatefulWidget {
     );
   }
 
+  /// Opens [event], a picture in the chat, and lets the user swipe to the
+  /// photos and videos sent before and after it.
+  static Future<void> openFromChat(
+    BuildContext context,
+    Event event, {
+    Object? heroTag,
+    Uint8List? placeholder,
+  }) {
+    final reduced = Motion.reduced(context);
+    final hero = !reduced && heroTag != null;
+    final loader = RoomMediaLoader.around(event);
+    return Navigator.of(context).push(
+      // Opaque, so the chat underneath (which may hold <video> platform
+      // views on web) stops painting once the viewer is up.
+      PageRouteBuilder(
+        transitionDuration: reduced
+            ? Duration.zero
+            : hero
+            ? Motion.hero
+            : const Duration(milliseconds: 150),
+        reverseTransitionDuration: reduced
+            ? Duration.zero
+            : hero
+            ? const Duration(milliseconds: 200)
+            : const Duration(milliseconds: 120),
+        pageBuilder: (_, _, _) => MediaPagerPage(
+          loader: loader,
+          initialIndex: 0,
+          ownsLoader: true,
+          // An encrypted room is searched message by message, so don't go
+          // further than a few swipes need.
+          lookAhead: 3,
+          heroTag: hero ? heroTag : null,
+          placeholder: placeholder,
+        ),
+        transitionsBuilder: (_, animation, _, child) =>
+            FadeTransition(opacity: animation, child: child),
+      ),
+    );
+  }
+
   @override
   State<MediaPagerPage> createState() => _MediaPagerPageState();
 }
@@ -53,23 +112,38 @@ class _MediaPagerPageState extends State<MediaPagerPage> {
   );
   late int _index = widget.initialIndex;
   bool _zoomed = false;
+  bool _dragging = false;
   final _focus = <String, FocusNode>{};
 
   FocusNode _focusFor(Event e) => _focus.putIfAbsent(e.eventId, FocusNode.new);
 
   RoomMediaLoader get loader => widget.loader;
-  List<Event> get _items => loader.items(RoomMediaKind.visual);
+
+  /// The items on show: the loader's, except that newer ones, which go in
+  /// front and move every page along, wait until no swipe is under way.
+  late List<Event> _items = List.of(loader.items(RoomMediaKind.visual));
+
+  /// The item the viewer was opened on.
+  String? _initialId;
 
   @override
   void initState() {
     super.initState();
     loader.addListener(_changed);
-    _onPage(_index);
+    _initialId = _items.elementAtOrNull(_index)?.eventId;
+    _preload();
+    // After the frame, since loading tells other listeners to rebuild.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _focusCurrent();
+      _loadMore();
+    });
   }
 
   @override
   void dispose() {
     loader.removeListener(_changed);
+    if (widget.ownsLoader) loader.dispose();
     _pages.dispose();
     for (final f in _focus.values) {
       f.dispose();
@@ -78,28 +152,84 @@ class _MediaPagerPageState extends State<MediaPagerPage> {
   }
 
   void _changed() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    _sync();
+    _loadMore();
   }
 
-  void _onPage(int i) {
-    setState(() {
-      _index = i;
-      _zoomed = false;
-    });
-    // The page that was focused may be gone; give the keys to this one.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && i < _items.length) _focusFor(_items[i]).requestFocus();
-    });
-    // Older items are loaded a batch ahead of the user.
-    if (i >= _items.length - 3) loader.ensure(RoomMediaKind.visual, i + 30);
-    // Fetch the neighbouring images so a swipe shows them straight away.
-    for (final n in [i - 1, i + 1]) {
+  /// Takes over what the loader found since the last time.
+  void _sync() {
+    final latest = loader.items(RoomMediaKind.visual);
+    if (latest.length == _items.length) return;
+    final first = _items.firstOrNull;
+    final added = first == null ? 0 : latest.indexOf(first);
+    if (added > 0) {
+      final position = _pages.hasClients ? _pages.position : null;
+      // Before the first layout, or mid-swipe: again when that's over.
+      if (position == null || !position.hasPixels) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _sync();
+        });
+        return;
+      }
+      if (position.isScrollingNotifier.value) return;
+      // Every page moves along by [added], so move the view with them.
+      position.correctBy(added * position.viewportDimension);
+      _index += added;
+    }
+    setState(() => _items = List.of(latest));
+    _preload();
+  }
+
+  /// Looks for more items ahead of the user, in both directions.
+  void _loadMore() {
+    final all = loader.items(RoomMediaKind.visual);
+    if (_index >= _items.length) return;
+    final at = all.indexOf(_items[_index]);
+    if (at >= all.length - 3 &&
+        !loader.done &&
+        !loader.loading &&
+        loader.error == null) {
+      unawaited(loader.ensure(RoomMediaKind.visual, at + 1 + widget.lookAhead));
+    }
+    if (at < 3 &&
+        !loader.newerDone &&
+        !loader.loadingNewer &&
+        loader.newerError == null) {
+      unawaited(loader.ensureNewer(RoomMediaKind.visual, widget.lookAhead));
+    }
+  }
+
+  /// Fetches the neighbouring images so a swipe shows them straight away.
+  void _preload() {
+    for (final n in [_index - 1, _index + 1]) {
       if (n < 0 || n >= _items.length) continue;
       final e = _items[n];
       if (e.messageType == MessageTypes.Image) {
         unawaited(MediaCache.load(e).then((_) {}, onError: (_) {}));
       }
     }
+  }
+
+  void _focusCurrent() {
+    if (_index < _items.length) _focusFor(_items[_index]).requestFocus();
+  }
+
+  void _onPage(int i) {
+    // The view moved along with its page when newer items came in.
+    if (i == _index) return;
+    setState(() {
+      _index = i;
+      _zoomed = false;
+    });
+    // The page that was focused may be gone; give the keys to this one.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusCurrent();
+    });
+    // A swipe also gives a failed search another go.
+    loader.clearErrors();
+    _loadMore();
+    _preload();
   }
 
   void _go(int delta) {
@@ -131,72 +261,102 @@ class _MediaPagerPageState extends State<MediaPagerPage> {
         const SingleActivator(LogicalKeyboardKey.pageUp): () => _go(-1),
         const SingleActivator(LogicalKeyboardKey.pageDown): () => _go(1),
       },
-      child: Scaffold(
-        backgroundColor: Colors.black,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            ScrollConfiguration(
-              // Let a mouse drag swipe too, like a finger.
-              behavior: ScrollConfiguration.of(context)
-                  .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
-              child: PageView.builder(
-                controller: _pages,
-                physics: _zoomed
-                    ? const NeverScrollableScrollPhysics()
-                    : const PageScrollPhysics(),
-                itemCount: items.length,
-                onPageChanged: _onPage,
-                itemBuilder: (context, i) {
-                  final e = items[i];
-                  return e.messageType == MessageTypes.Video
-                      ? VideoPlayerPage(
-                          key: ValueKey(e.eventId),
-                          event: e,
-                          focusNode: _focusFor(e),
-                        )
-                      : ImageViewerPage(
-                          key: ValueKey(e.eventId),
-                          event: e,
-                          focusNode: _focusFor(e),
-                          onZoomChanged: (z) {
-                            if (i == _index && mounted) {
-                              setState(() => _zoomed = z);
-                            }
-                          },
-                        );
-                },
-              ),
-            ),
-            if (!_touchFirst && hasPrev)
-              Positioned(
-                left: 8,
-                top: 0,
-                bottom: 0,
-                child: Center(
-                  child: _ArrowButton(
-                    tooltip: 'Newer',
-                    icon: Icons.chevron_left_rounded,
-                    onPressed: () => _go(-1),
+      child: SwipeToDismiss(
+        enabled: SwipeToDismiss.supported && !_zoomed,
+        onDragging: (dragging) => setState(() => _dragging = dragging),
+        child: Scaffold(
+          // SwipeToDismiss paints the black, so it can fade it.
+          backgroundColor: Colors.transparent,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              ScrollConfiguration(
+                // Let a mouse drag swipe too, like a finger.
+                behavior: ScrollConfiguration.of(context)
+                    .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+                child: NotificationListener<ScrollEndNotification>(
+                  onNotification: (_) {
+                    // Newer items that came in during the swipe.
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) _sync();
+                    });
+                    return false;
+                  },
+                  child: PageView.builder(
+                    controller: _pages,
+                    physics: _zoomed
+                        ? const NeverScrollableScrollPhysics()
+                        : const PageScrollPhysics(),
+                    itemCount: items.length,
+                    onPageChanged: _onPage,
+                    // Pages keep their state when newer items move them along.
+                    findChildIndexCallback: (key) {
+                      final id = (key as ValueKey<String>).value;
+                      final i = items.indexWhere((e) => e.eventId == id);
+                      return i < 0 ? null : i;
+                    },
+                    itemBuilder: (context, i) => _page(items[i]),
                   ),
                 ),
               ),
-            if (!_touchFirst && hasNext)
-              Positioned(
-                right: 8,
-                top: 0,
-                bottom: 0,
-                child: Center(
-                  child: _ArrowButton(
-                    tooltip: 'Older',
-                    icon: Icons.chevron_right_rounded,
-                    onPressed: () => _go(1),
+              if (!_touchFirst && hasPrev)
+                Positioned(
+                  left: 8,
+                  top: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: _ArrowButton(
+                      tooltip: 'Newer',
+                      icon: Icons.chevron_left_rounded,
+                      onPressed: () => _go(-1),
+                    ),
                   ),
                 ),
-              ),
-          ],
+              if (!_touchFirst && hasNext)
+                Positioned(
+                  right: 8,
+                  top: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: _ArrowButton(
+                      tooltip: 'Older',
+                      icon: Icons.chevron_right_rounded,
+                      onPressed: () => _go(1),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _page(Event e) {
+    final key = ValueKey(e.eventId);
+    if (e.messageType == MessageTypes.Video) {
+      return VideoPlayerPage(
+        key: key,
+        event: e,
+        focusNode: _focusFor(e),
+        background: Colors.transparent,
+        showChrome: !_dragging,
+      );
+    }
+    final initial = e.eventId == _initialId;
+    return ImageViewerPage(
+      key: key,
+      event: e,
+      focusNode: _focusFor(e),
+      heroTag: initial ? widget.heroTag : null,
+      placeholder: initial ? widget.placeholder : null,
+      background: Colors.transparent,
+      showChrome: !_dragging,
+      onZoomChanged: (zoomed) {
+        if (mounted && e.eventId == _items[_index].eventId) {
+          setState(() => _zoomed = zoomed);
+        }
+      },
     );
   }
 }

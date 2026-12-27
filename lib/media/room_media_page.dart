@@ -34,10 +34,24 @@ RoomMediaKind? _kindOf(Event e) {
 /// video, audio and file messages it finds, decrypting them in encrypted
 /// rooms. The server can't tell what's inside an encrypted event, so those
 /// rooms are read message by message.
+///
+/// Starts at the newest message, or, with [RoomMediaLoader.around], at one
+/// message anywhere in the history, from where it can page both ways.
 class RoomMediaLoader extends ChangeNotifier {
   final Room room;
 
-  RoomMediaLoader(this.room);
+  RoomMediaLoader(this.room) : _anchor = null, _newerDone = true;
+
+  /// Starts with just the photo or video [event] and finds the ones sent
+  /// before and after it.
+  RoomMediaLoader.around(Event event) : room = event.room, _anchor = event {
+    _items[RoomMediaKind.visual]!.add(event);
+    _seen.add(event.eventId);
+    // The server doesn't know a message that's still being sent.
+    if (!event.status.isSent) _done = _newerDone = true;
+  }
+
+  final Event? _anchor;
 
   final _items = <RoomMediaKind, List<Event>>{
     for (final k in RoomMediaKind.values) k: [],
@@ -50,6 +64,13 @@ class RoomMediaLoader extends ChangeNotifier {
   bool _disposed = false;
   Object? _error;
 
+  // The same for paging forward from [_anchor].
+  String? _newerFrom;
+  bool _newerDone = false;
+  bool _loadingNewer = false;
+  Object? _newerError;
+  Future<void>? _context;
+
   /// Encrypted messages we had no keys for; they might be attachments.
   int undecryptable = 0;
 
@@ -60,6 +81,9 @@ class RoomMediaLoader extends ChangeNotifier {
   bool get done => _done;
   bool get loading => _loading;
   Object? get error => _error;
+  bool get newerDone => _newerDone;
+  bool get loadingNewer => _loadingNewer;
+  Object? get newerError => _newerError;
 
   /// Keeps paging back until [kind] has at least [count] items or the start
   /// of the room is reached.
@@ -69,6 +93,7 @@ class RoomMediaLoader extends ChangeNotifier {
     _error = null;
     _notify();
     try {
+      await _openContext();
       while (!_disposed && !_done && items(kind).length < count) {
         await _page();
         _notify();
@@ -82,40 +107,129 @@ class RoomMediaLoader extends ChangeNotifier {
     }
   }
 
+  /// Keeps paging forward until [kind] has at least [count] more items in
+  /// front than now, or the newest message is reached.
+  Future<void> ensureNewer(RoomMediaKind kind, int count) async {
+    if (_loadingNewer || _newerDone) return;
+    _loadingNewer = true;
+    _newerError = null;
+    _notify();
+    try {
+      final list = items(kind);
+      final first = list.firstOrNull;
+      int added() => first == null ? list.length : list.indexOf(first);
+      await _openContext();
+      while (!_disposed && !_newerDone && added() < count) {
+        await _pageNewer();
+        _notify();
+      }
+    } catch (e, s) {
+      Logs().w('Loading newer room media failed', e, s);
+      _newerError = e;
+    } finally {
+      _loadingNewer = false;
+      _notify();
+    }
+  }
+
+  /// Forgets failed loads, so that callers who hold off after one try
+  /// again.
+  void clearErrors() => _error = _newerError = null;
+
   Future<void> retry(RoomMediaKind kind, int count) => ensure(kind, count);
 
-  Future<void> _page() async {
-    final filter = <String, Object?>{
+  String get _filter => jsonEncode(<String, Object?>{
       'lazy_load_members': true,
       'types': [EventTypes.Message, if (room.encrypted) EventTypes.Encrypted],
       // Encrypted events carry no url outside the ciphertext.
       if (!room.encrypted) 'contains_url': true,
-    };
+    });
+
+  int get _pageSize => room.encrypted ? 100 : 50;
+
+  /// Finds [_anchor]'s place in the history, once, with the messages right
+  /// around it. Does nothing for a loader that starts at the newest.
+  Future<void> _openContext() async {
+    final anchor = _anchor;
+    if (anchor == null) return;
+    try {
+      await (_context ??= _loadContext(anchor));
+    } catch (_) {
+      _context = null; // So a later call tries again.
+      rethrow;
+    }
+  }
+
+  Future<void> _loadContext(Event anchor) async {
+    final resp = await room.client.getEventContext(
+      room.id,
+      anchor.eventId,
+      limit: _pageSize,
+      filter: _filter,
+    );
+    for (final raw in resp.eventsBefore ?? const <MatrixEvent>[]) {
+      await _add(raw);
+    }
+    for (final raw in resp.eventsAfter ?? const <MatrixEvent>[]) {
+      await _add(raw, newer: true);
+    }
+    _started = true;
+    _from = resp.start;
+    if (resp.start == null) _done = true;
+    _newerFrom = resp.end;
+    if (resp.end == null) _newerDone = true;
+    _notify();
+  }
+
+  Future<void> _pageNewer() async {
+    final resp = await room.client.getRoomEvents(
+      room.id,
+      Direction.f,
+      from: _newerFrom,
+      limit: _pageSize,
+      filter: _filter,
+    );
+    for (final raw in resp.chunk) {
+      await _add(raw, newer: true);
+    }
+    _newerFrom = resp.end;
+    if (resp.end == null || resp.chunk.isEmpty) _newerDone = true;
+  }
+
+  Future<void> _page() async {
     final resp = await room.client.getRoomEvents(
       room.id,
       Direction.b,
       from: _started ? _from : null,
-      limit: room.encrypted ? 100 : 50,
-      filter: jsonEncode(filter),
+      limit: _pageSize,
+      filter: _filter,
     );
     _started = true;
     for (final raw in resp.chunk) {
-      if (!_seen.add(raw.eventId)) continue;
-      var event = Event.fromMatrixEvent(raw, room);
-      if (event.type == EventTypes.Encrypted) {
-        final enc = room.client.encryption;
-        if (enc != null) event = await enc.decryptRoomEvent(event);
-        if (event.type == EventTypes.Encrypted) {
-          undecryptable++;
-          continue;
-        }
-      }
-      reachedBack = event.originServerTs;
-      final kind = _kindOf(event);
-      if (kind != null) _items[kind]!.add(event);
+      await _add(raw);
     }
     _from = resp.end;
     if (resp.end == null || resp.chunk.isEmpty) _done = true;
+  }
+
+  /// Lists [raw] if it's an attachment, at the end, or in front when
+  /// [newer].
+  Future<void> _add(MatrixEvent raw, {bool newer = false}) async {
+    if (!_seen.add(raw.eventId)) return;
+    var event = Event.fromMatrixEvent(raw, room);
+    if (event.type == EventTypes.Encrypted) {
+      final enc = room.client.encryption;
+      if (enc != null) event = await enc.decryptRoomEvent(event);
+      if (event.type == EventTypes.Encrypted) {
+        undecryptable++;
+        return;
+      }
+    }
+    if (!newer) reachedBack = event.originServerTs;
+    final kind = _kindOf(event);
+    if (kind == null) return;
+    final list = _items[kind]!;
+    newer ? list.insert(0, event) : list.add(event);
   }
 
   void _notify() {

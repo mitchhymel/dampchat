@@ -187,7 +187,9 @@ rooms.
   **Cancel** to stop the upload and take the message out. Images, GIFs and videos show inline (HEIC photos from iPhones too, also on
   Windows and Linux, which decode them with a bundled libheif), with a zoomable image
   viewer (click or tap the black around the image to close it) and a video
-  player. GIF links show as GIFs, with tap to play or
+  player. In the image viewer, swipe left for the previous photo or video in
+  the chat and right for the next (arrow buttons and keys on desktop); on
+  phones and tablets, drag up or down to close it. GIF links show as GIFs, with tap to play or
   pause.
 - **Sending and failed messages**: a message shows faded with a clock
   while it's sent (attachments show their upload bar). One that fails says
@@ -206,7 +208,8 @@ rooms.
   in Photos & videos / Audio / Files tabs. Encrypted rooms are decrypted on
   the device. Tap to open or download; long-press for Show in chat. In
   the photo / video viewer, swipe left or right (or use the arrow buttons
-  and keys on desktop) to move between items.
+  and keys on desktop) to move between items; it's the same viewer that
+  opens from a picture in the chat.
 - **Audio player**: audio files and voice messages, encrypted or not, play
   inline with play / pause, seeking, elapsed and total time, 1× / 1.5× / 2×
   speed and download. Voice messages from Element and FluffyChat show their
@@ -279,6 +282,10 @@ rooms.
   gesture. The room follows your finger with the room list underneath.
   Message swipes ignore the edge strip, so the two don't clash. Can be
   turned off in Settings > Gestures (per device).
+- **Hiding the keyboard on iPhone and iPad**: with the on-screen keyboard
+  open, tap anywhere outside the text box to put it away, or drag down from
+  the messages onto the message box, as in Messages. Scrolling that stays
+  within the messages leaves it open.
 - **Polls**: create one from the attach menu (2 to 20 answers, single or
   multiple choice, results shown live or only when it ends), vote and
   change your vote, and end your own poll. Polls from Element and other

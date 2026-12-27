@@ -11,9 +11,9 @@ import '../settings/media_settings.dart';
 import '../theme/dampchat_theme.dart';
 import 'audio_player.dart';
 import 'gif_player.dart';
-import 'image_viewer_page.dart';
 import 'media_cache.dart';
 import 'media_info.dart';
+import 'media_pager_page.dart';
 import 'platform/video_source.dart';
 import 'save_attachment.dart';
 import 'upload_progress.dart';
@@ -327,7 +327,7 @@ class _ImagePreviewState extends State<_ImagePreview> {
       semanticLabel: e.mediaFileName,
       onTap: e.type == EventTypes.Sticker || e.isGif
           ? null
-          : () => ImageViewerPage.open(
+          : () => MediaPagerPage.openFromChat(
               context,
               e,
               heroTag: _heroTag,
@@ -387,7 +387,8 @@ class _ImagePreviewState extends State<_ImagePreview> {
                       child: GifCornerButton(
                         tooltip: 'Open',
                         icon: Icons.open_in_full_rounded,
-                        onPressed: () => ImageViewerPage.open(context, e),
+                        onPressed: () =>
+                            MediaPagerPage.openFromChat(context, e),
                       ),
                     ),
                 ],
