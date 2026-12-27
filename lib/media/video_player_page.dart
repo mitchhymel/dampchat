@@ -28,7 +28,19 @@ class VideoPlayerPage extends StatefulWidget {
   /// to the page it shows.
   final FocusNode? focusNode;
 
-  const VideoPlayerPage({required this.event, this.focusNode, super.key});
+  /// Behind the video. A pager that paints its own passes transparent.
+  final Color background;
+
+  /// Whether the controls may show; off while the page is dragged away.
+  final bool showChrome;
+
+  const VideoPlayerPage({
+    required this.event,
+    this.focusNode,
+    this.background = Colors.black,
+    this.showChrome = true,
+    super.key,
+  });
 
   static Future<void> open(BuildContext context, Event event) {
     return Navigator.of(context).push(
@@ -272,7 +284,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         focusNode: widget.focusNode,
         autofocus: true,
         child: Scaffold(
-          backgroundColor: Colors.black,
+          backgroundColor: widget.background,
           body: MouseRegion(
             onHover: (_) => _poke(),
             cursor: _controlsVisible
@@ -300,7 +312,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                   right: 0,
                   top: 0,
                   child: _Fade(
-                    visible: _controlsVisible || c == null,
+                    visible: widget.showChrome && (_controlsVisible || c == null),
                     child: MediaTopBar(
                       title: event.mediaFileName,
                       subtitle: '$sender · $time',
@@ -329,7 +341,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                 if (c != null) ...[
                   Center(
                     child: _Fade(
-                      visible: _controlsVisible && !c.value.isPlaying,
+                      visible:
+                          widget.showChrome &&
+                          _controlsVisible &&
+                          !c.value.isPlaying,
                       child: _BigPlayButton(onPressed: _togglePlay),
                     ),
                   ),
@@ -342,7 +357,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                     right: 0,
                     bottom: 0,
                     child: _Fade(
-                      visible: _controlsVisible,
+                      visible: widget.showChrome && _controlsVisible,
                       child: _ControlBar(
                         controller: c,
                         muted: _muted,

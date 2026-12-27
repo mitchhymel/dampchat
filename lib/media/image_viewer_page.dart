@@ -6,10 +6,10 @@ import 'package:matrix/matrix.dart';
 import 'copy_image.dart';
 import 'media_cache.dart';
 import 'media_info.dart';
+import 'media_pager_page.dart';
 import 'media_top_bar.dart';
 import 'save_attachment.dart';
 import '../theme/text_zoom.dart';
-import '../widgets/motion.dart';
 
 const _minScale = 1.0;
 const _maxScale = 8.0;
@@ -17,7 +17,8 @@ const _doubleTapScale = 2.5;
 
 /// Full-screen image viewer. Pinch, scroll-wheel or double-tap to zoom,
 /// drag to pan. Shows the thumbnail straight away and swaps in the full
-/// image once it's downloaded and decrypted.
+/// image once it's downloaded and decrypted. Shown inside a [MediaPagerPage],
+/// which swipes between a chat's pictures.
 class ImageViewerPage extends StatefulWidget {
   final Event event;
 
@@ -37,47 +38,23 @@ class ImageViewerPage extends StatefulWidget {
   /// once while the full image loads and during the [Hero] flight.
   final Uint8List? placeholder;
 
+  /// Behind the image. A pager that paints its own passes transparent.
+  final Color background;
+
+  /// Whether to show the bar at the top; off while the page is dragged
+  /// away.
+  final bool showChrome;
+
   const ImageViewerPage({
     required this.event,
     this.onZoomChanged,
     this.focusNode,
     this.heroTag,
     this.placeholder,
+    this.background = Colors.black,
+    this.showChrome = true,
     super.key,
   });
-
-  static Future<void> open(
-    BuildContext context,
-    Event event, {
-    Object? heroTag,
-    Uint8List? placeholder,
-  }) {
-    final reduced = Motion.reduced(context);
-    final hero = !reduced && heroTag != null;
-    return Navigator.of(context).push(
-      // Opaque, so the chat underneath (which may hold <video> platform
-      // views on web) stops painting once the viewer is up.
-      PageRouteBuilder(
-        transitionDuration: reduced
-            ? Duration.zero
-            : hero
-            ? Motion.hero
-            : const Duration(milliseconds: 150),
-        reverseTransitionDuration: reduced
-            ? Duration.zero
-            : hero
-            ? const Duration(milliseconds: 200)
-            : const Duration(milliseconds: 120),
-        pageBuilder: (_, _, _) => ImageViewerPage(
-          event: event,
-          heroTag: hero ? heroTag : null,
-          placeholder: placeholder,
-        ),
-        transitionsBuilder: (_, animation, _, child) =>
-            FadeTransition(opacity: animation, child: child),
-      ),
-    );
-  }
 
   @override
   State<ImageViewerPage> createState() => _ImageViewerPageState();
@@ -91,9 +68,11 @@ class _ImageViewerPageState extends State<ImageViewerPage>
   Offset _lastTapDown = Offset.zero;
   Future<MatrixFile>? _thumb;
   late Future<MatrixFile> _full;
-  bool _chromeVisible = true;
+  bool _chromeOn = true;
   bool _saving = false;
   bool _copying = false;
+
+  bool get _chromeVisible => _chromeOn && widget.showChrome;
 
   Event get event => widget.event;
 
@@ -273,7 +252,7 @@ class _ImageViewerPageState extends State<ImageViewerPage>
     if (_onImage(d.localPosition) == false) {
       Navigator.of(context).maybePop();
     } else {
-      setState(() => _chromeVisible = !_chromeVisible);
+      setState(() => _chromeOn = !_chromeOn);
     }
   }
 
@@ -360,7 +339,7 @@ class _ImageViewerPageState extends State<ImageViewerPage>
         focusNode: widget.focusNode,
         autofocus: true,
         child: Scaffold(
-          backgroundColor: Colors.black,
+          backgroundColor: widget.background,
           body: Stack(
             fit: StackFit.expand,
             children: [
