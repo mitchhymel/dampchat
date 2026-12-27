@@ -21,6 +21,7 @@ import 'updates/app_updater.dart';
 import 'updates/update_ui.dart';
 import 'widgets/fold.dart';
 import 'widgets/motion.dart';
+import 'widgets/tap_dismisses_keyboard.dart';
 
 class DampchatApp extends StatefulWidget {
   final Client client;
@@ -132,7 +133,7 @@ class _DampchatAppState extends State<DampchatApp> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                child!,
+                TapDismissesKeyboard(child: child!),
                 CallPip(navigatorKey: _navigatorKey),
               ],
             ),

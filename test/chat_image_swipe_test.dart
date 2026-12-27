@@ -35,6 +35,11 @@ Map<String, Object?> _message(int i) => {
 
 const _count = 60;
 
+final phones = TargetPlatformVariant({
+  TargetPlatform.iOS,
+  TargetPlatform.android,
+});
+
 void main() {
   late Room room;
   final requests = <Uri>[];
@@ -266,7 +271,7 @@ void main() {
     });
 
     for (final dir in [1.0, -1.0]) {
-      testWidgets('dragging ${dir > 0 ? 'down' : 'up'} closes it on iOS', (
+      testWidgets('dragging ${dir > 0 ? 'down' : 'up'} closes it', (
         tester,
       ) async {
         await open(tester, 30);
@@ -281,7 +286,7 @@ void main() {
         await settle(tester);
         expect(find.byType(MediaPagerPage), findsNothing);
         expect(thumb, findsOneWidget);
-      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+      }, variant: phones);
     }
 
     testWidgets('closes after swiping to another picture too', (tester) async {
@@ -292,7 +297,7 @@ void main() {
       expect(find.byType(MediaPagerPage), findsNothing);
       // The picture in the chat is back, though nothing flew to it.
       expect(find.byKey(const ValueKey('thumb')), findsOneWidget);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+    }, variant: phones);
 
     testWidgets('a short drag springs back', (tester) async {
       await open(tester, 30);
@@ -311,7 +316,7 @@ void main() {
       }
       await swipe(tester, -400);
       expect(shown(tester), 'pic27.png');
-    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+    }, variant: phones);
 
     testWidgets('a zoomed picture pans instead', (tester) async {
       await open(tester, 30);
@@ -320,7 +325,7 @@ void main() {
       await tester.fling(find.byType(PageView), const Offset(0, 200), 1500);
       await settle(tester);
       expect(find.byType(MediaPagerPage), findsOneWidget);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+    }, variant: phones);
 
     testWidgets('a vertical pinch zooms instead', (tester) async {
       await open(tester, 30);
@@ -342,18 +347,20 @@ void main() {
         greaterThan(1.5),
       );
       expect(find.byType(MediaPagerPage), findsOneWidget);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+    }, variant: phones);
 
     testWidgets('dragging down does nothing elsewhere', (tester) async {
       await open(tester, 30);
       await tester.fling(find.byType(PageView), const Offset(0, 300), 1500);
       await settle(tester);
       expect(find.byType(MediaPagerPage), findsOneWidget);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
   });
 
-  test('swipe to dismiss is for iPhone and iPad', () {
+  test('swipe to dismiss is for phones and tablets', () {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    expect(SwipeToDismiss.supported, isTrue);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     expect(SwipeToDismiss.supported, isTrue);
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     expect(SwipeToDismiss.supported, isFalse);

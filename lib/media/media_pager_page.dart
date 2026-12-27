@@ -17,7 +17,7 @@ import 'video_player_page.dart';
 /// swiping (or the arrow buttons / keys on desktop) to the next or previous
 /// one. Newer items are to the left, as in the Media grid. Opened from there
 /// or from a picture in the chat; pages through more of the history as the
-/// user nears either end. On iPhone, dragging up or down closes it.
+/// user nears either end. On phones, dragging up or down closes it.
 class MediaPagerPage extends StatefulWidget {
   final RoomMediaLoader loader;
   final int initialIndex;

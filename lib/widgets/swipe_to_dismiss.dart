@@ -33,8 +33,10 @@ class SwipeToDismiss extends StatefulWidget {
     super.key,
   });
 
-  /// iPhone and iPad, where people expect it.
-  static bool get supported => defaultTargetPlatform == TargetPlatform.iOS;
+  /// Phones and tablets, where people expect it.
+  static bool get supported =>
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.android;
 
   /// How far (in logical pixels) a slow drag must go to close the page.
   static const dismissDistance = 100.0;

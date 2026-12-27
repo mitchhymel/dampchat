@@ -189,7 +189,7 @@ rooms.
   viewer (click or tap the black around the image to close it) and a video
   player. In the image viewer, swipe left for the previous photo or video in
   the chat and right for the next (arrow buttons and keys on desktop); on
-  iPhone and iPad, drag up or down to close it, as in Messages. GIF links show as GIFs, with tap to play or
+  phones and tablets, drag up or down to close it. GIF links show as GIFs, with tap to play or
   pause.
 - **Sending and failed messages**: a message shows faded with a clock
   while it's sent (attachments show their upload bar). One that fails says
@@ -282,6 +282,9 @@ rooms.
   gesture. The room follows your finger with the room list underneath.
   Message swipes ignore the edge strip, so the two don't clash. Can be
   turned off in Settings > Gestures (per device).
+- **Tap to hide the keyboard on iPhone and iPad**: with the on-screen
+  keyboard open, tap anywhere outside the text box to put it away.
+  Scrolling or swiping leaves it open.
 - **Polls**: create one from the attach menu (2 to 20 answers, single or
   multiple choice, results shown live or only when it ends), vote and
   change your vote, and end your own poll. Polls from Element and other
