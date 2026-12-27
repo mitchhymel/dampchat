@@ -39,6 +39,61 @@ class _TapDismissesKeyboardState extends State<TapDismissesKeyboard> {
   );
 }
 
+/// On iPhone and iPad, dragging down over [child] (a chat's messages) and
+/// past its bottom edge, onto the message box, puts the on-screen keyboard
+/// away, like in Messages. The list scrolls along as usual, and a drag that
+/// stays within it leaves the keyboard up.
+///
+/// In Messages the keyboard then moves with the finger. Flutter can't move
+/// the system's keyboard, so here it slides away by itself.
+class DragDownDismissesKeyboard extends StatefulWidget {
+  final Widget child;
+
+  const DragDownDismissesKeyboard({required this.child, super.key});
+
+  @override
+  State<DragDownDismissesKeyboard> createState() =>
+      _DragDownDismissesKeyboardState();
+}
+
+class _DragDownDismissesKeyboardState extends State<DragDownDismissesKeyboard> {
+  /// The finger being followed, from landing on the child until it leaves
+  /// by the bottom edge or lifts.
+  int? _pointer;
+
+  void _onDown(PointerDownEvent e) {
+    if (!TapDismissesKeyboard.supported || e.kind != PointerDeviceKind.touch) {
+      return;
+    }
+    // A second finger means a pinch, not a drag.
+    _pointer = _pointer == null ? e.pointer : null;
+  }
+
+  void _onMove(PointerMoveEvent e) {
+    if (e.pointer != _pointer) return;
+    final height = context.size?.height;
+    if (height == null || e.localPosition.dy <= height) return;
+    _pointer = null;
+    // Nothing to hide with a hardware keyboard: leave focus where it is.
+    // (From the view, as a Scaffold keeps its body from seeing the inset.)
+    if (View.of(context).viewInsets.bottom <= 0) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
+
+  void _onEnd(PointerEvent e) {
+    if (e.pointer == _pointer) _pointer = null;
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: _onDown,
+    onPointerMove: _onMove,
+    onPointerUp: _onEnd,
+    onPointerCancel: _onEnd,
+    child: widget.child,
+  );
+}
+
 /// Notes where a finger landed outside the focused field.
 class _DownAction extends Action<EditableTextTapOutsideIntent> {
   PointerDownEvent? last;

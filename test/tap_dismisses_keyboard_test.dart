@@ -25,11 +25,13 @@ void main() {
           body: Column(
             children: [
               Expanded(
-                child: ListView(
-                  children: [
-                    for (var i = 0; i < 40; i++)
-                      SizedBox(height: 40, child: Text('message $i')),
-                  ],
+                child: DragDownDismissesKeyboard(
+                  child: ListView(
+                    children: [
+                      for (var i = 0; i < 40; i++)
+                        SizedBox(height: 40, child: Text('message $i')),
+                    ],
+                  ),
                 ),
               ),
               TextButton(
@@ -110,6 +112,61 @@ void main() {
     expect(b.hasFocus, isTrue);
     expect(tester.testTextInput.isVisible, isTrue);
   }, variant: ios);
+
+  group('dragging down onto the message box', () {
+    void keyboardUp(WidgetTester tester) {
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(tester.view.reset);
+    }
+
+    Future<TestGesture> dragBy(WidgetTester tester, double dy) async {
+      final list = tester.getRect(find.byType(ListView));
+      final g = await tester.startGesture(
+        Offset(list.center.dx, list.bottom - 40),
+      );
+      for (var i = 0; i < 4; i++) {
+        await g.moveBy(Offset(0, dy / 4));
+        await tester.pump();
+      }
+      return g;
+    }
+
+    testWidgets('puts the keyboard away', (tester) async {
+      keyboardUp(tester);
+      await show(tester);
+      // Still within the messages.
+      final g = await dragBy(tester, 30);
+      expect(a.hasFocus, isTrue);
+      await g.moveBy(const Offset(0, 40));
+      await tester.pump();
+      expect(a.hasFocus, isFalse);
+      expect(tester.testTextInput.isVisible, isFalse);
+      await g.up();
+    }, variant: ios);
+
+    testWidgets('dragging up leaves it', (tester) async {
+      keyboardUp(tester);
+      await show(tester);
+      final g = await dragBy(tester, -60);
+      await g.up();
+      expect(a.hasFocus, isTrue);
+    }, variant: ios);
+
+    testWidgets('leaves focus with a hardware keyboard', (tester) async {
+      await show(tester);
+      final g = await dragBy(tester, 80);
+      await g.up();
+      expect(a.hasFocus, isTrue);
+    }, variant: ios);
+
+    testWidgets('does nothing on Android', (tester) async {
+      keyboardUp(tester);
+      await show(tester);
+      final g = await dragBy(tester, 80);
+      await g.up();
+      expect(a.hasFocus, isTrue);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+  });
 
   testWidgets('Android keeps the keyboard', (tester) async {
     await show(tester);

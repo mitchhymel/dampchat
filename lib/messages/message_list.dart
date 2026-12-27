@@ -5,6 +5,7 @@ import '../desktop/background_pause.dart';
 import '../rooms/member_colors.dart';
 import '../settings/appearance_settings.dart';
 import '../widgets/motion.dart';
+import '../widgets/tap_dismisses_keyboard.dart';
 import 'message_row.dart';
 import 'read_receipts.dart';
 import 'room_events.dart';
@@ -118,7 +119,9 @@ class MessageList extends StatelessWidget {
   Widget _list(bool cards) {
     final items = _items();
     // GIFs hold still while the list moves (Settings > Media).
-    return PauseWhileScrolling(child: _listView(items, cards));
+    return PauseWhileScrolling(
+      child: DragDownDismissesKeyboard(child: _listView(items, cards)),
+    );
   }
 
   Widget _listView(List<List<Event>> items, bool cards) {
