@@ -150,6 +150,9 @@ class _SwipeToDismissState extends State<SwipeToDismiss>
   @override
   Widget build(BuildContext context) {
     final height = MediaQuery.sizeOf(context).height;
+    // The system's own touch slop (Android sets one). Without it, a zoomable
+    // child, which does use it, claims the drag first.
+    final gestureSettings = MediaQuery.maybeGestureSettingsOf(context);
     return RawGestureDetector(
       gestures: {
         if (widget.enabled)
@@ -157,6 +160,7 @@ class _SwipeToDismissState extends State<SwipeToDismiss>
               GestureRecognizerFactoryWithHandlers<_OneFingerVerticalDrag>(
                 () => _OneFingerVerticalDrag(debugOwner: this),
                 (r) => r
+                  ..gestureSettings = gestureSettings
                   ..onStart = _onStart
                   ..onUpdate = _onUpdate
                   ..onEnd = _onEnd

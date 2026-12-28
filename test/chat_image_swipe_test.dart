@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:dampchat/media/image_viewer_page.dart';
 import 'package:dampchat/media/media_pager_page.dart';
 import 'package:dampchat/media/room_media_page.dart';
+import 'package:dampchat/media/video_player_page.dart';
 import 'package:dampchat/widgets/swipe_to_dismiss.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -23,7 +26,14 @@ Map<String, Object?> _message(int i) => {
   'type': 'm.room.message',
   'sender': '@sam:localhost',
   'origin_server_ts': 1700000000000 + i * 60000,
-  'content': i % 3 == 0
+  'content': i == _video
+      ? {
+          'msgtype': 'm.video',
+          'body': 'clip$i.mp4',
+          'url': 'mxc://localhost/clip$i',
+          'info': {'mimetype': 'video/mp4', 'w': 100, 'h': 100},
+        }
+      : i % 3 == 0
       ? {
           'msgtype': 'm.image',
           'body': 'pic$i.png',
@@ -34,6 +44,10 @@ Map<String, Object?> _message(int i) => {
 };
 
 const _count = 60;
+
+/// This one's a video instead. (No player in tests, so it shows an error,
+/// which is enough to swipe on.)
+const _video = 1;
 
 final phones = TargetPlatformVariant({
   TargetPlatform.iOS,
@@ -157,7 +171,11 @@ void main() {
       await loader.ensureNewer(RoomMediaKind.visual, 1000);
       expect(loader.done, isTrue);
       expect(loader.newerDone, isTrue);
-      expect(names(loader), [for (var i = 57; i >= 0; i -= 3) 'pic$i.png']);
+      expect(names(loader), [
+        for (var i = 57; i > 0; i -= 3) 'pic$i.png',
+        'clip1.mp4',
+        'pic0.png',
+      ]);
       loader.dispose();
     });
 
@@ -228,20 +246,22 @@ void main() {
       await settle(tester);
     }
 
-    testWidgets('swipes to older and newer pictures', (tester) async {
+    testWidgets('older pictures are to the left, newer to the right', (
+      tester,
+    ) async {
       await open(tester, 30);
       // The picture stays put while others load in around it.
       expect(shown(tester), 'pic30.png');
-      await swipe(tester, -400);
-      expect(shown(tester), 'pic27.png');
       await swipe(tester, 400);
+      expect(shown(tester), 'pic27.png');
+      await swipe(tester, -400);
       expect(shown(tester), 'pic30.png');
       for (var i = 33; i <= 57; i += 3) {
-        await swipe(tester, 400);
+        await swipe(tester, -400);
         expect(shown(tester), 'pic$i.png');
       }
       // The newest: nothing further.
-      await swipe(tester, 400);
+      await swipe(tester, -400);
       expect(shown(tester), 'pic57.png');
     });
 
@@ -253,8 +273,8 @@ void main() {
       expect(shown(tester), 'pic30.png');
       final pages = tester.widget<PageView>(find.byType(PageView)).controller!;
       final g = await tester.startGesture(const Offset(400, 300));
-      await g.moveBy(const Offset(-30, 0));
-      await g.moveBy(const Offset(-200, 0));
+      await g.moveBy(const Offset(30, 0));
+      await g.moveBy(const Offset(200, 0));
       hold!.complete();
       await settle(tester);
       // Still under the finger, a quarter of the way to the next.
@@ -263,10 +283,10 @@ void main() {
       await settle(tester);
       expect(shown(tester), 'pic30.png');
       expect(pages.page, greaterThanOrEqualTo(1));
-      await swipe(tester, 400);
+      await swipe(tester, -400);
       expect(shown(tester), 'pic33.png');
-      await swipe(tester, -400);
-      await swipe(tester, -400);
+      await swipe(tester, 400);
+      await swipe(tester, 400);
       expect(shown(tester), 'pic27.png');
     });
 
@@ -289,15 +309,69 @@ void main() {
       }, variant: phones);
     }
 
+    testWidgets('a slow drag closes it on a real Android phone', (
+      tester,
+    ) async {
+      // Android tells the app its own, shorter, touch slop. The image
+      // viewer's pan listens to it, so the drag to close has to as well.
+      tester.view.gestureSettings = ui.GestureSettings(
+        physicalTouchSlop: 8 * tester.view.devicePixelRatio,
+      );
+      addTearDown(tester.view.reset);
+      await open(tester, 30);
+      final g = await tester.startGesture(const Offset(400, 300));
+      for (var i = 0; i < 80; i++) {
+        await g.moveBy(const Offset(0, 2));
+      }
+      await g.up();
+      await settle(tester);
+      expect(find.byType(MediaPagerPage), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
     testWidgets('closes after swiping to another picture too', (tester) async {
       await open(tester, 30);
-      await swipe(tester, -400);
+      await swipe(tester, 400);
       await tester.fling(find.byType(PageView), const Offset(0, 90), 1500);
       await settle(tester);
       expect(find.byType(MediaPagerPage), findsNothing);
       // The picture in the chat is back, though nothing flew to it.
       expect(find.byKey(const ValueKey('thumb')), findsOneWidget);
     }, variant: phones);
+
+    testWidgets('a video opened from the chat swipes and closes too', (
+      tester,
+    ) async {
+      await open(tester, _video);
+      expect(find.byType(VideoPlayerPage), findsOneWidget);
+      await swipe(tester, -400);
+      expect(shown(tester), 'pic3.png');
+      await swipe(tester, 400);
+      expect(find.byType(VideoPlayerPage), findsOneWidget);
+      for (final dy in [40.0, 300.0]) {
+        expect(find.byType(MediaPagerPage), findsOneWidget);
+        await tester.timedDrag(
+          find.byType(PageView),
+          Offset(0, dy),
+          const Duration(milliseconds: 800),
+        );
+        await settle(tester);
+      }
+      expect(find.byType(MediaPagerPage), findsNothing);
+    }, variant: phones);
+
+    testWidgets('arrow keys and buttons follow the same order', (tester) async {
+      await open(tester, 30);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await settle(tester);
+      expect(shown(tester), 'pic27.png');
+      await tester.tap(find.byTooltip('Newer'));
+      await settle(tester);
+      expect(shown(tester), 'pic30.png');
+      expect(
+        tester.getCenter(find.byTooltip('Newer')).dx,
+        greaterThan(tester.getCenter(find.byTooltip('Older')).dx),
+      );
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
     testWidgets('a short drag springs back', (tester) async {
       await open(tester, 30);
@@ -314,7 +388,7 @@ void main() {
         // Opaque again: the chat below isn't painted.
         expect(find.byKey(const ValueKey('thumb')), findsNothing);
       }
-      await swipe(tester, -400);
+      await swipe(tester, 400);
       expect(shown(tester), 'pic27.png');
     }, variant: phones);
 
