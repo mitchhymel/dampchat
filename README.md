@@ -284,8 +284,8 @@ rooms.
   Message swipes ignore the edge strip, so the two don't clash. Can be
   turned off in Settings > Gestures (per device).
 - **Hiding the keyboard on iPhone and iPad**: with the on-screen keyboard
-  open, tap anywhere outside the text box to put it away, or drag down from
-  the messages onto the message box, as in Messages. Scrolling that stays
+  open, tap anywhere outside the text box to put it away, or swipe down on
+  the message box or from the messages onto it, as in Messages. Scrolling that stays
   within the messages leaves it open.
 - **Polls**: create one from the attach menu (2 to 20 answers, single or
   multiple choice, results shown live or only when it ends), vote and

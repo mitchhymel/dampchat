@@ -27,6 +27,7 @@ import 'message_text.dart';
 import 'reply_bar.dart';
 import 'typing.dart';
 import '../widgets/hover_ink.dart';
+import '../widgets/tap_dismisses_keyboard.dart';
 
 /// What's known about a thread: the server's summary on the root
 /// (`unsigned.m.relations.m.thread`) merged with replies this session has
@@ -830,7 +831,7 @@ class _ThreadPageState extends State<ThreadPage> {
                 ],
               ),
             ),
-            TypingIndicator(room: room),
+            SwipeDownDismissesKeyboard(child: TypingIndicator(room: room)),
             if (room.canSendDefaultMessages)
               MessageInput(
                 controller: _input,
