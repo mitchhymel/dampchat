@@ -38,6 +38,7 @@ import '../settings/privacy_settings.dart';
 import '../share/share_receiver.dart';
 import '../theme/dampchat_theme.dart';
 import '../widgets/motion.dart';
+import '../widgets/tap_dismisses_keyboard.dart';
 import '../widgets/message_input.dart';
 import '../widgets/hover_ink.dart';
 import '../widgets/mxc_avatar.dart';
@@ -1054,7 +1055,7 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
                     ),
             ),
             if (room.membership != Membership.invite)
-              TypingIndicator(room: room),
+              SwipeDownDismissesKeyboard(child: TypingIndicator(room: room)),
             if (room.membership == Membership.join && room.isExtinct)
               ReplacedRoomBanner(room: room, onOpenRoom: widget.onOpenRoom)
             else if (room.membership != Membership.invite)

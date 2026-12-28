@@ -17,7 +17,6 @@ import 'media_pager_page.dart';
 import 'platform/video_source.dart';
 import 'save_attachment.dart';
 import 'upload_progress.dart';
-import 'video_player_page.dart';
 import '../widgets/hover_ink.dart';
 
 /// Largest box an image or video preview takes up in the message list.
@@ -551,7 +550,7 @@ class _VideoPreviewState extends State<_VideoPreview> {
     return PreviewFrame(
       size: previewSize(aspect),
       semanticLabel: 'Play video ${e.mediaFileName}',
-      onTap: () => VideoPlayerPage.open(context, e),
+      onTap: () => MediaPagerPage.openFromChat(context, e),
       child: Stack(
         fit: StackFit.expand,
         children: [

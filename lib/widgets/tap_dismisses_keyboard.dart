@@ -94,6 +94,90 @@ class _DragDownDismissesKeyboardState extends State<DragDownDismissesKeyboard> {
   );
 }
 
+/// On iPhone and iPad, swiping down on [child] (the message box) puts the
+/// on-screen keyboard away, wherever on it the finger starts.
+class SwipeDownDismissesKeyboard extends StatefulWidget {
+  final Widget child;
+
+  /// Asked when a finger lands: whether a swipe from there is for something
+  /// else, like scrolling a long text back.
+  final bool Function()? blocked;
+
+  const SwipeDownDismissesKeyboard({
+    required this.child,
+    this.blocked,
+    super.key,
+  });
+
+  /// How far down the finger goes before the keyboard does: past what still
+  /// counts as a tap.
+  static const distance = 30.0;
+
+  @override
+  State<SwipeDownDismissesKeyboard> createState() =>
+      _SwipeDownDismissesKeyboardState();
+}
+
+class _SwipeDownDismissesKeyboardState
+    extends State<SwipeDownDismissesKeyboard> {
+  /// Where the finger being followed landed.
+  PointerDownEvent? _down;
+
+  /// Whether it has moved further than a tap would.
+  bool _moved = false;
+
+  void _onDown(PointerDownEvent e) {
+    final blocked = widget.blocked?.call() ?? false;
+    final second = _down != null;
+    _down =
+        TapDismissesKeyboard.supported &&
+            e.kind == PointerDeviceKind.touch &&
+            !blocked &&
+            !second
+        ? e
+        : null;
+    _moved = false;
+  }
+
+  void _onMove(PointerMoveEvent e) {
+    final down = _down;
+    if (down == null || e.pointer != down.pointer) return;
+    // On screen, as the message box itself moves with the keyboard.
+    final by = e.position - down.position;
+    if (!_moved && by.distance > kTouchSlop) {
+      _moved = true;
+      // Held still first: that's a long press, which drags the cursor.
+      if (e.timeStamp - down.timeStamp >= kLongPressTimeout) {
+        _down = null;
+        return;
+      }
+    }
+    if (by.dy < SwipeDownDismissesKeyboard.distance ||
+        by.dy < by.dx.abs() * 1.5) {
+      return;
+    }
+    _down = null;
+    // Nothing to hide with a hardware keyboard.
+    if (View.of(context).viewInsets.bottom <= 0) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
+
+  void _onEnd(PointerEvent e) {
+    if (e.pointer == _down?.pointer) _down = null;
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    // The margins around the message box count too.
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: _onDown,
+    onPointerMove: _onMove,
+    onPointerUp: _onEnd,
+    onPointerCancel: _onEnd,
+    child: widget.child,
+  );
+}
+
 /// Notes where a finger landed outside the focused field.
 class _DownAction extends Action<EditableTextTapOutsideIntent> {
   PointerDownEvent? last;

@@ -15,8 +15,9 @@ import 'video_player_page.dart';
 
 /// The image viewer and video player for a room's photos and videos, with
 /// swiping (or the arrow buttons / keys on desktop) to the next or previous
-/// one. Newer items are to the left, as in the Media grid. Opened from there
-/// or from a picture in the chat; pages through more of the history as the
+/// one. Opened from the Media grid, which has the newest first, or from a
+/// picture or video in the chat, where older items are to the left and newer
+/// ones to the right ([oldestLeft]). Pages through more of the history as the
 /// user nears either end. On phones, dragging up or down closes it.
 class MediaPagerPage extends StatefulWidget {
   final RoomMediaLoader loader;
@@ -27,6 +28,7 @@ class MediaPagerPage extends StatefulWidget {
     required this.initialIndex,
     this.ownsLoader = false,
     this.lookAhead = 30,
+    this.oldestLeft = false,
     this.heroTag,
     this.placeholder,
     super.key,
@@ -37,6 +39,10 @@ class MediaPagerPage extends StatefulWidget {
 
   /// How many more items to look for when the user nears the end.
   final int lookAhead;
+
+  /// Whether items run left to right in the order they were sent, rather
+  /// than newest first.
+  final bool oldestLeft;
 
   /// The [Hero] tag of the picture in the chat the viewer was opened from,
   /// and the bytes it shows; see [ImageViewerPage].
@@ -61,7 +67,7 @@ class MediaPagerPage extends StatefulWidget {
     );
   }
 
-  /// Opens [event], a picture in the chat, and lets the user swipe to the
+  /// Opens [event], a picture or video in the chat, and lets the user swipe to the
   /// photos and videos sent before and after it.
   static Future<void> openFromChat(
     BuildContext context,
@@ -93,6 +99,7 @@ class MediaPagerPage extends StatefulWidget {
           // An encrypted room is searched message by message, so don't go
           // further than a few swipes need.
           lookAhead: 3,
+          oldestLeft: true,
           heroTag: hero ? heroTag : null,
           placeholder: placeholder,
         ),
@@ -242,6 +249,9 @@ class _MediaPagerPageState extends State<MediaPagerPage> {
     );
   }
 
+  /// Shows the page to the left (-1) or right (1) of this one.
+  void _goSide(int side) => _go(widget.oldestLeft ? -side : side);
+
   bool get _touchFirst =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
@@ -250,16 +260,19 @@ class _MediaPagerPageState extends State<MediaPagerPage> {
   @override
   Widget build(BuildContext context) {
     final items = _items;
-    final hasPrev = _index > 0;
-    final hasNext = _index < items.length - 1;
+    final hasNewer = _index > 0;
+    final hasOlder = _index < items.length - 1;
+    final oldestLeft = widget.oldestLeft;
+    final hasLeft = oldestLeft ? hasOlder : hasNewer;
+    final hasRight = oldestLeft ? hasNewer : hasOlder;
     return CallbackShortcuts(
       // The video player handles the arrow keys itself (seeking), so these
       // only fire on images.
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _go(-1),
-        const SingleActivator(LogicalKeyboardKey.arrowRight): () => _go(1),
-        const SingleActivator(LogicalKeyboardKey.pageUp): () => _go(-1),
-        const SingleActivator(LogicalKeyboardKey.pageDown): () => _go(1),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _goSide(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () => _goSide(1),
+        const SingleActivator(LogicalKeyboardKey.pageUp): () => _goSide(-1),
+        const SingleActivator(LogicalKeyboardKey.pageDown): () => _goSide(1),
       },
       child: SwipeToDismiss(
         enabled: SwipeToDismiss.supported && !_zoomed,
@@ -284,6 +297,8 @@ class _MediaPagerPageState extends State<MediaPagerPage> {
                   },
                   child: PageView.builder(
                     controller: _pages,
+                    // The list is newest first; this puts older to the left.
+                    reverse: oldestLeft,
                     physics: _zoomed
                         ? const NeverScrollableScrollPhysics()
                         : const PageScrollPhysics(),
@@ -299,29 +314,29 @@ class _MediaPagerPageState extends State<MediaPagerPage> {
                   ),
                 ),
               ),
-              if (!_touchFirst && hasPrev)
+              if (!_touchFirst && hasLeft)
                 Positioned(
                   left: 8,
                   top: 0,
                   bottom: 0,
                   child: Center(
                     child: _ArrowButton(
-                      tooltip: 'Newer',
+                      tooltip: oldestLeft ? 'Older' : 'Newer',
                       icon: Icons.chevron_left_rounded,
-                      onPressed: () => _go(-1),
+                      onPressed: () => _goSide(-1),
                     ),
                   ),
                 ),
-              if (!_touchFirst && hasNext)
+              if (!_touchFirst && hasRight)
                 Positioned(
                   right: 8,
                   top: 0,
                   bottom: 0,
                   child: Center(
                     child: _ArrowButton(
-                      tooltip: 'Older',
+                      tooltip: oldestLeft ? 'Newer' : 'Older',
                       icon: Icons.chevron_right_rounded,
-                      onPressed: () => _go(1),
+                      onPressed: () => _goSide(1),
                     ),
                   ),
                 ),

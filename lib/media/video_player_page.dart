@@ -8,6 +8,7 @@ import 'package:video_player/video_player.dart';
 import '../diagnostics/media_activity.dart';
 import 'media_cache.dart';
 import 'media_info.dart';
+import 'media_pager_page.dart';
 import 'media_top_bar.dart';
 import 'platform/video_source.dart';
 import 'save_attachment.dart';
@@ -17,7 +18,8 @@ import '../widgets/hover_ink.dart';
 bool _muted = false;
 double _volume = 1;
 
-/// Full-screen video player with play/pause, seeking, mute and volume.
+/// Full-screen video player with play/pause, seeking, mute and volume. Shown
+/// inside a [MediaPagerPage].
 ///
 /// Keyboard: Space/K play-pause, M mute, ←/→ seek 5 s, J/L seek 10 s,
 /// ↑/↓ volume, Esc close.
@@ -41,20 +43,6 @@ class VideoPlayerPage extends StatefulWidget {
     this.showChrome = true,
     super.key,
   });
-
-  static Future<void> open(BuildContext context, Event event) {
-    return Navigator.of(context).push(
-      // Opaque, so the chat underneath (which may hold <video> platform
-      // views on web) stops painting once the viewer is up.
-      PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 150),
-        reverseTransitionDuration: const Duration(milliseconds: 120),
-        pageBuilder: (_, _, _) => VideoPlayerPage(event: event),
-        transitionsBuilder: (_, animation, _, child) =>
-            FadeTransition(opacity: animation, child: child),
-      ),
-    );
-  }
 
   @override
   State<VideoPlayerPage> createState() => _VideoPlayerPageState();
@@ -312,7 +300,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                   right: 0,
                   top: 0,
                   child: _Fade(
-                    visible: widget.showChrome && (_controlsVisible || c == null),
+                    visible:
+                        widget.showChrome && (_controlsVisible || c == null),
                     child: MediaTopBar(
                       title: event.mediaFileName,
                       subtitle: '$sender · $time',
