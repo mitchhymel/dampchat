@@ -784,6 +784,28 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     );
   }
 
+  /// "List" in the composer's + menu: names a new list and opens it.
+  Future<void> _newList() async {
+    final name = await askListName(
+      context,
+      title: 'New list',
+      action: 'Create',
+    );
+    if (name == null || !mounted) return;
+    final id = _lists.createList(name);
+    if (widget.onShowPanel == null) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ListPage(room: room, listId: id, isNew: true),
+        ),
+      );
+      return;
+    }
+    _lists.toOpen.value = id;
+    // Opening it again would close it.
+    if (widget.openPanel != RoomPanelKind.lists) _openLists();
+  }
+
   void _openPinned() => _openPage(
     RoomPanelKind.pins,
     () => PinnedMessagesPage(room: room, onJumpTo: _jumpTo),
@@ -1120,6 +1142,9 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
                     _saveDraft();
                   },
                 ),
+                onList: editing != null || !canEditLists(room)
+                    ? null
+                    : _newList,
                 onPoll:
                     editing != null ||
                         !room.canSendEvent(PollEventContent.startType)

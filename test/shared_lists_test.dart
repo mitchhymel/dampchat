@@ -4,6 +4,7 @@ import 'package:dampchat/lists/list_state.dart';
 import 'package:dampchat/lists/lists_page.dart';
 import 'package:dampchat/lists/room_lists.dart';
 import 'package:dampchat/theme/dampchat_theme.dart';
+import 'package:dampchat/widgets/side_panel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -546,5 +547,62 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     ann.hub.dispose();
     await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('a list made from the + menu opens in the Lists page', (
+    tester,
+  ) async {
+    final server = _Server();
+    late _Person ann;
+    await tester.runAsync(() async {
+      ann = await _Person.join(server, '@ann:x');
+      ListsHub.use(ann.hub);
+      await ann.lists.load();
+    });
+    ann.lists.toOpen.value = ann.lists.createList('Groceries');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildDampTheme(Brightness.dark),
+        home: ListsPage(room: ann.room),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Groceries'), findsOneWidget);
+
+    // Another one, while that's open: Back goes to all lists.
+    ann.lists.toOpen.value = ann.lists.createList('Trip');
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Trip'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('New list'), findsOneWidget);
+    expect(find.text('Groceries'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    ann.hub.dispose();
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('a panel with pages leaves the chat to screen readers', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Row(
+          children: [
+            const Text('chat'),
+            Expanded(
+              child: SidePanelNavigator(
+                page: (_) => const Scaffold(body: Text('panel')),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.semantics.byLabel('chat'), findsOne);
+    expect(find.semantics.byLabel('panel'), findsOne);
+    handle.dispose();
   });
 }

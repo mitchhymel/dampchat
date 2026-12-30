@@ -341,6 +341,10 @@ class RoomLists extends ChangeNotifier {
   final _changes = <_Change>[];
   List<SharedList>? _view;
 
+  /// A list just made elsewhere (the composer's + menu) for the open Lists
+  /// page to show. The page clears it.
+  final toOpen = ValueNotifier<String?>(null);
+
   bool _cacheRead = false;
   bool _loaded = false;
   bool _stale = false;

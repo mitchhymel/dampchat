@@ -142,12 +142,19 @@ class _SidePanelNavigatorState extends State<SidePanelNavigator> {
             (panel?.onBack ?? panel?.onClose)?.call();
           },
         },
-        child: ClipRect(
-          child: Navigator(
-            key: _navigator,
-            onGenerateInitialRoutes: (navigator, initialRoute) => [
-              MaterialPageRoute(builder: widget.page),
-            ],
+        // A page's route hides everything painted before it from screen
+        // readers; the container keeps that inside the panel, so the chat
+        // and room list stay reachable.
+        child: Semantics(
+          container: true,
+          explicitChildNodes: true,
+          child: ClipRect(
+            child: Navigator(
+              key: _navigator,
+              onGenerateInitialRoutes: (navigator, initialRoute) => [
+                MaterialPageRoute(builder: widget.page),
+              ],
+            ),
           ),
         ),
       ),

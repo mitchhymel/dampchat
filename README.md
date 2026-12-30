@@ -291,8 +291,8 @@ rooms.
   multiple choice, results shown live or only when it ends), vote and
   change your vote, and end your own poll. Polls from Element and other
   clients show as polls too.
-- **Shared lists** (a room's ⋮ menu > Lists, or the header button once the
-  room has one): any number of checklists per room, such as groceries or
+- **Shared lists** (List in the composer's + menu, a room's ⋮ menu > Lists, or
+  the header button once the room has one): any number of checklists per room, such as groceries or
   packing. Anyone who can post in the room can make, rename and delete
   lists, and add, edit, check off and remove items; everyone sees changes
   live, without notifications. Paste several lines to add an item for each.

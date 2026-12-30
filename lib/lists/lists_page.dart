@@ -29,10 +29,35 @@ class _ListsPageState extends State<ListsPage> {
   void initState() {
     super.initState();
     unawaited(_lists.askForMissing());
+    _lists.toOpen.addListener(_openRequested);
+    _openRequested();
+  }
+
+  @override
+  void dispose() {
+    _lists.toOpen.removeListener(_openRequested);
+    super.dispose();
+  }
+
+  void _openRequested() {
+    final id = _lists.toOpen.value;
+    if (id == null) return;
+    _lists.toOpen.value = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // In place of another list that's open.
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      _open(id, isNew: true);
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<void> _create() async {
-    final name = await _askName(context, title: 'New list', action: 'Create');
+    final name = await askListName(
+      context,
+      title: 'New list',
+      action: 'Create',
+    );
     if (name == null || !mounted) return;
     _open(_lists.createList(name), isNew: true);
   }
@@ -314,7 +339,7 @@ class _ListPageState extends State<ListPage> {
   }
 
   Future<void> _rename(SharedList list) async {
-    final name = await _askName(
+    final name = await askListName(
       context,
       title: 'Rename list',
       action: 'Rename',
@@ -692,7 +717,7 @@ class _Notices extends StatelessWidget {
 }
 
 /// Asks for a list's name. Null when cancelled.
-Future<String?> _askName(
+Future<String?> askListName(
   BuildContext context, {
   required String title,
   required String action,

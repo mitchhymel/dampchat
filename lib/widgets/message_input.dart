@@ -46,6 +46,9 @@ class MessageInput extends StatefulWidget {
   /// Starts a poll from the attach menu. Null leaves it out.
   final VoidCallback? onPoll;
 
+  /// Makes a shared list from the attach menu. Null leaves it out.
+  final VoidCallback? onList;
+
   /// Throws away what's being written (text, files, reply). Offered in the
   /// "+" menu while there's text, a file or [replying]; null hides it.
   final VoidCallback? onDiscardDraft;
@@ -97,6 +100,7 @@ class MessageInput extends StatefulWidget {
     this.hint = 'Message',
     this.onAttach,
     this.onPoll,
+    this.onList,
     this.onDiscardDraft,
     this.replying = false,
     this.onImage,
@@ -1034,6 +1038,7 @@ class _MessageInputState extends State<MessageInput> {
                                 return _AttachButton(
                                   onAttach: widget.onAttach!,
                                   onPoll: widget.onPoll,
+                                  onList: widget.onList,
                                   onDiscard: draft
                                       ? widget.onDiscardDraft
                                       : null,
@@ -1404,11 +1409,18 @@ class _LinkDialogState extends State<_LinkDialog> {
 class _AttachButton extends StatelessWidget {
   final void Function(AttachmentKind kind) onAttach;
   final VoidCallback? onPoll;
+  final VoidCallback? onList;
   final VoidCallback? onDiscard;
 
-  const _AttachButton({required this.onAttach, this.onPoll, this.onDiscard});
+  const _AttachButton({
+    required this.onAttach,
+    this.onPoll,
+    this.onList,
+    this.onDiscard,
+  });
 
   static const _poll = 'poll';
+  static const _list = 'list';
   static const _discard = 'discard';
 
   @override
@@ -1419,6 +1431,7 @@ class _AttachButton extends StatelessWidget {
       onSelected: (v) => switch (v) {
         final AttachmentKind kind => onAttach(kind),
         _poll => onPoll?.call(),
+        _list => onList?.call(),
         _discard => onDiscard?.call(),
         _ => null,
       },
@@ -1427,7 +1440,11 @@ class _AttachButton extends StatelessWidget {
       offset: Offset(
         0,
         -14.0 -
-            48 * (2 + (onPoll == null ? 0 : 1) + (onDiscard == null ? 0 : 1)),
+            48 *
+                (2 +
+                    (onPoll == null ? 0 : 1) +
+                    (onList == null ? 0 : 1) +
+                    (onDiscard == null ? 0 : 1)),
       ),
       itemBuilder: (_) => [
         PopupMenuItem(
@@ -1456,6 +1473,16 @@ class _AttachButton extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               leading: Icon(Icons.poll_outlined),
               title: Text('Poll'),
+            ),
+          ),
+        if (onList != null)
+          const PopupMenuItem(
+            value: _list,
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              mouseCursor: MouseCursor.defer,
+              leading: Icon(Icons.checklist),
+              title: Text('List'),
             ),
           ),
         if (onDiscard != null)
