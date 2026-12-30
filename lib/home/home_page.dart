@@ -10,6 +10,7 @@ import '../calls/call_dock.dart';
 import '../calls/room_call.dart';
 import '../encryption/encryption_banner.dart';
 import '../encryption/encryption_page.dart';
+import '../lists/room_lists.dart';
 import '../messages/auto_resend.dart';
 import '../inbox/inbox.dart';
 import '../inbox/inbox_page.dart';
@@ -120,6 +121,8 @@ class _HomePageState extends State<HomePage> {
     Inbox.of(client);
     // Sends messages that were cut off (app closed, connection lost).
     AutoResend.of(client);
+    // Keeps shared lists current and sends changes made offline.
+    ListsHub.of(client);
     FocusManager.instance.addEarlyKeyEventHandler(_onKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final pending = _notifications.takePendingOpen();

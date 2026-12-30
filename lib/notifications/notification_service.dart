@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:matrix/matrix.dart';
 
+import '../lists/room_lists.dart';
 import 'local_notifier.dart';
 import 'notification_actions.dart';
 import 'notification_prefs.dart';
@@ -184,6 +185,8 @@ class NotificationService with WidgetsBindingObserver {
     if (!prefs.showOnDevice) return;
     // Your own messages from another device don't notify (or make a sound).
     if (event.senderId == client.userID) return;
+    // Servers don't notify for these; only one with changed push rules would.
+    if (isListsEvent(event)) return;
     if (_foreground && event.roomId == activeRoomId) return;
     notifier.showForEvent(event).catchError((Object e, StackTrace s) {
       Logs().w('Could not show notification', e, s);
