@@ -291,6 +291,16 @@ rooms.
   multiple choice, results shown live or only when it ends), vote and
   change your vote, and end your own poll. Polls from Element and other
   clients show as polls too.
+- **Shared lists** (a room's ⋮ menu > Lists, or the header button once the
+  room has one): any number of checklists per room, such as groceries or
+  packing. Anyone who can post in the room can make, rename and delete
+  lists, and add, edit, check off and remove items; everyone sees changes
+  live, without notifications. Paste several lines to add an item for each.
+  Lists are stored in the room itself, end-to-end encrypted like its
+  messages, with no extra server. Changes made offline are sent later, and
+  someone who joins later gets the current lists as soon as a member who has
+  them is online with dampchat open. Other Matrix apps don't show them
+  ([docs/shared-lists.md](docs/shared-lists.md)).
 - **Edit your sent messages** (in rooms and threads) from the hover toolbar,
   the long-press menu, or Up arrow in an empty composer on desktop. Edits
   follow the spec's `m.replace` and show "(edited)" to everyone.
@@ -466,8 +476,8 @@ All in Settings > Appearance, saved on the device unless noted:
   after another; the last one opened is highlighted. Escape or the » button
   closes it. Phones and narrower windows open search full screen.
 - The **right side panel** on wide windows also holds the member list,
-  room media, pinned messages, a room's threads and single threads, and
-  room or space settings, one at a time. Media, pins, threads and room
+  room media, pinned messages, a room's lists, threads and single threads, and
+  room or space settings, one at a time. Media, pins, lists, threads and room
   settings follow you when you switch rooms. Pages opened from settings
   (background, emoji packs, roles, member colors) open inside the panel with
   a back arrow. A thread
@@ -727,6 +737,8 @@ user decides whether to copy or save it and who to send it to.
   while the app is closed (it only downloads while dampchat runs).
 - Background push on Windows and web (they only notify while the app is
   running), and push for unsigned (sideloaded) iOS builds.
+- Reordering list items by hand, and carrying a room's lists over when the
+  room is upgraded to a new version.
 - Code signing for the Windows installer (SmartScreen warns on the first
   install).
 - Screen sharing from mobile browsers (they can't capture the screen) and
@@ -750,6 +762,7 @@ lib/
   home/                 space picker, room list, member panel, room actions
   pages/                login and room pages
   messages/             timeline, reactions, replies, pins, threads, receipts
+  lists/                shared lists in rooms (docs/shared-lists.md)
   formatting/           Markdown to Matrix HTML and back
   media/                attachments, viewers, GIFs, music, YouTube, X/Reddit/Instagram embeds
   emotes/               MSC2545 image packs
@@ -764,7 +777,7 @@ lib/
   share/                files and links shared from other apps, "Share to…" chat picker
   shortcuts/            keyboard shortcuts (custom bindings), quick switcher, help dialog
   widgets/              composer and shared widgets
-docs/                   calls, push notifications, release builds
+docs/                   calls, push notifications, release builds, shared lists
 deploy/sygnal/          push gateway config
 web/pkg/                vodozemac wasm for the web build
 ```

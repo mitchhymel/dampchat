@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../lists/room_lists.dart';
 import '../messages/polls.dart';
 import '../messages/reactions.dart';
 import 'room_preview.dart';
@@ -60,6 +61,7 @@ class ReactionPreviews extends ChangeNotifier {
   final _targets = <String, String>{};
   final _loading = <String>{};
   final _replacing = <String>{};
+  final _kept = <String, String>{};
 
   /// What the reaction in [room] was to, e.g. `"see you there"` or
   /// `a picture`, or null while it's being looked up.
@@ -83,9 +85,12 @@ class ReactionPreviews extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// When the room's latest event is a reaction that was taken back, finds
+  /// When the room's latest event is a reaction that was taken back (or a
+  /// change to a shared list, which isn't a message), finds
   /// the newest event before it worth showing and makes that the latest.
   void replaceRemovedReaction(Room room) {
+    // Looked before and found nothing better.
+    if (_kept[room.id] == room.lastEvent?.eventId) return;
     if (!_replacing.add(room.id)) return;
     _replace(room).whenComplete(() => _replacing.remove(room.id));
   }
@@ -96,13 +101,27 @@ class ReactionPreviews extends ChangeNotifier {
     final client = room.client;
     try {
       final filter = StateFilter(types: client.roomPreviewLastEvents.toList());
-      final result = await client.getRoomEvents(
-        room.id,
-        Direction.b,
-        limit: 30,
-        filter: jsonEncode(filter.toJson()),
-      );
-      for (final raw in result.chunk) {
+      final events = <MatrixEvent>[];
+      String? from;
+      // A busy list can put many changes after the last message.
+      for (var page = 0; page < (isListsEvent(removed) ? 5 : 1); page++) {
+        final result = await client.getRoomEvents(
+          room.id,
+          Direction.b,
+          from: from,
+          limit: isListsEvent(removed) ? 100 : 30,
+          filter: jsonEncode(filter.toJson()),
+        );
+        events.addAll(result.chunk);
+        from = result.end;
+        if (from == null ||
+            result.chunk.any(
+              (e) => !isListsEvent(Event.fromMatrixEvent(e, room)),
+            )) {
+          break;
+        }
+      }
+      for (final raw in events) {
         var event = Event.fromMatrixEvent(
           raw,
           room,
@@ -112,12 +131,14 @@ class ReactionPreviews extends ChangeNotifier {
           event = await client.encryption?.decryptRoomEvent(event) ?? event;
         }
         if (event.type == EventTypes.Reaction && event.redacted) continue;
+        if (isListsEvent(event)) continue;
         // Something newer arrived while we looked.
         if (room.lastEvent?.eventId != removed.eventId) return;
         room.lastEvent = event;
         notifyListeners();
         return;
       }
+      _kept[room.id] = removed.eventId;
     } catch (e) {
       Logs().d('Could not find the event before a removed reaction', e);
     }

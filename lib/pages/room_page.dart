@@ -14,6 +14,8 @@ import '../media/file_drop.dart';
 import '../media/gif_picker.dart';
 import '../media/pending_attachments.dart';
 import '../media/room_media_page.dart';
+import '../lists/lists_page.dart';
+import '../lists/room_lists.dart';
 import '../messages/discard_draft.dart';
 import '../messages/drafts.dart';
 import '../messages/jump_progress.dart';
@@ -37,6 +39,7 @@ import '../settings/notification_settings.dart';
 import '../settings/privacy_settings.dart';
 import '../share/share_receiver.dart';
 import '../theme/dampchat_theme.dart';
+import '../widgets/side_panel.dart';
 import '../widgets/motion.dart';
 import '../widgets/tap_dismisses_keyboard.dart';
 import '../widgets/message_input.dart';
@@ -67,7 +70,7 @@ class JumpRequest {
 }
 
 /// The room panels that can open right of the chat on wide layouts.
-enum RoomPanelKind { media, pins, threads, thread }
+enum RoomPanelKind { media, pins, threads, thread, lists }
 
 /// A room panel for the home screen to show beside the chat.
 class RoomPanel {
@@ -230,6 +233,9 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
 
   Room get room => widget.room;
 
+  /// The room's shared lists.
+  late final _lists = RoomLists.of(room);
+
   @override
   void initState() {
     super.initState();
@@ -383,6 +389,8 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
 
   Future<void> _openTimeline() async {
     _checkThreads();
+    // For the header's Lists button, and so they open at once.
+    unawaited(_lists.load());
     await _loadTimeline();
     if (!mounted) return;
     switch (widget.initialPanel) {
@@ -392,6 +400,8 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
         if (room.pinnedEventIds.isNotEmpty) _openPinned();
       case RoomPanelKind.threads:
         _openThreads();
+      case RoomPanelKind.lists:
+        _openLists();
       case RoomPanelKind.thread || null:
         break;
     }
@@ -763,6 +773,17 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
     () => RoomMediaPage(room: room, onJumpTo: _jumpTo),
   );
 
+  void _openLists() {
+    final beside = widget.onShowPanel != null;
+    _openPage(
+      RoomPanelKind.lists,
+      // Beside the chat, a list opens inside the panel.
+      () => beside
+          ? SidePanelNavigator(page: (_) => ListsPage(room: room))
+          : ListsPage(room: room),
+    );
+  }
+
   void _openPinned() => _openPage(
     RoomPanelKind.pins,
     () => PinnedMessagesPage(room: room, onJumpTo: _jumpTo),
@@ -969,6 +990,8 @@ class _RoomViewState extends State<RoomView> with WidgetsBindingObserver {
               onOpenThreads: hasThreads && timeline != null
                   ? _openThreads
                   : null,
+              lists: room.membership == Membership.join ? _lists : null,
+              onOpenLists: _openLists,
               onOpenPinned: room.pinnedEventIds.isNotEmpty ? _openPinned : null,
               onOpenSettings:
                   widget.onOpenSettings ??
@@ -1209,7 +1232,14 @@ class _RoomHeader extends StatelessWidget {
   final VoidCallback? onOpenThreads;
   final VoidCallback? onOpenPinned;
 
+  /// The room's shared lists: a button once there are any, and always a
+  /// menu entry. Null hides both.
+  final RoomLists? lists;
+  final VoidCallback onOpenLists;
+
   const _RoomHeader({
+    required this.lists,
+    required this.onOpenLists,
     required this.onOpenSettings,
     required this.onOpenThreads,
     required this.onOpenPinned,
@@ -1328,6 +1358,22 @@ class _RoomHeader extends StatelessWidget {
                       : Icon(Icons.forum_outlined, color: c.muted),
                   onPressed: onOpenThreads,
                 ),
+              if (lists != null)
+                ListenableBuilder(
+                  listenable: lists!,
+                  builder: (context, _) => lists!.lists.isEmpty
+                      ? const SizedBox.shrink()
+                      : IconButton(
+                          tooltip: 'Lists',
+                          icon: Icon(
+                            Icons.checklist,
+                            color: openPanel == RoomPanelKind.lists
+                                ? c.accent
+                                : c.muted,
+                          ),
+                          onPressed: onOpenLists,
+                        ),
+                ),
               CallStateBuilder(
                 room: room,
                 builder: (context, callMembers, ownCall) =>
@@ -1367,6 +1413,15 @@ class _RoomHeader extends StatelessWidget {
                                 ? 'Hide media'
                                 : 'View media',
                             onTap: onOpenMedia!,
+                          ),
+                        if (lists != null)
+                          _menuItem(
+                            context,
+                            icon: Icons.checklist,
+                            label: openPanel == RoomPanelKind.lists
+                                ? 'Hide lists'
+                                : 'Lists',
+                            onTap: onOpenLists,
                           ),
                         if (onToggleMembers != null)
                           _menuItem(

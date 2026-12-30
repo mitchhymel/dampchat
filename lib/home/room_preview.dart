@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../lists/room_lists.dart';
 import '../messages/polls.dart';
 import 'reaction_preview.dart';
 
@@ -48,6 +49,11 @@ RoomPreview roomPreview(Room room) {
   }
   final event = room.lastEvent;
   if (event == null) return plain('No messages yet');
+  if (isListsEvent(event)) {
+    // Not a message, but the SDK can land on one after a gap in the sync.
+    ReactionPreviews.of(room.client).replaceRemovedReaction(room);
+    return plain('Updated a list');
+  }
   if (event.type == EventTypes.Encrypted) {
     return plain('Encrypted message');
   }
